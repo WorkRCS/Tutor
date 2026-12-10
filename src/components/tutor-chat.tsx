@@ -2,7 +2,7 @@
 import {useCallback,useEffect,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import {ArrowUp,AudioLines,Check,ChevronDown,ChevronRight,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,Plus,Settings2,Sparkles,X,LoaderCircle} from "lucide-react";
+import {ArrowUp,AudioLines,Check,ChevronDown,ChevronRight,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,Plus,Settings2,Sparkles,X,LoaderCircle,Copy,CheckCheck} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import type {ChatMessage,ChatSource} from "@/lib/types";
 type HistoryItem={id:string;title:string;updatedAt?:string};
@@ -16,10 +16,10 @@ const suggestions=[
 function sizeLabel(size:number){return size<1048576?Math.max(1,Math.round(size/1024))+" KB":(size/1048576).toFixed(1)+" MB";}
 function SourceList({sources}:{sources:ChatSource[]}){
   if(!sources?.length)return null;
-  return <div className="my-4 rounded-2xl border border-white/10 bg-white/[0.025] p-3">
+  return <div className="tutor-source-list my-4 rounded-2xl border border-white/10 bg-white/[0.025] p-3">
     <div className="mb-2 flex items-center gap-2 text-xs font-medium text-neutral-300"><Globe2 size={14}/> Sources</div>
     <div className="grid gap-2 sm:grid-cols-2">
-      {sources.map(source=><a key={source.url} href={source.url} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-2 rounded-xl border border-white/[0.07] bg-black/20 p-2.5 transition hover:bg-white/[0.06]">
+      {sources.map(source=><a key={source.url} href={source.url} target="_blank" rel="noreferrer" className="tutor-source-card flex min-w-0 items-center gap-2 rounded-xl border border-white/[0.07] bg-black/20 p-2.5 transition hover:bg-white/[0.06]">
         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.07] text-neutral-300"><Globe2 size={15}/></div>
         <div className="min-w-0 flex-1"><p className="truncate text-xs font-medium text-neutral-200">{source.title}</p><p className="truncate text-[11px] text-neutral-500">{source.domain}</p></div>
         {source.status==="read"?<Check size={14} className="shrink-0 text-emerald-400"/>:source.status==="error"?<X size={14} className="shrink-0 text-red-400"/>:<span className="h-3 w-3 shrink-0 animate-spin rounded-full border border-neutral-600 border-t-white"/>}
@@ -39,11 +39,20 @@ export default function TutorChat(){
   const [liveOpen,setLiveOpen]=useState(false);
   const [historyOpen,setHistoryOpen]=useState(true);
   const [notice,setNotice]=useState("");
+  const [settingsOpen,setSettingsOpen]=useState(false);
+  const [compactMode,setCompactMode]=useState(false);
+  const [reduceMotion,setReduceMotion]=useState(false);
   const scrollRef=useRef<HTMLDivElement>(null);
   const textareaRef=useRef<HTMLTextAreaElement>(null);
   const fileRef=useRef<HTMLInputElement>(null);
   const refreshHistory=useCallback(async()=>{
     try{const response=await fetch("/api/conversations");if(response.ok)setHistory(await response.json());}catch{}
+  },[]);
+  useEffect(()=>{
+    try{
+      setCompactMode(localStorage.getItem("tutor:compact")==="true");
+      setReduceMotion(localStorage.getItem("tutor:reduce-motion")==="true");
+    }catch{}
   },[]);
   useEffect(()=>{void refreshHistory();},[refreshHistory]);
   useEffect(()=>{scrollRef.current?.scrollTo({top:scrollRef.current.scrollHeight,behavior:"smooth"});},[messages,activities]);
@@ -55,6 +64,12 @@ export default function TutorChat(){
     window.addEventListener("keydown",handler);
     return ()=>window.removeEventListener("keydown",handler);
   },[]);
+  const toggleCompact=()=>setCompactMode(value=>{const next=!value;try{localStorage.setItem("tutor:compact",String(next));}catch{}return next;});
+  const toggleReduceMotion=()=>setReduceMotion(value=>{const next=!value;try{localStorage.setItem("tutor:reduce-motion",String(next));}catch{}return next;});
+  const copyMessage=async(content:string)=>{
+    try{await navigator.clipboard.writeText(content);setNotice("Copied to clipboard.");}
+    catch{setNotice("Clipboard access is unavailable in this browser.");}
+  };
   const newChat=()=>{
     if(busy)return;
     setMessages([]);setConversationId("");setInput("");setFiles([]);setActivities([]);setNotice("");setSidebarOpen(false);textareaRef.current?.focus();
@@ -114,18 +129,18 @@ export default function TutorChat(){
   const handleKeyDown=(event:ReactKeyboardEvent<HTMLTextAreaElement>)=>{
     if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();void sendMessage();}
   };
-  return <main className="flex h-[100dvh] overflow-hidden bg-[#101010] text-neutral-100">
-    {sidebarOpen&&<button className="fixed inset-0 z-30 bg-black/60 md:hidden" onClick={()=>setSidebarOpen(false)} aria-label="Close menu"/>}
-    <aside className={"fixed inset-y-0 left-0 z-40 flex w-[278px] flex-col border-r border-white/[0.07] bg-[#151515] transition-transform md:static md:translate-x-0 "+(sidebarOpen?"translate-x-0":"-translate-x-full")}>
+  return <main className="tutor-app flex h-[100dvh] overflow-hidden bg-[#101010] text-neutral-100" data-density={compactMode?"compact":"comfortable"} data-reduced-motion={reduceMotion}>
+    {sidebarOpen&&<button className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={()=>setSidebarOpen(false)} aria-label="Close menu"/>}
+    <aside className={"tutor-sidebar fixed inset-y-0 left-0 z-40 flex w-[min(86vw,320px)] flex-col border-r border-white/[0.07] bg-[#151515] transition-transform lg:static lg:w-[278px] lg:translate-x-0 "+(sidebarOpen?"translate-x-0":"-translate-x-full")}>
       <div className="flex h-16 items-center justify-between px-4">
-        <button onClick={newChat} className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-left hover:bg-white/[0.05]"><span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white text-black"><span className="text-lg font-semibold">T</span></span><span className="text-[17px] font-semibold tracking-tight">Tutor</span></button>
+        <button onClick={newChat} className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-left hover:bg-white/[0.05]"><span className="flex h-8 w-8 items-center justify-center rounded-xl tutor-brand-mark bg-white text-black"><span className="text-lg font-semibold">T</span></span><span className="text-[17px] font-semibold tracking-tight">Tutor</span></button>
         <button onClick={()=>setSidebarOpen(false)} className="rounded-lg p-2 text-neutral-500 hover:bg-white/[0.06] md:hidden" aria-label="Close sidebar"><X size={17}/></button>
-        <button onClick={newChat} className="hidden rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06] md:block" aria-label="New chat"><MessageSquarePlus size={18}/></button>
+        <button onClick={newChat} className="hidden rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06] lg:block" aria-label="New chat"><MessageSquarePlus size={18}/></button>
       </div>
       <div className="px-3 pt-3"><button onClick={newChat} className="flex w-full items-center gap-3 rounded-xl bg-white/[0.06] px-3 py-3 text-sm font-medium transition hover:bg-white/[0.1]"><MessageSquarePlus size={17}/> New chat <span className="ml-auto text-[10px] text-neutral-500">⌘ K</span></button></div>
       <div className="mt-5 px-3">
         <p className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-neutral-500">Workspace</p>
-        <button onClick={()=>setLiveOpen(true)} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-neutral-300 hover:bg-white/[0.06]"><AudioLines size={17}/> Live conversation <span className="ml-auto h-1.5 w-1.5 rounded-full bg-emerald-400"/></button>
+        <button onClick={()=>setLiveOpen(true)} className="tutor-icon-button flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-neutral-300 hover:bg-white/[0.06]"><AudioLines size={17}/> Live conversation <span className="ml-auto h-1.5 w-1.5 rounded-full bg-emerald-400"/></button>
         <button onClick={()=>fileRef.current?.click()} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-neutral-300 hover:bg-white/[0.06]"><Paperclip size={17}/> Upload a file</button>
       </div>
       <div className="mt-6 flex min-h-0 flex-1 flex-col px-3">
@@ -135,37 +150,37 @@ export default function TutorChat(){
           {!history.length&&<p className="px-3 py-3 text-xs text-neutral-600">Your conversations will appear here.</p>}
         </div>}
       </div>
-      <div className="border-t border-white/[0.07] p-3"><div className="flex items-center gap-3 rounded-xl px-2 py-2"><div className="flex h-8 w-8 items-center justify-center rounded-full bg-neutral-700 text-xs font-semibold">T</div><div className="min-w-0 flex-1"><p className="text-xs font-medium">Tutor</p><p className="mt-0.5 text-[10px] text-neutral-500">Personal workspace</p></div><button onClick={()=>setNotice("Settings are kept minimal in this version.")} className="rounded-lg p-2 text-neutral-500 hover:bg-white/[0.06]" aria-label="Settings"><Settings2 size={16}/></button></div></div>
+      <div className="border-t border-white/[0.07] p-3"><div className="flex items-center gap-3 rounded-xl px-2 py-2"><div className="flex h-8 w-8 items-center justify-center rounded-full bg-neutral-700 text-xs font-semibold">T</div><div className="min-w-0 flex-1"><p className="text-xs font-medium">Tutor</p><p className="mt-0.5 text-[10px] text-neutral-500">Personal workspace</p></div><button onClick={()=>setSettingsOpen(true)} className="rounded-lg p-2 text-neutral-500 hover:bg-white/[0.06]" aria-label="Settings"><Settings2 size={16}/></button></div></div>
     </aside>
     <section className="relative flex min-w-0 flex-1 flex-col">
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 sm:px-5">
-        <div className="flex items-center gap-2"><button onClick={()=>setSidebarOpen(true)} className="rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06] md:hidden" aria-label="Open sidebar"><Menu size={18}/></button><span className="text-sm font-medium text-neutral-200">Tutor</span><ChevronDown size={14} className="text-neutral-600"/></div>
+      <header className="tutor-header flex h-14 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 sm:px-5">
+        <div className="flex items-center gap-2"><button onClick={()=>setSidebarOpen(true)} className="tutor-icon-button rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06] lg:hidden" aria-label="Open sidebar"><Menu size={18}/></button><span className="text-sm font-medium text-neutral-200">Tutor</span><ChevronDown size={14} className="text-neutral-600"/></div>
         <div className="flex items-center gap-2"><button onClick={()=>setLiveOpen(true)} className="flex items-center gap-2 rounded-full border border-white/10 px-3 py-2 text-xs text-neutral-300 transition hover:bg-white/[0.06]"><AudioLines size={15}/><span className="hidden sm:inline">Live</span></button><button onClick={newChat} className="rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06]" aria-label="New chat"><Plus size={18}/></button></div>
       </header>
       <div className="chat-scroll min-h-0 flex-1 overflow-y-auto" ref={scrollRef}>
         <div className={"mx-auto w-full max-w-3xl px-4 sm:px-6 "+(messages.length?"pb-10 pt-7":"flex min-h-full flex-col justify-center pb-20 pt-10")}>
           {!messages.length?<div className="mx-auto w-full max-w-2xl">
-            <div className="mb-8 text-center"><div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04]"><Sparkles size={25}/></div><h1 className="text-3xl font-semibold tracking-tight sm:text-[38px]">What can I help with?</h1><p className="mt-3 text-sm text-neutral-500">Ask anything, explore the web, or share a file.</p></div>
-            <div className="grid gap-2 sm:grid-cols-3">{suggestions.map(item=><button key={item.title} onClick={()=>void sendMessage(item.prompt)} className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 text-left transition hover:border-white/20 hover:bg-white/[0.05]"><Sparkles size={17} className="mb-4 text-neutral-400"/><p className="text-xs font-medium text-neutral-200">{item.title}</p><p className="mt-1.5 text-[11px] leading-5 text-neutral-500">{item.prompt}</p></button>)}</div>
-          </div>:<div className="space-y-8">
+            <div className="mb-8 text-center"><div className="tutor-home-orb mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-[22px] border border-white/10 bg-white/[0.04]"><Sparkles size={25}/></div><h1 className="tutor-home-title text-3xl font-semibold tracking-tight sm:text-[42px]">What can I help with?</h1><p className="tutor-home-subtitle mt-3 text-sm sm:text-[15px]">Ask anything, explore the web, or share a file.</p></div>
+            <div className="grid gap-2 sm:grid-cols-3">{suggestions.map(item=><button key={item.title} onClick={()=>void sendMessage(item.prompt)} className="tutor-suggestion rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 text-left transition hover:border-white/20 hover:bg-white/[0.05]"><Sparkles size={17} className="mb-4 text-neutral-400"/><p className="text-xs font-medium text-neutral-200">{item.title}</p><p className="mt-1.5 text-[11px] leading-5 text-neutral-500">{item.prompt}</p></button>)}</div>
+          </div>:<div className="tutor-message-stack flex flex-col">
             {messages.map(item=><article key={item.id} className={item.role==="user"?"flex justify-end":"flex justify-start"}>
               <div className={"min-w-0 "+(item.role==="user"?"max-w-[88%] rounded-3xl bg-[#242424] px-4 py-3.5 sm:max-w-[82%]":"w-full max-w-full")}>
                 {item.attachments&&item.attachments.length>0&&<div className="mb-3 flex flex-wrap gap-2">{item.attachments.map(file=><div key={file.name} className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs"><FileText size={15}/><span className="max-w-40 truncate">{file.name}</span></div>)}</div>}
                 {item.content&&<div className={"message-content text-sm leading-7 "+(item.role==="user"?"whitespace-pre-wrap text-neutral-100":"text-neutral-200")}>{item.role==="assistant"?<ReactMarkdown remarkPlugins={[remarkGfm]}>{item.content}</ReactMarkdown>:item.content}</div>}
-                {item.role==="assistant"&&item.sources&&<SourceList sources={item.sources}/>}
+                {item.role==="assistant"&&item.sources&&<SourceList sources={item.sources}/>{item.role==="assistant"&&item.content&&!item.pending&&<div className="mt-3 flex items-center gap-2"><button onClick={()=>void copyMessage(item.content)} className="tutor-icon-button inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] text-neutral-500 hover:bg-white/[0.06] hover:text-neutral-200"><Copy size={13}/> Copy</button></div>}}
                 {item.pending&&!item.content&&<div className="flex items-center gap-2 py-2 text-xs text-neutral-500"><span className="h-2 w-2 animate-pulse rounded-full bg-neutral-400"/> Tutor is thinking…</div>}
               </div>
             </article>)}
-            {activities.length>0&&busy&&<div className="ml-1 max-w-sm rounded-2xl border border-white/[0.08] bg-white/[0.025] p-3"><div className="space-y-2">{activities.map((activity,index)=><div key={activity.label+"-"+index} className="flex items-center gap-2 text-xs text-neutral-400"><span className={"h-2 w-2 rounded-full "+(["searching","reading","analysing"].includes(activity.status)?"animate-pulse bg-neutral-200":"bg-neutral-600")}/>{activity.label}</div>)}</div></div>}
+            {activities.length>0&&busy&&<div className="tutor-activity ml-1 max-w-sm rounded-2xl border border-white/[0.08] bg-white/[0.025] p-3"><div className="space-y-2">{activities.map((activity,index)=><div key={activity.label+"-"+index} className="flex items-center gap-2 text-xs text-neutral-400"><span className={"h-2 w-2 rounded-full "+(["searching","reading","analysing"].includes(activity.status)?"animate-pulse bg-neutral-200":"bg-neutral-600")}/>{activity.label}</div>)}</div></div>}
           </div>}
         </div>
       </div>
-      <div className="shrink-0 px-3 pb-3 pt-2 sm:px-6 sm:pb-5">
+      <div className="shrink-0 px-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] pt-2 sm:px-6 sm:pb-5">
         <div className="mx-auto max-w-3xl">
           {notice&&<div className="mb-2 flex items-center justify-between rounded-xl border border-white/10 bg-[#1b1b1b] px-3 py-2 text-xs text-neutral-300">{notice}<button onClick={()=>setNotice("")} aria-label="Dismiss"><X size={14}/></button></div>}
           {files.length>0&&<div className="mb-2 flex flex-wrap gap-2">{files.map((file,index)=><div key={file.name+"-"+index} className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#202020] px-3 py-2 text-xs text-neutral-300"><FileText size={14}/><span className="max-w-36 truncate">{file.name}</span><span className="text-neutral-600">{sizeLabel(file.size)}</span><button onClick={()=>setFiles(current=>current.filter((_,i)=>i!==index))} className="ml-1 text-neutral-500 hover:text-white" aria-label="Remove attachment"><X size={13}/></button></div>)}</div>}
-          <div className="rounded-[26px] border border-white/[0.12] bg-[#1c1c1c] p-2.5 shadow-[0_16px_50px_rgba(0,0,0,.35)] transition focus-within:border-white/20">
-            <textarea ref={textareaRef} value={input} onChange={event=>setInput(event.target.value)} onKeyDown={handleKeyDown} onInput={event=>{const target=event.currentTarget;target.style.height="auto";target.style.height=Math.min(target.scrollHeight,180)+"px";}} placeholder="Message Tutor" rows={1} className="max-h-44 min-h-11 w-full resize-none bg-transparent px-3 py-3 text-sm leading-6 text-neutral-100 outline-none placeholder:text-neutral-500"/>
+          <div className="tutor-composer rounded-[26px] border border-white/[0.12] bg-[#1c1c1c] p-2.5 shadow-[0_16px_50px_rgba(0,0,0,.35)] transition focus-within:border-white/20">
+            <textarea ref={textareaRef} value={input} onChange={event=>setInput(event.target.value)} onKeyDown={handleKeyDown} onInput={event=>{const target=event.currentTarget;target.style.height="auto";target.style.height=Math.min(target.scrollHeight,180)+"px";}} placeholder="Message Tutor" rows={1} className="tutor-input max-h-44 min-h-11 w-full resize-none bg-transparent px-3 py-3 text-sm leading-6 text-neutral-100 outline-none placeholder:text-neutral-500"/>
             <div className="flex items-center justify-between px-1 pb-0.5">
               <div className="flex items-center gap-1"><input ref={fileRef} type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf,.docx,.txt,.md,.csv" className="hidden" onChange={event=>{addFiles(event.target.files);event.target.value="";}}/><button onClick={()=>fileRef.current?.click()} disabled={busy} className="flex h-9 w-9 items-center justify-center rounded-full text-neutral-400 transition hover:bg-white/[0.08] hover:text-white disabled:opacity-40" aria-label="Attach a file"><Paperclip size={18}/></button><span className="hidden text-[10px] text-neutral-600 sm:inline">Upload image or document</span></div>
               <div className="flex items-center gap-2"><button onClick={()=>setLiveOpen(true)} className="flex h-9 items-center gap-2 rounded-full px-3 text-xs text-neutral-400 transition hover:bg-white/[0.07] hover:text-white"><AudioLines size={16}/><span className="hidden sm:inline">Voice</span></button><button onClick={()=>void sendMessage()} disabled={busy||(!input.trim()&&!files.length)} className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-black transition hover:bg-neutral-200 disabled:cursor-not-allowed disabled:bg-neutral-700 disabled:text-neutral-500" aria-label="Send message">{busy?<LoaderCircle size={17} className="animate-spin"/>:<ArrowUp size={19}/>}</button></div>
