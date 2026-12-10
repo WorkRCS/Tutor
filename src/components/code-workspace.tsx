@@ -88,35 +88,35 @@ function WorkspaceAttachment({file,onRemove}:{file:File;onRemove:()=>void}){
 }
 
 type FileTreeNode={kind:"folder"|"file";name:string;path:string;children?:FileTreeNode[];file?:WorkspaceFile};
+type MutableFileTreeNode={kind:"folder"|"file";name:string;path:string;children:Map<string,MutableFileTreeNode>;file?:WorkspaceFile};
 function buildFileTree(files:WorkspaceFile[],folders:string[]=[]):FileTreeNode[]{
- const root={children:new Map<string,{kind:"folder"|"file";name:string;path:string;children:Map<string,unknown>;file?:WorkspaceFile}>()};
+ const root=new Map<string,MutableFileTreeNode>();
  const ensureFolder=(segments:string[])=>{
-  let parent=root.children;
-  let current:any=null;
+  let parent=root,current:MutableFileTreeNode|undefined;
   const built:string[]=[];
   for(const name of segments){
    built.push(name);
-   let node=parent.get(name) as {kind:"folder"|"file";name:string;path:string;children:Map<string,unknown>;file?:WorkspaceFile}|undefined;
+   let node=parent.get(name);
    if(!node){node={kind:"folder",name,path:built.join("/"),children:new Map()};parent.set(name,node);}
-   node.kind="folder";current=node;parent=node.children as Map<string,unknown>;
+   node.kind="folder";current=node;parent=node.children;
   }
   return current;
  };
  for(const folder of folders){const safe=safePath(folder);if(safe)ensureFolder(safe.split("/"));}
  for(const file of files){
   const parts=file.path.split("/"),leaf=parts.pop();if(!leaf)continue;
-  const parent=parts.length?ensureFolder(parts):null;
-  const map=parent?parent.children as Map<string,unknown>:root.children as Map<string,unknown>;
-  map.set(leaf,{kind:"file",name:leaf,path:file.path,children:new Map(),file});
+  const parent=parts.length?ensureFolder(parts):undefined;
+  const target=parent?.children??root;
+  target.set(leaf,{kind:"file",name:leaf,path:file.path,children:new Map(),file});
  }
- const convert=(map:Map<string,unknown>):FileTreeNode[]=>{
-  const items=[...map.values()] as Array<{kind:"folder"|"file";name:string;path:string;children:Map<string,unknown>;file?:WorkspaceFile}>;
+ const convert=(map:Map<string,MutableFileTreeNode>):FileTreeNode[]=>{
+  const items=[...map.values()];
   items.sort((a,b)=>a.kind===b.kind?a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:"base"}):a.kind==="folder"?-1:1);
   return items.map(item=>item.kind==="folder"
    ?{kind:"folder",name:item.name,path:item.path,children:convert(item.children)}
    :{kind:"file",name:item.name,path:item.path,file:item.file});
  };
- return convert(root.children as Map<string,unknown>);
+ return convert(root);
 }
 function FileTreeRows({entries,depth=0,collapsed,activePath,changedPaths,onToggle,onOpenFile}:{entries:FileTreeNode[];depth?:number;collapsed:Set<string>;activePath:string;changedPaths:Set<string>;onToggle:(path:string)=>void;onOpenFile:(file:WorkspaceFile)=>void}){
  return <>{entries.map(entry=>entry.kind==="folder"?<div key={entry.path}>
