@@ -59,8 +59,8 @@ async function availableGeminiModels(apiKey:string):Promise<string[]>{
 export async function getAIEngineCandidates():Promise<TutorModelCandidate[]>{
   const groqApiKey=env.groqApiKey;
   const geminiApiKey=env.geminiApiKey;
-  const groqPreferred=Array.from(new Set([env.groqModel,...GROQ_CHAT_FALLBACKS]));
-  const geminiPreferred=Array.from(new Set([env.geminiChatModel,env.geminiDocumentModel,...GEMINI_CHAT_FALLBACKS]));
+  const groqPreferred=Array.from(new Set([env.groqModel,...GROQ_CHAT_FALLBACKS].filter(Boolean)));
+  const geminiPreferred=Array.from(new Set([env.geminiChatModel,env.geminiDocumentModel,...GEMINI_CHAT_FALLBACKS].filter(Boolean)));
   let groqModels:string[]=[];
   let geminiModels:string[]=[];
 
