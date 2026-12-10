@@ -45,42 +45,6 @@ function markModelCooldown(id:string,error:unknown){
   else if(status===400||status===403||status===404||/rejected|not found|unsupported|permission/.test(message))modelCooldowns.set(id,Date.now()+600_000);
   else modelCooldowns.set(id,Date.now()+30_000);
 }
-async function discoverGeminiImageModels(apiKey:string):Promise<ImageModel[]>{
-  if(geminiImageModelsCache&&geminiImageModelsCache.expiresAt>Date.now())return geminiImageModelsCache.models;
-  const fallback:ImageModel[]=GEMINI_IMAGE_FALLBACKS.map(id=>({
-    id,label:id,provider:"gemini",
-    api:id.startsWith("imagen-")?"gemini-imagen":"gemini-content",
-    supportsReferences:!id.startsWith("imagen-")
-  }));
-  try{
-    const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",{
-      headers:{"x-goog-api-key":apiKey},cache:"no-store",signal:AbortSignal.timeout(3500)
-    });
-    if(!response.ok)return fallback;
-    const data=await response.json() as {models?:Array<{name?:string;supportedGenerationMethods?:string[]}>};
-    const available=data.models??[];
-    const discovered:ImageModel[]=[];
-    for(const item of available){
-      const id=String(item.name??"").replace(/^models\//,"");
-      if(!id)continue;
-      const methods=item.supportedGenerationMethods??[];
-      if(/image/i.test(id)&&!/imagen/i.test(id)&&methods.includes("generateContent")){
-        discovered.push({id,label:id,provider:"gemini",api:"gemini-content",supportsReferences:true});
-      }else if(/^imagen-/i.test(id)&&(methods.includes("predict")||methods.includes("generateImages"))){
-        discovered.push({id,label:id,provider:"gemini",api:"gemini-imagen",supportsReferences:false});
-      }
-    }
-    const ordered=discovered.length
-      ?[
-        ...GEMINI_IMAGE_FALLBACKS.map(id=>discovered.find(m=>m.id===id)).filter((m):m is ImageModel=>!!m),
-        ...discovered.filter(m=>!GEMINI_IMAGE_FALLBACKS.includes(m.id))
-      ]
-      :fallback;
-    geminiImageModelsCache={expiresAt:Date.now()+60_000,models:ordered};
-    return ordered;
-  }catch{return fallback;}
-}
-
 function inferImageSize(prompt:string):ImageSize{
   const value=prompt.toLowerCase();
   if(/thumbnail|youtube cover|video cover|ভিডিও থাম্বনেইল|থাম্বনেইল/.test(value))return {width:1536,height:864,aspectRatio:"16:9",format:"landscape"};
