@@ -246,7 +246,7 @@ export async function POST(request:Request){
               lastError=error;
               const status=error&&typeof error==="object"&&"status" in error?Number((error as {status?:unknown}).status):0;
               logTutorError(diagnosticId,"Cloudflare image model "+model.label,error);
-              if(status===401||status===403)throw new Error("Cloudflare rejected the API token or its Workers AI permissions. Check the token and account settings.");
+              if(status===401)throw new Error("Cloudflare rejected the API token. Check the token and account settings.");
               if(index<models.length-1){
                 sendProgress(Math.min(42,24+index*6),model.label+" is unavailable · switching model",{
                   model:model.label,nextModel:models[index+1].label,attempt:index+1,attempts:models.length

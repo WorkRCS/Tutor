@@ -15,6 +15,11 @@ const suggestions=[
   {title:"Explore something new",prompt:"Find something interesting happening in technology today."},
   {title:"Help me build something",prompt:"Help me plan a small web application."}
 ];
+function isImageGenerationPrompt(prompt:string){
+  const value=prompt.trim();
+  if(/(?:generate|create|make|draw|design|edit|modify|transform|illustrate)\\b[\\s\\S]{0,120}\\b(?:image|picture|photo|illustration|artwork|poster|thumbnail|avatar|profile picture|logo|wallpaper|banner|cover)\\b/i.test(value))return true;
+  return /(?:ছবি|ইমেজ|পোস্টার|থাম্বনেইল|অ্যাভাটার|প্রোফাইল ছবি|ব্যানার).{0,70}(?:তৈরি|বানাও|আঁকো|জেনারেট|এডিট|পরিবর্তন|ডিজাইন)|(?:তৈরি|বানাও|আঁকো|জেনারেট|এডিট|ডিজাইন).{0,70}(?:ছবি|ইমেজ|পোস্টার|থাম্বনেইল|অ্যাভাটার|ব্যানার)/i.test(value);
+}
 function sizeLabel(size:number){return size<1048576?Math.max(1,Math.round(size/1024))+" KB":(size/1048576).toFixed(1)+" MB";}
 function ActivityGlyph({kind,complete=false}:{kind?:string;complete?:boolean}){
   if(complete)return <CheckCircle2 size={15} className="shrink-0 text-emerald-400"/>;
@@ -453,7 +458,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     if(busy)return;
     setIncognito(privateMode);
     syncConversationUrl(null);
-    setMessages([]);setConversationId("");setInput("");setFiles([]);setActivity(null);setActivitySteps([]);setNotice("");keepSidebarForViewport();setActivityOpen(false);textareaRef.current?.focus();
+    setMessages([]);setConversationId("");setInput("");setFiles([]);setImageReference(undefined);setImageMode(false);setActivity(null);setActivitySteps([]);setNotice("");keepSidebarForViewport();setActivityOpen(false);textareaRef.current?.focus();
   };
   const toggleIncognito=()=>newChat(!incognito);
   const openConversation=async(id:string)=>{
@@ -503,28 +508,29 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     const imageConversationId=conversationId||crypto.randomUUID();
     setConversationId(imageConversationId);if(!incognito)syncConversationUrl(imageConversationId);
     setMessages(current=>[...current,user,assistant]);setInput("");setImageMode(false);setImageGenerating(true);setBusy(true);setNotice("");
-    setFiles([]);setImageProgress(4);
+    const selectedImageFiles=[...files];setFiles([]);setImageProgress(4);
     const promptLower=prompt.toLowerCase();
     setImageAspect(/poster|পোস্টার|portrait|পোর্ট্রেট|cover/.test(promptLower)?"2 / 3":/thumbnail|থাম্বনেইল|youtube|banner|ব্যানার|landscape/.test(promptLower)?"16 / 9":/story|reel|9:16|vertical/.test(promptLower)?"4 / 7":/4:5|instagram post/.test(promptLower)?"4 / 5":"1 / 1");
     setActivity({label:"Preparing image",status:"active",kind:"preparing",detail:"Sizing the canvas and preparing the request"});
     setActivitySteps([{id:"image-prepare",label:"Preparing image",status:"active",kind:"preparing"}]);
     shouldStickToBottom.current=true;
+    const imageController=new AbortController();abortControllerRef.current=imageController;
     try{
       const form=new FormData();form.set("prompt",prompt);form.set("conversationId",imageConversationId);form.set("incognito",String(incognito));
-      for(const file of files){if(!file.type.startsWith("image/"))throw new Error("Image generation only accepts image reference files.");form.append("files",file,file.name);}
+      for(const file of selectedImageFiles){if(!file.type.startsWith("image/"))throw new Error("Image generation only accepts image reference files.");form.append("files",file,file.name);}
       if(imageReference){
         const referenceBlob=await (await fetch(imageReference)).blob();
         form.append("files",new File([referenceBlob],"tutor-reference.png",{type:referenceBlob.type||"image/png"}));
       }
-      const response=await fetch("/api/images/generate",{method:"POST",body:form});
+      const response=await fetch("/api/images/generate",{method:"POST",body:form,signal:imageController.signal});
       if(!response.ok||!response.body){const data=await response.json().catch(()=>({}));throw new Error(data.error||"Image generation failed.");}
       const reader=response.body.getReader();const decoder=new TextDecoder();let buffer="";let completedImage:Record<string,unknown>|null=null;
       const processFrame=(frame:string)=>{
         for(const line of frame.split(/\r?\n/).filter(item=>item.startsWith("data:"))){
           const raw=line.slice(5).trim();if(!raw)continue;
-          const event=JSON.parse(raw) as {type:string;progress?:{percent:number;stage:string;model?:string;detail?:string};image?:Record<string,unknown>;message?:string;content?:string};
+          const event=JSON.parse(raw) as {type:string;progress?:{percent:number;stage:string;model?:string;detail?:string;width?:number;height?:number;aspectRatio?:string};image?:Record<string,unknown>;message?:string;content?:string};
           if(event.type==="progress"&&event.progress){
-            const item=event.progress;const percent=Math.max(0,Math.min(100,Number(item.percent)||0));setImageProgress(percent);
+            const item=event.progress;const percent=Math.max(0,Math.min(100,Number(item.percent)||0));setImageProgress(percent);if(item.width&&item.height)setImageAspect(item.width+" / "+item.height);
             setActivity({label:item.stage,status:"active",kind:"analysing",detail:(item.detail||item.model||"Cloudflare image generation")+" · "+percent+"%"});
             setActivitySteps(current=>{
               const next={id:"image-stage-"+percent,label:item.stage,status:"active",kind:"analysing",detail:(item.model||"Cloudflare Workers AI")+" · "+percent+"%"};
@@ -546,10 +552,12 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       if(!incognito)await refreshHistory();
       setImageReference(undefined);setNotice(incognito?"Private image generated; it is not saved to history.":"Image generated, watermarked and saved to this conversation.");
     }catch(error){
-      const message=error instanceof Error?error.message:"Image generation failed.";
-      setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:message,pending:false}:item));setImageReference(undefined);
+      const aborted=imageController.signal.aborted||(error instanceof Error&&error.name==="AbortError");
+      const message=aborted?"Image generation stopped.":error instanceof Error?error.message:"Image generation failed.";
+      setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:message,pending:false,stopped:aborted}:item));setImageReference(undefined);
     }finally{
-      setBusy(false);setImageGenerating(false);setImageProgress(100);setActivity(null);setActivitySteps([]);setFiles([]);
+      if(abortControllerRef.current===imageController)abortControllerRef.current=null;
+      setBusy(false);setImageGenerating(false);setActivity(null);setActivitySteps([]);setFiles([]);
     }
   };
   const editGeneratedImage=async(image:{url?:string;dataUrl?:string})=>{
@@ -561,7 +569,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   };
   const sendMessage=async(override?:string)=>{
     const text=(override??input).trim();
-    if(imageMode&&!override){if(!text)return;await generateImageFromPrompt(text);return;}
+    if(!override&&text&&(imageMode||isImageGenerationPrompt(text))){await generateImageFromPrompt(text);return;}
     if((!text&&!files.length)||busy)return;
     const id=conversationId||crypto.randomUUID();shouldStickToBottom.current=true;setConversationId(id);if(!incognito)syncConversationUrl(id);setBusy(true);setNotice("");setAttachMenuOpen(false);setToolsMenuOpen(false);
     const abortController=new AbortController();abortControllerRef.current=abortController;
@@ -698,7 +706,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
               <div className={"min-w-0 "+(item.role==="user"?"tutor-user-bubble max-w-[88%] rounded-3xl bg-[#242424] px-4 py-3.5 sm:max-w-[82%]":"w-full max-w-full")}>
                 {item.attachments&&item.attachments.length>0&&<div className="mb-3 flex flex-wrap gap-2">{item.attachments.map(file=><div key={file.name} className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs"><FileText size={15}/><span className="max-w-40 truncate">{file.name}</span></div>)}</div>}
                 {item.role==="assistant"?<div id={"message-export-"+item.id} className="tutor-export-surface">
-                  {item.pending&&imageGenerating&&<div className="tutor-image-skeleton my-4 overflow-hidden rounded-2xl border border-white/10" style={{aspectRatio:imageAspect}} role="status" aria-label="Generating image"><div className="tutor-image-skeleton-shimmer absolute inset-0"/><span className="absolute right-3 top-3 rounded-lg border border-white/15 bg-black/50 px-2 py-1 text-xs font-semibold tabular-nums text-white">{imageProgress}%</span><div className="flex items-center justify-between border-t border-white/10 px-3 py-2.5 text-xs text-neutral-400"><span className="inline-flex items-center gap-2"><LoaderCircle size={14} className="animate-spin"/> Generating image…</span><span>Cloudflare FLUX</span></div></div>}
+                  {item.pending&&imageGenerating&&<div className="tutor-image-skeleton my-4 overflow-hidden rounded-2xl border border-white/10" style={{aspectRatio:imageAspect}} role="status" aria-label="Generating image"><div className="tutor-image-skeleton-shimmer absolute inset-0"/><span className="absolute right-3 top-3 rounded-lg border border-white/15 bg-black/50 px-2 py-1 text-xs font-semibold tabular-nums text-white">{imageProgress}%</span><div className="tutor-image-skeleton-meta flex items-center justify-between px-3 pb-3 pt-8 text-xs text-neutral-200"><span className="inline-flex items-center gap-2"><LoaderCircle size={14} className="animate-spin"/> {activity?.label||"Generating image…"}</span><span>Cloudflare FLUX</span></div></div>}
                   {item.pending&&!imageGenerating&&<WorkFeed activity={activity} steps={activitySteps} open={activityOpen} onToggle={toggleActivityOpen} compact={!!item.content}/>}
                   {item.content&&<div className="message-content text-sm leading-7 text-neutral-200"><TutorMarkdown content={item.content} isStreaming={!!item.pending}/></div>}
                   {item.images?.map(image=><div key={image.id} className="tutor-generated-image my-4 max-w-3xl overflow-hidden rounded-2xl border border-white/10">
