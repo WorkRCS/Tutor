@@ -75,14 +75,17 @@ async function listGeminiModels():Promise<GeminiModel[]>{
   return models;
 }
 
-async function checkGeminiCapability(id:string,label:string,method:"bidiGenerateContent"|"generateContent"):Promise<Check>{
+async function checkGeminiCapability(id:string,label:string,method:"bidiGenerateContent"|"generateContent",requiredModel?:string):Promise<Check>{
   if(!env.geminiApiKey)return missing(id,label);
   try{
     const models=await listGeminiModels();
-    const selected=models.some(model=>model.supportedGenerationMethods?.includes(method));
+    const selected=models.some(model=>
+      model.supportedGenerationMethods?.includes(method)
+      &&(!requiredModel||model.name?.replace(/^models\\//,"")===requiredModel)
+    );
     return selected
-      ?{id,label,status:"connected",message:"A compatible Tutor capability is available and ready for automatic selection."}
-      :{id,label,status:"error",message:"This Tutor capability is not currently available for the configured account."};
+      ?{id,label,status:"connected",message:requiredModel?"The default live voice model is listed for this account. Start a conversation to verify a session.":"A compatible Tutor document and image analysis capability is listed for this account."}
+      :{id,label,status:"error",message:"The required Tutor capability is not listed for the configured account."};
   }catch(error){return {id,label,status:"error",message:connectionMessage(error)};}
 }
 
@@ -102,7 +105,7 @@ export async function GET(){
   const services=await Promise.all([
     checkAi(),
     checkTavily(),
-    checkGeminiCapability("live","Live voice","bidiGenerateContent"),
+    checkGeminiCapability("live","Live voice","bidiGenerateContent","gemini-3.8-live"),
     checkGeminiCapability("documents","Document and image understanding","generateContent"),
     checkMongo(),
     checkRedis(),
