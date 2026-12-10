@@ -81,7 +81,7 @@ async function checkGeminiCapability(id:string,label:string,method:"bidiGenerate
     const models=await listGeminiModels();
     const selected=models.some(model=>
       model.supportedGenerationMethods?.includes(method)
-      &&(!requiredModel||model.name?.replace(/^models\\//,"")===requiredModel)
+      &&(!requiredModel||model.name?.replace(/^models\//,"")===requiredModel)
     );
     return selected
       ?{id,label,status:"connected",message:requiredModel?"The default live voice model is listed for this account. Start a conversation to verify a session.":"A compatible Tutor document and image analysis capability is listed for this account."}
