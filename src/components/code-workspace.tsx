@@ -342,19 +342,23 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
    if(first.error)throw new Error(first.error);
    if(localChecksAvailable&&first.operations.length){
     let checks=await runWorkspaceChecks(currentSnapshot),repairRound=0;finalTestResults=checks;
-    while(checks.some(item=>!item.ok)&&repairRound<3){
+    while(checks.some(item=>!item.ok)&&repairRound<5){
      repairRound++;const failures=checks.filter(item=>!item.ok);
      const repairId=crypto.randomUUID();
-     const repairPrompt="Continue the original task and fix the actual errors below. Treat the original user request as a checklist and do not regress completed work. Inspect files, correct root causes, and run another verification cycle. This is automatic repair round "+repairRound+" of 3. Do not claim tests pass unless they are rerun successfully.\n\nOriginal task:\n"+prompt+"\n\nLocal test failures:\n"+failures.map(item=>"\n--- "+item.script+" (exit "+item.exitCode+") ---\n"+item.output.slice(-12000)).join("\n");
+     const repairPrompt="Continue the original task and fix the actual errors below. Treat the original user request as a checklist and do not regress completed work. Inspect files, correct root causes, and run another verification cycle. This is automatic repair round "+repairRound+" of 5. Do not claim tests pass unless they are rerun successfully.\n\nOriginal task:\n"+prompt+"\n\nLocal test failures:\n"+failures.map(item=>"\n--- "+item.script+" (exit "+item.exitCode+") ---\n"+item.output.slice(-12000)).join("\n");
      setMessages(current=>[...current,{id:repairId,role:"assistant",content:"Local checks found errors. Repair pass "+repairRound+" is running with the failure logs."}]);
-     changeSteps(current=>[...current,{id:crypto.randomUUID(),label:"Repairing local test failures",detail:"Automatic repair pass "+repairRound+" of 3",kind:"repair",status:"active"}]);
+     changeSteps(current=>[...current,{id:crypto.randomUUID(),label:"Repairing local test failures",detail:"Automatic repair pass "+repairRound+" of 5",kind:"repair",status:"active"}]);
      const repair=await runAgentPass(repairPrompt,currentSnapshot,repairId,[]);
      allOperations=mergeOps(allOperations,repair.operations);currentSnapshot=virtualChanges(currentSnapshot,repair.operations);
      if(repair.error)throw new Error(repair.error);
-     if(!repair.operations.length)break;
+     if(!repair.operations.length)throw new Error("Local checks are still failing, but Tutor X did not produce a corrective file change. Review the Terminal output and continue the saved task.");
      checks=await runWorkspaceChecks(currentSnapshot);finalTestResults=checks;
     }
-    if(checks.some(item=>!item.ok))setRunnerNotice("Some checks still fail after three repair passes. Review Terminal output and continue the task with the error details.");
+    if(checks.some(item=>!item.ok)){
+     const failures=checks.filter(item=>!item.ok).map(item=>item.script+" (exit "+item.exitCode+")").join(", ");
+     setRunnerNotice("Some checks still fail after five repair passes: "+failures);
+     throw new Error("Local verification did not pass after five repair passes: "+failures+". The staged changes and test logs are saved in task history.");
+    }
    }
    if(!finalContent.trim())finalContent="The task completed. Review staged file changes and local verification results before applying them.";
    setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:finalContent}:item));
