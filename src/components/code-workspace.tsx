@@ -476,7 +476,10 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
     if(incoming.length)setNotice(incoming.length+" file change(s) staged. Open any changed file in its tab to review it.");
    }
    else if(event.type==="error")streamError=String(event.message??"The coding agent failed.");
-   else if(event.type==="done")changeSteps(current=>current.map(item=>item.status==="active"?{...item,status:"complete"}:item));
+   else if(event.type==="done"){
+    if(event.summaryFallback===true){streamedContent="";setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:""}:item));}
+    changeSteps(current=>current.map(item=>item.status==="active"?{...item,status:"complete"}:item));
+   }
    onProgress?.(taskOperations,streamedContent,streamError||undefined);
   };
   while(true){const {done,value}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});const frames=buffer.split(/\r?\n\r?\n/);buffer=frames.pop()??"";for(const frame of frames)process(frame);}
