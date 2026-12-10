@@ -5,7 +5,7 @@ import {useMemo} from "react";
 type Series={name?:string;values:number[]};
 type FlowNode={id:string;label:string};
 type FlowEdge={from:string;to:string;label?:string};
-type ChartSpec={type?:"bar"|"line"|"area"|"pie"|"flow";title?:string;description?:string;labels?:string[];series?:Series[];nodes?:FlowNode[];edges?:FlowEdge[];xLabel?:string;yLabel?:string};
+export type ChartSpec={type?:"bar"|"line"|"area"|"pie"|"flow";title?:string;description?:string;labels?:string[];series?:Series[];nodes?:FlowNode[];edges?:FlowEdge[];xLabel?:string;yLabel?:string};
 
 const palette=["#91b7ff","#a99aea","#7dd8c5","#f4c77a","#f29aab","#83c8ed"];
 

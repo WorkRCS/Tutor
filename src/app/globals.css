@@ -480,3 +480,40 @@ html,body{width:100%;overflow:hidden}
 .tutor-composer>div.flex.items-center.justify-between>div:first-child{min-width:0;flex:1 1 auto}
 .tutor-composer>div.flex.items-center.justify-between>div:last-child{flex:0 0 auto;margin-left:auto}
 .tutor-composer .tutor-input::placeholder{color:rgba(148,163,184,.64);opacity:1}
+
+/* Unified structured answer canvas and ChatGPT-style streaming workflow. */
+.tutor-canvas{min-width:0;max-width:100%;color:var(--tutor-text,#edf2fb)}
+.tutor-canvas-header{padding:0 .1rem .2rem}
+.tutor-canvas-metric,.tutor-canvas-card{box-shadow:0 8px 24px rgba(0,0,0,.08)}
+.tutor-canvas-table{max-width:100%;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.tutor-canvas-table table{display:table;width:100%;border-collapse:collapse}
+.tutor-canvas-table th,.tutor-canvas-table td{white-space:normal;overflow-wrap:anywhere}
+.tutor-code-block{box-shadow:0 8px 24px rgba(0,0,0,.1)}
+.tutor-code-block .message-code-frame code{font-size:12px;line-height:1.7}
+.tutor-visualization-pending{min-height:56px}
+.tutor-workfeed-compact{min-height:22px}
+.tutor-workflow{animation:tutor-feed-in .2s ease-out both}
+.tutor-workflow li+li{border-top:1px solid rgba(148,163,184,.08)}
+@keyframes tutor-feed-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+html[data-theme="light"] .tutor-canvas-metric,
+html[data-theme="light"] .tutor-canvas-card{background:#fff!important;border-color:rgba(31,48,73,.12)!important;box-shadow:0 8px 24px rgba(36,53,79,.06)}
+html[data-theme="light"] .tutor-canvas-table{border-color:rgba(31,48,73,.13)}
+html[data-theme="light"] .tutor-canvas-table th{background:#edf2f9!important;color:#25364f!important;border-color:rgba(31,48,73,.12)}
+html[data-theme="light"] .tutor-canvas-table td{color:#34445d!important;border-color:rgba(31,48,73,.1)}
+html[data-theme="light"] .tutor-canvas-steps{background:#fff;border-color:rgba(31,48,73,.12)}
+html[data-theme="light"] .tutor-canvas-steps li{border-color:rgba(31,48,73,.1)}
+html[data-theme="light"] .tutor-canvas-callout p{color:#354760!important}
+html[data-theme="light"] .tutor-code-block{background:#f2f5fa!important;border-color:rgba(31,48,73,.14)}
+html[data-theme="light"] .tutor-code-block>div{background:#e9eef6!important;border-color:rgba(31,48,73,.1)}
+html[data-theme="light"] .tutor-visualization-pending{background:rgba(31,48,73,.035);border-color:rgba(31,48,73,.1)}
+html[data-theme="light"] .tutor-chart{background:#fff!important;border-color:rgba(31,48,73,.13)!important}
+html[data-theme="light"] .tutor-chart svg text{fill:#52647c!important}
+html[data-theme="light"] .tutor-chart svg circle[fill="#141a23"]{fill:#fff!important}
+html[data-theme="light"] .tutor-diagram{background:#f6f8fc!important;border-color:rgba(31,48,73,.13)!important}
+html[data-theme="light"] .tutor-workflow{background:rgba(255,255,255,.82)!important;border-color:rgba(31,48,73,.12)!important}
+@media(max-width:640px){
+  .tutor-canvas-metric,.tutor-canvas-card{padding:13px}
+  .tutor-canvas-table th,.tutor-canvas-table td{padding:10px}
+  .tutor-workflow{margin-block:6px}
+}
+@media(prefers-reduced-motion:reduce){.tutor-workflow{animation:none}}
