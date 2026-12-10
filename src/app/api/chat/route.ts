@@ -171,6 +171,7 @@ export async function POST(request: Request) {
           });
 
           stage = "AI response generation";
+          let writingStatusSent = false;
           const modelCandidates = await getAIEngineCandidates();
           const agent = createTutorAgent(modelCandidates, [searchTool], (token) => {
             if (!writingStatusSent) {
