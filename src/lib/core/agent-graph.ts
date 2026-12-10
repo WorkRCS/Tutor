@@ -26,14 +26,15 @@ function retryableModelError(error:unknown){
 
 /**
  * Interleaved Groq and Gemini candidates provide provider-level failover.
- * A candidate is changed only before visible text is emitted, avoiding
- * duplicated partial answers if a stream fails midway through a response.
+ * If a streaming candidate fails after producing text, the client is sent a
+ * reset event before the next candidate starts, so partial text is never duplicated.
  */
 export function createTutorAgent(
   candidates:TutorModelCandidate[],
   tools:StructuredTool[],
   emitToken:(token:string)=>void,
-  emitStatus?:(label:string,kind?:string,detail?:string)=>void
+  emitStatus?:(label:string,kind?:string,detail?:string)=>void,
+  resetResponse?:()=>void
 ){
   let agentRound=0;
   const callBrain=async(state:typeof MessagesAnnotation.State,config:RunnableConfig)=>{
@@ -62,11 +63,15 @@ export function createTutorAgent(
         })]};
       }catch(error){
         lastError=error;
-        if(config.signal?.aborted||emittedVisibleText||index===candidates.length-1||!retryableModelError(error))throw error;
+        if(config.signal?.aborted||index===candidates.length-1||!retryableModelError(error))throw error;
+        if(emittedVisibleText){
+          if(!resetResponse)throw error;
+          resetResponse();
+        }
         const next=candidates[index+1];
         emitStatus?.(next.provider!==candidate.provider
           ?"Switching to another available Tutor engine"
-          :"Trying another available Tutor engine","switching","Retrying before any response text has been shown");
+          :"Trying another available Tutor engine","switching","The previous model did not finish. Switching engines and restarting the answer cleanly.");
       }
     }
     throw lastError??new Error("No available AI model could complete the request.");
