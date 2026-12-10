@@ -491,7 +491,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
      const target=await directory.getFileHandle(leaf,{create:true});
      const writer=await target.createWritable();
      try{await writer.write(operation.content);await writer.close();}
-     catch(error){try{await writer.abort();}catch{}throw error;}
+     catch(error){throw error;}
      savedGenerated.push({...operation,saved:true});
      setFiles(current=>current.some(file=>file.path===safe)?current.map(file=>file.path===safe?{...file,content:operation.content,size:new Blob([operation.content]).size}:file):[...current,{path:safe,content:operation.content,size:new Blob([operation.content]).size}].sort((x,y)=>x.path.localeCompare(y.path)));
      setOpenTabs(current=>current.includes(safe)?current:[...current,safe]);
