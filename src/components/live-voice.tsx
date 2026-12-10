@@ -1,9 +1,15 @@
 "use client";
+
 import {useCallback,useRef,useState} from "react";
 import {GoogleGenAI,Modality} from "@google/genai";
-import {AudioLines,Mic,MicOff,Phone,PhoneOff,X} from "lucide-react";
-type Props={onClose:()=>void};
+import {AudioLines,Camera,Check,FileText,Mic,MicOff,MonitorUp,Paperclip,Phone,PhoneOff,Search,ShieldCheck,X} from "lucide-react";
+import type {ChatAttachment,ChatRole} from "@/lib/types";
+
+type Props={onClose:()=>void;onHistorySaved?:()=>void};
 type LiveSession=Awaited<ReturnType<InstanceType<typeof GoogleGenAI>["live"]["connect"]>>;
+type TranscriptLine={id:string;role:ChatRole;content:string;saved:boolean};
+type LiveToolCall={id?:string;name?:string;args?:Record<string,unknown>};
+
 function downsample(input:Float32Array,sourceRate:number,targetRate:number){
   if(targetRate>=sourceRate)return input;
   const ratio=sourceRate/targetRate,length=Math.floor(input.length/ratio),output=new Float32Array(length);
@@ -22,99 +28,375 @@ function encode(samples:Float32Array){
   for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
   return {data:btoa(binary),mimeType:"audio/pcm;rate=16000"};
 }
-export default function LiveVoice({onClose}:Props){
+function readBlobBase64(blob:Blob):Promise<string>{
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(String(reader.result).split(",")[1]??"");
+    reader.onerror=()=>reject(new Error("Could not read the shared screen frame."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+export default function LiveVoice({onClose,onHistorySaved}:Props){
   const [connecting,setConnecting]=useState(false);
   const [connected,setConnected]=useState(false);
   const [muted,setMuted]=useState(false);
-  const [transcript,setTranscript]=useState("");
+  const [sharingScreen,setSharingScreen]=useState(false);
+  const [analysing,setAnalysing]=useState(false);
+  const [interimInput,setInterimInput]=useState("");
+  const [interimOutput,setInterimOutput]=useState("");
+  const [lines,setLines]=useState<TranscriptLine[]>([]);
   const [error,setError]=useState("");
+  const [notice,setNotice]=useState("");
+  const [inputLevel,setInputLevel]=useState(0);
+  const [outputLevel,setOutputLevel]=useState(0);
+  const [activity,setActivity]=useState("Ready when you are");
+  const [sessionModel,setSessionModel]=useState("");
+  const conversationIdRef=useRef<string>(crypto.randomUUID());
   const sessionRef=useRef<LiveSession|null>(null);
   const mediaRef=useRef<MediaStream|null>(null);
   const contextRef=useRef<AudioContext|null>(null);
   const processorRef=useRef<ScriptProcessorNode|null>(null);
   const sourceRef=useRef<MediaStreamAudioSourceNode|null>(null);
+  const inputAnalyserRef=useRef<AnalyserNode|null>(null);
+  const outputAnalyserRef=useRef<AnalyserNode|null>(null);
+  const screenStreamRef=useRef<MediaStream|null>(null);
+  const screenTimerRef=useRef<ReturnType<typeof setInterval>|null>(null);
+  const screenVideoRef=useRef<HTMLVideoElement>(null);
+  const fileRef=useRef<HTMLInputElement>(null);
+  const inputBufferRef=useRef("");
+  const outputBufferRef=useRef("");
+  const pendingPersistRef=useRef<Promise<void>>(Promise.resolve());
   const playAtRef=useRef(0);
   const mutedRef=useRef(false);
+  const inputLevelRef=useRef(0);
+  const animationRef=useRef<number|null>(null);
+
+  const persistTranscript=useCallback((role:ChatRole,content:string,attachments?:ChatAttachment[])=>{
+    const value=content.trim();
+    if(!value&&!attachments?.length)return;
+    const id=crypto.randomUUID();
+    setLines(current=>[...current,{id,role,content:value||"Shared an attachment.",saved:false}]);
+    const save=async()=>{
+      const response=await fetch("/api/live/history",{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({conversationId:conversationIdRef.current,role,content:value||"Shared an attachment.",attachments,messageId:id})
+      });
+      if(!response.ok)throw new Error("Live history could not be saved.");
+      setLines(current=>current.map(line=>line.id===id?{...line,saved:true}:line));
+      onHistorySaved?.();
+    };
+    pendingPersistRef.current=pendingPersistRef.current.then(save).catch(()=>{
+      setLines(current=>current.map(line=>line.id===id?{...line,saved:false}:line));
+      setNotice("A transcript could not be saved. Check MongoDB in Settings → Check now.");
+    });
+  },[onHistorySaved]);
+
+  const flushPendingTranscripts=useCallback(()=>{
+    const input=inputBufferRef.current.trim();
+    const output=outputBufferRef.current.trim();
+    inputBufferRef.current="";outputBufferRef.current="";
+    setInterimInput("");setInterimOutput("");
+    if(input)persistTranscript("user",input);
+    if(output)persistTranscript("assistant",output);
+  },[persistTranscript]);
+
   const playPcm=useCallback((data:string)=>{
     const context=contextRef.current;if(!context)return;
     const binary=atob(data),bytes=new Uint8Array(binary.length);
     for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
     const pcm=new Int16Array(bytes.buffer),buffer=context.createBuffer(1,pcm.length,24000),channel=buffer.getChannelData(0);
     for(let i=0;i<pcm.length;i++)channel[i]=pcm[i]/32768;
-    const source=context.createBufferSource();source.buffer=buffer;source.connect(context.destination);
-    const start=Math.max(context.currentTime+0.03,playAtRef.current);source.start(start);playAtRef.current=start+buffer.duration;
+    const source=context.createBufferSource();source.buffer=buffer;
+    const analyser=outputAnalyserRef.current;
+    if(analyser){source.connect(analyser);}else{source.connect(context.destination);}
+    source.start(Math.max(context.currentTime+0.025,playAtRef.current));
+    const start=Math.max(context.currentTime+0.025,playAtRef.current);
+    playAtRef.current=start+buffer.duration;
   },[]);
+
+  const stopScreenShare=useCallback(()=>{
+    if(screenTimerRef.current)clearInterval(screenTimerRef.current);
+    screenTimerRef.current=null;
+    screenStreamRef.current?.getTracks().forEach(track=>track.stop());
+    screenStreamRef.current=null;
+    if(screenVideoRef.current)screenVideoRef.current.srcObject=null;
+    setSharingScreen(false);
+  },[]);
+
   const stop=useCallback(()=>{
+    flushPendingTranscripts();
+    stopScreenShare();
     processorRef.current?.disconnect();sourceRef.current?.disconnect();
     mediaRef.current?.getTracks().forEach(track=>track.stop());
+    if(animationRef.current!==null)cancelAnimationFrame(animationRef.current);
+    animationRef.current=null;
     void contextRef.current?.close();sessionRef.current?.close();
-    processorRef.current=null;sourceRef.current=null;mediaRef.current=null;contextRef.current=null;sessionRef.current=null;
-    setConnected(false);setConnecting(false);
-  },[]);
-  const connect=useCallback(async()=>{
-    setConnecting(true);setError("");
+    processorRef.current=null;sourceRef.current=null;mediaRef.current=null;contextRef.current=null;
+    inputAnalyserRef.current=null;outputAnalyserRef.current=null;sessionRef.current=null;
+    setInputLevel(0);setOutputLevel(0);setConnected(false);setConnecting(false);setActivity("Conversation ended");
+  },[flushPendingTranscripts,stopScreenShare]);
+
+  const handleToolCall=useCallback(async(call:LiveToolCall)=>{
+    const session=sessionRef.current;
+    if(!session||!call.id||!call.name)return;
     try{
-      const response=await fetch("/api/live/token",{method:"POST"});
-      const data=await response.json();
-      if(!response.ok)throw new Error(data.error||"Could not start live conversation.");
-      const ai=new GoogleGenAI({apiKey:data.token,httpOptions:{apiVersion:"v1beta"}});
-      const session=await ai.live.connect({
-        model:data.model,
-        config:{responseModalities:[Modality.AUDIO],inputAudioTranscription:{},outputAudioTranscription:{}},
-        callbacks:{
-          onmessage:(message)=>{
-            const server=message.serverContent;
-            const incoming=server?.inputTranscription?.text;
-            const outgoing=server?.outputTranscription?.text;
-            if(incoming||outgoing)setTranscript(current=>(current+(incoming?"\nYou: "+incoming:"")+(outgoing?"\nTutor: "+outgoing:"")).slice(-1800));
-            for(const part of server?.modelTurn?.parts??[]){
-              if(part.inlineData?.data&&part.inlineData.mimeType?.startsWith("audio/pcm"))playPcm(part.inlineData.data);
+      if(call.name!=="web_search")throw new Error("That live tool is not available.");
+      setActivity("Searching the web");
+      const query=String(call.args?.query??"").slice(0,500);
+      const response=await fetch("/api/live/tool",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query})});
+      const result=await response.json();
+      if(!response.ok)throw new Error(result.error||"Search failed.");
+      const text=JSON.stringify({results:result.results,sources:result.sources,openedPages:result.pages}).slice(0,30000);
+      sessionRef.current?.sendToolResponse({functionResponses:[{id:call.id,name:call.name,response:{output:text}}]});
+      setActivity("Preparing your spoken answer");
+    }catch(caught){
+      const message=caught instanceof Error?caught.message:"Live tool failed.";
+      sessionRef.current?.sendToolResponse({functionResponses:[{id:call.id,name:call.name,response:{error:message}}]});
+      setNotice(message);
+    }
+  },[]);
+
+  const connect=useCallback(async()=>{
+    setConnecting(true);setError("");setNotice("");setActivity("Requesting microphone access");
+    let media:MediaStream|null=null;
+    try{
+      media=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+      mediaRef.current=media;
+      const excluded:string[]=[];
+      let session:LiveSession|null=null;
+      let model="";
+      const aiForToken=new GoogleGenAI({httpOptions:{apiVersion:"v1beta"}});
+      for(let attempt=0;attempt<3&&!session;attempt++){
+        const response=await fetch("/api/live/token",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({excludeModels:excluded})});
+        const data=await response.json();
+        if(!response.ok)throw new Error(data.error||"Could not start live conversation.");
+        model=String(data.model??"");
+        try{
+          const ai=new GoogleGenAI({apiKey:data.token,httpOptions:{apiVersion:"v1beta"}});
+          session=await ai.live.connect({
+            model,
+            config:{
+              responseModalities:[Modality.AUDIO],
+              inputAudioTranscription:{},
+              outputAudioTranscription:{},
+              systemInstruction:{parts:[{text:"You are Tutor, a warm, capable real-time voice assistant. Answer in the user's language. Use web_search when current facts, verification, or recent information are needed; do not call it for ordinary stable knowledge. After using a tool, explain the result naturally and cite source names or domains in your speech. The user may share files or their screen; analyse only what is visible or provided and be clear about uncertainty."}]},
+              tools:[{functionDeclarations:[{
+                name:"web_search",
+                description:"Search the public web for recent facts, external verification, and source-backed answers. Call only when live web information is necessary.",
+                parameters:{type:"OBJECT",properties:{query:{type:"STRING",description:"A focused web search query"}},required:["query"]}
+              }]}]
+            },
+            callbacks:{
+              onmessage:(message)=>{
+                const server=message.serverContent;
+                if(server?.inputTranscription?.text){
+                  inputBufferRef.current+=server.inputTranscription.text;
+                  setInterimInput(inputBufferRef.current);
+                  if(server.inputTranscription.finished){const value=inputBufferRef.current;inputBufferRef.current="";setInterimInput("");persistTranscript("user",value);}
+                }
+                if(server?.outputTranscription?.text){
+                  outputBufferRef.current+=server.outputTranscription.text;
+                  setInterimOutput(outputBufferRef.current);
+                  if(server.outputTranscription.finished){const value=outputBufferRef.current;outputBufferRef.current="";setInterimOutput("");persistTranscript("assistant",value);}
+                }
+                if(server?.turnComplete)flushPendingTranscripts();
+                if(server?.interrupted){outputBufferRef.current="";setInterimOutput("");}
+                if(server?.modelTurn?.parts){
+                  for(const part of server.modelTurn.parts){
+                    if(part.inlineData?.data&&part.inlineData.mimeType?.startsWith("audio/pcm"))playPcm(part.inlineData.data);
+                  }
+                }
+                const calls=(message.toolCall?.functionCalls??[]) as LiveToolCall[];
+                for(const call of calls)void handleToolCall(call);
+              },
+              onerror:(event)=>setError(event instanceof Error?event.message:"The live connection encountered an error."),
+              onclose:()=>{setConnected(false);setActivity("Connection closed");}
             }
-          },
-          onerror:()=>setError("The live connection encountered an error."),
-          onclose:()=>setConnected(false)
+          });
+        }catch(caught){
+          excluded.push(model);
+          if(attempt===2)throw caught;
         }
-      });
-      sessionRef.current=session;
-      const media=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
-      const context=new AudioContext();await context.resume();
+      }
+      if(!session)throw new Error("No available Gemini Live model could start this session.");
+      sessionRef.current=session;setSessionModel(model);
+      const context=new AudioContext();await context.resume();contextRef.current=context;
       const source=context.createMediaStreamSource(media);
       const processor=context.createScriptProcessor(4096,1,1);
       const silent=context.createGain();silent.gain.value=0;
+      const inputAnalyser=context.createAnalyser();inputAnalyser.fftSize=512;
+      const outputAnalyser=context.createAnalyser();outputAnalyser.fftSize=512;
+      outputAnalyser.connect(context.destination);
+      inputAnalyserRef.current=inputAnalyser;outputAnalyserRef.current=outputAnalyser;
+      source.connect(inputAnalyser);
       processor.onaudioprocess=event=>{
         if(mutedRef.current||!sessionRef.current)return;
-        const samples=downsample(event.inputBuffer.getChannelData(0),context.sampleRate,16000);
+        const input=event.inputBuffer.getChannelData(0);
+        let energy=0;for(let i=0;i<input.length;i++)energy+=input[i]*input[i];
+        inputLevelRef.current=Math.min(1,Math.sqrt(energy/input.length)*4.5);
+        const samples=downsample(input,context.sampleRate,16000);
         sessionRef.current.sendRealtimeInput({audio:encode(samples)});
       };
       source.connect(processor);processor.connect(silent);silent.connect(context.destination);
-      mediaRef.current=media;contextRef.current=context;sourceRef.current=source;processorRef.current=processor;
-      setConnected(true);
+      sourceRef.current=source;processorRef.current=processor;
+      const inputBins=new Uint8Array(inputAnalyser.fftSize),outputBins=new Uint8Array(outputAnalyser.fftSize);
+      let frame=0;
+      const animate=()=>{
+        const currentInput=inputAnalyserRef.current,currentOutput=outputAnalyserRef.current;
+        if(!currentInput||!currentOutput)return;
+        currentInput.getByteTimeDomainData(inputBins);currentOutput.getByteTimeDomainData(outputBins);
+        let inputEnergy=0,outputEnergy=0;
+        for(let i=0;i<inputBins.length;i++){const v=(inputBins[i]-128)/128;inputEnergy+=v*v;}
+        for(let i=0;i<outputBins.length;i++){const v=(outputBins[i]-128)/128;outputEnergy+=v*v;}
+        const mic=Math.max(inputLevelRef.current,Math.sqrt(inputEnergy/inputBins.length)*3);
+        const speaker=Math.sqrt(outputEnergy/outputBins.length)*3.8;
+        frame++;
+        if(frame%4===0){setInputLevel(Math.min(1,mic));setOutputLevel(Math.min(1,speaker));}
+        animationRef.current=requestAnimationFrame(animate);
+      };
+      animationRef.current=requestAnimationFrame(animate);
+      setConnected(true);setActivity("Listening");setError("");
     }catch(caught){
+      media?.getTracks().forEach(track=>track.stop());mediaRef.current=null;
+      sessionRef.current?.close();sessionRef.current=null;
       setError(caught instanceof Error?caught.message:"Could not connect to live voice.");
-      stop();
+      setActivity("Connection failed");
     }finally{setConnecting(false);}
-  },[playPcm,stop]);
+  },[flushPendingTranscripts,handleToolCall,persistTranscript,playPcm]);
+
   const toggleMute=()=>{mutedRef.current=!mutedRef.current;setMuted(mutedRef.current);};
-  return <div className="tutor-dialog-backdrop fixed inset-0 z-50 flex items-center justify-center p-4">
-    <div className="tutor-dialog w-full max-w-md rounded-3xl p-6 sm:p-7">
-      <div className="flex items-center justify-between">
-        <div><p className="text-lg font-semibold">Tutor Live</p><p className="mt-1 text-xs text-neutral-400">Real-time voice conversation</p></div>
-        <button onClick={()=>{stop();onClose();}} className="rounded-full p-2 text-neutral-400 hover:bg-white/10" aria-label="Close"><X size={18}/></button>
-      </div>
-      <div className="my-9 flex flex-col items-center">
-        <div className={"flex h-32 w-32 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] "+(connected?"ring-4 ring-white/10":"")}>
-          <AudioLines size={46} className={connected?"animate-pulse text-white":"text-neutral-500"}/>
+
+  const startScreenShare=useCallback(async()=>{
+    try{
+      if(!navigator.mediaDevices.getDisplayMedia)throw new Error("Screen sharing is not supported in this browser.");
+      const stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:1},audio:false});
+      screenStreamRef.current=stream;
+      const video=screenVideoRef.current;
+      if(!video)throw new Error("Screen preview is unavailable.");
+      video.srcObject=stream;await video.play();
+      const canvas=document.createElement("canvas"),context=canvas.getContext("2d");
+      if(!context)throw new Error("Could not initialise screen capture.");
+      const capture=async()=>{
+        if(!sessionRef.current||!video.videoWidth||!video.videoHeight)return;
+        const scale=Math.min(1,1280/video.videoWidth);
+        canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);
+        context.drawImage(video,0,0,canvas.width,canvas.height);
+        const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,"image/jpeg",0.68));
+        if(!blob)return;
+        const data=await readBlobBase64(blob);
+        sessionRef.current?.sendRealtimeInput({video:{data,mimeType:"image/jpeg"}});
+      };
+      screenTimerRef.current=setInterval(()=>{void capture().catch(()=>setNotice("A screen frame could not be sent."));},1200);
+      stream.getVideoTracks()[0].addEventListener("ended",stopScreenShare,{once:true});
+      setSharingScreen(true);setActivity("Screen shared — analysing frames");
+    }catch(caught){setNotice(caught instanceof Error?caught.message:"Screen sharing could not start.");}
+  },[stopScreenShare]);
+
+  const analyseFile=useCallback(async(file:File)=>{
+    setAnalysing(true);setActivity("Analysing attachment");
+    try{
+      const form=new FormData();form.append("file",file);form.append("instruction","Analyse this file for the live conversation. Extract visible text, key facts, charts, tables, diagrams and important details. Be accurate and mention uncertainty.");
+      const response=await fetch("/api/live/analyse",{method:"POST",body:form});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error||"Attachment analysis failed.");
+      const attachment=data.attachment as ChatAttachment;
+      const prompt="Please analyse the shared file "+attachment.name+" and use it as context in our live conversation.\n\n"+(attachment.analysis??"No text could be extracted.");
+      sessionRef.current?.sendClientContent({turns:[{role:"user",parts:[{text:prompt}]}],turnComplete:true});
+      persistTranscript("user","Shared file: "+attachment.name,[attachment]);
+      setActivity("File added to live context");setNotice("File analysed and saved with this live conversation.");
+    }catch(caught){setNotice(caught instanceof Error?caught.message:"The file could not be analysed.");setActivity("Listening");}
+    finally{setAnalysing(false);}
+  },[persistTranscript]);
+
+  const endConversation=useCallback(async()=>{
+    flushPendingTranscripts();
+    stop();
+    try{await pendingPersistRef.current;}finally{onClose();}
+  },[flushPendingTranscripts,onClose,stop]);
+
+  const level=Math.max(inputLevel,outputLevel);
+  const stateLabel=inputLevel>0.08?"You're speaking":outputLevel>0.055?"Tutor is speaking":analysing?"Analysing your file":sharingScreen?"Watching your screen":activity;
+  const bars=Array.from({length:26},(_,index)=>{
+    const shape=0.22+Math.abs(Math.sin(index*0.71))*0.58;
+    const pulse=level*(0.35+shape);
+    return Math.round(7+pulse*45+shape*4);
+  });
+
+  return <div className="tutor-dialog-backdrop fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto p-2 sm:p-4">
+    <section className="live-voice-surface relative my-auto flex max-h-[min(94dvh,900px)] w-full max-w-2xl flex-col overflow-hidden rounded-[30px] border border-white/15 shadow-[0_35px_120px_rgba(0,0,0,.65)]">
+      <div className="live-glass absolute inset-0 pointer-events-none"/>
+      <header className="relative z-10 flex items-center justify-between border-b border-white/10 px-4 py-4 sm:px-6">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/15 bg-white/10"><AudioLines size={19}/></div>
+          <div><h2 className="text-base font-semibold tracking-tight">Tutor Live</h2><p className="text-[11px] text-white/45">{connected?"Real-time voice session":connecting?"Connecting securely":"Voice & vision workspace"}</p></div>
         </div>
-        <p className="mt-5 text-sm text-neutral-300">{connecting?"Connecting…":connected?"Listening — speak naturally":"Ready when you are"}</p>
+        <div className="flex items-center gap-2">
+          {connected&&<span className="flex items-center gap-1.5 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2.5 py-1 text-[10px] text-emerald-100"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-300"/> Live</span>}
+          <button onClick={()=>void endConversation()} className="rounded-full p-2 text-white/55 transition hover:bg-white/10 hover:text-white" aria-label="Close live conversation"><X size={18}/></button>
+        </div>
+      </header>
+
+      <div className="relative z-10 min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
+        <div className="flex flex-col items-center rounded-[26px] border border-white/10 bg-white/[0.035] px-3 py-6 sm:py-8">
+          <div className="live-orb-wrap relative flex h-40 w-40 items-center justify-center sm:h-48 sm:w-48" data-active={connected} style={{"--voice-level":String(level)} as React.CSSProperties}>
+            <div className="live-orb-ring live-orb-ring-one"/>
+            <div className="live-orb-ring live-orb-ring-two"/>
+            <div className="live-orb-core flex h-28 w-28 items-center justify-center rounded-full border border-white/25 bg-white/[0.11] shadow-[inset_0_1px_18px_rgba(255,255,255,.18),0_15px_55px_rgba(108,176,255,.18)] sm:h-32 sm:w-32">
+              <AudioLines size={42} strokeWidth={1.4} className="text-white/90"/>
+            </div>
+          </div>
+          <p className="mt-2 text-sm font-medium text-white/90">{connecting?"Connecting…":connected?stateLabel:"Ready when you are"}</p>
+          <p className="mt-1 text-[11px] text-white/40">{connected?"Your voice and Tutor's reply animate in real time":"Microphone and transcript are encrypted in transit."}</p>
+          <div className="mt-6 flex h-14 items-center justify-center gap-[3px]" aria-label="Live audio waveform">
+            {bars.map((height,index)=><span key={index} className="live-wave-bar" style={{height:connected?height:6,opacity:connected?0.45+level*0.5:0.24}}/>)}
+          </div>
+          <div className="mt-1 flex items-center gap-4 text-[10px] text-white/40">
+            <span className={inputLevel>0.08?"text-sky-200":" "}>You {Math.round(inputLevel*100)}%</span>
+            <span className={outputLevel>0.055?"text-violet-200":" "}>Tutor {Math.round(outputLevel*100)}%</span>
+          </div>
+        </div>
+
+        {sharingScreen&&<div className="mt-3 overflow-hidden rounded-2xl border border-sky-200/20 bg-black/30">
+          <div className="flex items-center gap-2 px-3 py-2 text-[11px] text-sky-100"><MonitorUp size={14}/> Screen sharing is active</div>
+          <video ref={screenVideoRef} autoPlay muted playsInline className="max-h-44 w-full bg-black object-contain"/>
+        </div>}
+        {!sharingScreen&&<video ref={screenVideoRef} autoPlay muted playsInline className="hidden"/>}
+
+        {(lines.length>0||interimInput||interimOutput)&&<div className="mt-4 rounded-2xl border border-white/10 bg-black/20 p-3 sm:p-4">
+          <div className="mb-2 flex items-center justify-between"><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-white/45">Live transcript</p><span className="text-[10px] text-white/35">{lines.filter(line=>line.saved).length} saved</span></div>
+          <div className="max-h-56 space-y-3 overflow-y-auto pr-1">
+            {lines.map(line=><div key={line.id} className="flex gap-2.5">
+              <div className={"mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg "+(line.role==="user"?"bg-sky-200/10 text-sky-100":"bg-violet-200/10 text-violet-100")}>{line.role==="user"?<Mic size={12}/>:<AudioLines size={12}/>}</div>
+              <div className="min-w-0 flex-1"><p className="mb-1 text-[10px] text-white/40">{line.role==="user"?"You":"Tutor"}</p><p className="whitespace-pre-wrap text-xs leading-5 text-white/85">{line.content}</p></div>
+              <span className="mt-1 text-white/40">{line.saved?<Check size={12}/>:<span className="block h-2 w-2 animate-pulse rounded-full bg-amber-300"/>}</span>
+            </div>)}
+            {interimInput&&<p className="pl-8 text-xs italic leading-5 text-sky-100/70">{interimInput}</p>}
+            {interimOutput&&<p className="pl-8 text-xs italic leading-5 text-violet-100/70">{interimOutput}</p>}
+          </div>
+        </div>}
+
+        {notice&&<p className="mt-3 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-xs text-white/70">{notice}</p>}
+        {error&&<p className="mt-3 rounded-xl border border-rose-200/15 bg-rose-400/10 px-3 py-2.5 text-xs text-rose-100">{error}</p>}
       </div>
-      {transcript&&<div className="mb-5 max-h-36 overflow-y-auto whitespace-pre-wrap rounded-xl bg-black/30 p-3 text-xs leading-6 text-neutral-300">{transcript}</div>}
-      {error&&<p className="mb-4 rounded-xl bg-red-500/10 p-3 text-xs text-red-300">{error}</p>}
-      <div className="flex items-center justify-center gap-3">
-        {!connected?<button disabled={connecting} onClick={connect} className="flex items-center gap-2 rounded-full bg-white px-5 py-3 text-sm font-medium text-black disabled:opacity-50"><Phone size={16}/>{connecting?"Connecting":"Start conversation"}</button>:<>
-          <button onClick={toggleMute} className="rounded-full border border-white/10 p-3 hover:bg-white/10" aria-label={muted?"Unmute":"Mute"}>{muted?<MicOff size={18}/>:<Mic size={18}/>}</button>
-          <button onClick={stop} className="rounded-full bg-red-500 p-3 text-white hover:bg-red-400" aria-label="End conversation"><PhoneOff size={18}/></button>
-        </>}
-      </div>
-    </div>
+
+      <footer className="relative z-10 border-t border-white/10 bg-black/10 px-4 py-4 sm:px-6">
+        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,application/pdf,.docx,.txt,.md,.csv" className="hidden" onChange={event=>{const file=event.target.files?.[0];if(file)void analyseFile(file);event.target.value="";}}/>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button disabled={!connected||analysing} onClick={()=>fileRef.current?.click()} className="live-control-button flex items-center gap-2 rounded-full px-3.5 py-2.5 text-xs disabled:opacity-40"><Paperclip size={15}/><span>Vision files</span></button>
+            <button disabled={!connected} onClick={()=>sharingScreen?stopScreenShare():void startScreenShare()} className={"live-control-button flex items-center gap-2 rounded-full px-3.5 py-2.5 text-xs disabled:opacity-40 "+(sharingScreen?"border-sky-200/25 bg-sky-200/10 text-sky-100":"")}><MonitorUp size={15}/><span>{sharingScreen?"Stop share":"Share screen"}</span></button>
+          </div>
+          {!connected?<button disabled={connecting} onClick={()=>void connect()} className="flex items-center gap-2 rounded-full bg-white px-5 py-3 text-xs font-semibold text-slate-950 shadow-[0_8px_30px_rgba(255,255,255,.15)] transition hover:bg-sky-50 disabled:opacity-50"><Phone size={15}/>{connecting?"Connecting…":"Start conversation"}</button>:<div className="flex items-center gap-2">
+            <button onClick={toggleMute} className="live-control-button flex h-11 w-11 items-center justify-center rounded-full" aria-label={muted?"Unmute microphone":"Mute microphone"}>{muted?<MicOff size={17}/>:<Mic size={17}/>}</button>
+            <button onClick={()=>void endConversation()} className="flex h-11 w-11 items-center justify-center rounded-full bg-rose-400 text-slate-950 shadow-lg transition hover:bg-rose-300" aria-label="End conversation"><PhoneOff size={17}/></button>
+          </div>}
+        </div>
+        <div className="mt-3 flex items-center justify-between gap-2 text-[10px] text-white/35">
+          <span className="flex items-center gap-1.5"><ShieldCheck size={12}/> Voice transcript saves to Recent chats</span>
+          <span className="truncate">{sessionModel||"Gemini Live"}{analysing?" · Vision processing":""}</span>
+        </div>
+      </footer>
+    </section>
   </div>;
 }
