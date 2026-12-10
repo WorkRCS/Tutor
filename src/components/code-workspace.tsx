@@ -23,8 +23,7 @@ type FileLike={kind:"file";name:string;getFile:()=>Promise<File>;createWritable:
 type DirectoryLike={kind:"directory";name:string;entries:()=>AsyncIterable<[string,DirectoryLike|FileLike]>;getDirectoryHandle:(name:string,options?:{create?:boolean})=>Promise<DirectoryLike>;getFileHandle:(name:string,options?:{create?:boolean})=>Promise<FileLike>;removeEntry:(name:string,options?:{recursive?:boolean})=>Promise<void>};
 type Props={onExit:()=>void;theme:"system"|"light"|"dark";onOpenLive:()=>void;liveOpen:boolean;onCloseLive:()=>void;webSearchEnabled:boolean;thinkingEnabled:boolean};
 type LocalTestResult={script:string;ok:boolean;exitCode:number;output:string};
-type TaskHistoryItem={id:string;title:string;projectRoot:string;status:string;updatedAt?:string;changeCount:number};
-function FileGlyph({path}:{path:string}){const ext=path.split(".").at(-1)?.toLowerCase()??"";if(["json","jsonc"].includes(ext))return <FileJson size={14} className="shrink-0 text-amber-300"/>;if(["md","mdx","txt","rst"].includes(ext))return <FileText size={14} className="shrink-0 text-sky-300"/>;if(["png","jpg","jpeg","webp","svg","gif"].includes(ext))return <FileImage size={14} className="shrink-0 text-fuchsia-300"/>;return <FileCode2 size={14} className="shrink-0 text-emerald-300"/>;}
+
 function codeLanguage(path:string){const ext=path.split(".").at(-1)?.toLowerCase()??"";const map:Record<string,string>={js:"javascript",jsx:"jsx",mjs:"javascript",cjs:"javascript",ts:"typescript",tsx:"tsx",html:"xml",htm:"xml",css:"css",scss:"scss",json:"json",jsonc:"json",md:"markdown",mdx:"markdown",py:"python",rb:"ruby",go:"go",rs:"rust",java:"java",kt:"kotlin",sql:"sql",sh:"bash",bash:"bash",yml:"yaml",yaml:"yaml",xml:"xml",php:"php",vue:"xml",svelte:"html",c:"c",cpp:"cpp",h:"c",hpp:"cpp",graphql:"graphql",gql:"graphql",toml:"ini"};return map[ext]??"plaintext";}
 type TaskHistoryItem={id:string;title:string;projectRoot:string;status:string;updatedAt?:string;changeCount:number};
 function FileGlyph({path}:{path:string}){const ext=path.split(".").at(-1)?.toLowerCase()??"";if(["json","jsonc"].includes(ext))return <FileJson size={14} className="shrink-0 text-amber-300"/>;if(["md","mdx","txt","rst"].includes(ext))return <FileText size={14} className="shrink-0 text-sky-300"/>;if(["png","jpg","jpeg","webp","svg","gif"].includes(ext))return <FileImage size={14} className="shrink-0 text-fuchsia-300"/>;return <FileCode2 size={14} className="shrink-0 text-emerald-300"/>;}
@@ -42,14 +41,14 @@ function sizeText(size:number){return size<1024?size+" B":size<1048576?(size/102
 
 export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseLive,webSearchEnabled,thinkingEnabled}:Props){
  const root=useRef<DirectoryLike|null>(null),recorder=useRef<MediaRecorder|null>(null),media=useRef<MediaStream|null>(null),chunks=useRef<Blob[]>([]),uploadRef=useRef<HTMLInputElement>(null),previewFrame=useRef<HTMLIFrameElement|null>(null),speechRecognition=useRef<SpeechRecognitionLike|null>(null),dictationBase=useRef("");
- const [folder,setFolder]=useState(""),[files,setFiles]=useState<WorkspaceFile[]>([]),[activePath,setActivePath]=useState(""),[editor,setEditor]=useState(""),[ops,setOps]=useState<Operation[]>([]);
+ const [folder,setFolder]=useState(""),[files,setFiles]=useState<WorkspaceFile[]>([]),[activePath,setActivePath]=useState(""),[editor,setEditor]=useState(""),[ops,setOps]=useState<Operation[]>([]),[editorMode,setEditorMode]=useState<"preview"|"edit">("preview");
  const [filter,setFilter]=useState(""),[task,setTask]=useState(""),[effort,setEffort]=useState<"low"|"medium"|"high">("medium"),[search,setSearch]=useState(webSearchEnabled);
  const [messages,setMessages]=useState<AgentMessage[]>([]),[steps,setSteps]=useState<AgentStep[]>([]),[sources,setSources]=useState<ChatSource[]>([]),[attachments,setAttachments]=useState<File[]>([]);
  const [busy,setBusy]=useState(false),[scanning,setScanning]=useState(false),[applying,setApplying]=useState(false),[recording,setRecording]=useState(false),[transcribing,setTranscribing]=useState(false),[notice,setNotice]=useState("");
  const [expanded,setExpanded]=useState(true),[reviewOpen,setReviewOpen]=useState(true),[sideTab,setSideTab]=useState<"files"|"changes"|"history">("files"),[mobileTab,setMobileTab]=useState<"files"|"editor"|"agent">("editor");
  const [rightTab,setRightTab]=useState<"agent"|"browser"|"terminal">("agent"),[runnerConnected,setRunnerConnected]=useState(false),[runnerSession,setRunnerSession]=useState(""),[runnerBusy,setRunnerBusy]=useState(false),[previewUrl,setPreviewUrl]=useState(""),[runnerLogs,setRunnerLogs]=useState<string[]>([]),[testResults,setTestResults]=useState<LocalTestResult[]>([]),[runnerNotice,setRunnerNotice]=useState("");
  const [activeTaskId,setActiveTaskId]=useState(""),[historyItems,setHistoryItems]=useState<TaskHistoryItem[]>([]),[historyLoading,setHistoryLoading]=useState(false);
- const [activeTaskId,setActiveTaskId]=useState(""),[historyItems,setHistoryItems]=useState<TaskHistoryItem[]>([]),[historyLoading,setHistoryLoading]=useState(false),[editorNotice,setEditorNotice]=useState("");
+
  const refreshTaskHistory=async()=>{setHistoryLoading(true);try{const response=await fetch("/api/code-tasks",{cache:"no-store"});if(response.ok)setHistoryItems(await response.json() as TaskHistoryItem[]);}catch{}finally{setHistoryLoading(false);}};
  const persistTask=async(input:{id:string;title:string;status:"running"|"complete"|"error"|"applied";messages:AgentMessage[];steps:AgentStep[];snapshot:WorkspaceFile[];operations:Operation[];testResults:LocalTestResult[]})=>{
   const body={...input,projectRoot:folder};
@@ -75,21 +74,6 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
    setReviewOpen(true);
   }catch(error){setNotice(error instanceof Error?error.message:"Task history could not be loaded.");}
   finally{setHistoryLoading(false);}
- };
- useEffect(()=>{void refreshTaskHistory();},[]);
- const refreshTaskHistory=async()=>{setHistoryLoading(true);try{const response=await fetch("/api/code-tasks",{cache:"no-store"});if(response.ok)setHistoryItems(await response.json() as TaskHistoryItem[]);}catch{}finally{setHistoryLoading(false);}};
- const persistTask=async(input:{id:string;title:string;status:"running"|"complete"|"error"|"applied";messages:AgentMessage[];steps:AgentStep[];snapshot:WorkspaceFile[];operations:Operation[];testResults:LocalTestResult[]})=>{
-  const response=await fetch("/api/code-tasks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...input,projectRoot:folder})});
-  const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(String(result.error??"Task history could not be saved."));await refreshTaskHistory();
- };
- const loadTaskHistory=async(id:string)=>{
-  setHistoryLoading(true);
-  try{const response=await fetch("/api/code-tasks/"+encodeURIComponent(id),{cache:"no-store"});const data=await response.json();if(!response.ok)throw new Error(data.error??"Task history could not be loaded.");
-   const snapshot=Array.isArray(data.snapshot)?data.snapshot as WorkspaceFile[]:[],savedOps=Array.isArray(data.operations)?data.operations as Operation[]:[];
-   setActiveTaskId(String(data.id??id));setFolder(String(data.projectRoot??""));root.current=null;setFiles(virtualChanges(snapshot,savedOps));setOps(savedOps);setMessages(Array.isArray(data.messages)?data.messages:[]);setSteps(Array.isArray(data.steps)?data.steps:[]);setTestResults(Array.isArray(data.testResults)?data.testResults:[]);
-   const first=savedOps.find((op:Operation)=>op.type==="write");const path=first?.path??snapshot[0]?.path??"";setActivePath(path);setEditor(first?.type==="write"?first.content:snapshot.find(file=>file.path===path)?.content??"");setEditorMode("preview");
-   setSideTab("files");setMobileTab("editor");setRightTab("agent");setNotice("Loaded saved task. Reopen its project folder before applying changes to disk.");setReviewOpen(true);
-  }catch(error){setNotice(error instanceof Error?error.message:"Task history could not be loaded.");}finally{setHistoryLoading(false);}
  };
  useEffect(()=>{void refreshTaskHistory();},[]);
  const changedPaths=useMemo(()=>new Set(ops.map(op=>op.path)),[ops]);
