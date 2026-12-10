@@ -49,6 +49,7 @@ export default function TutorChat(){
   const textareaRef=useRef<HTMLTextAreaElement>(null);
   const fileRef=useRef<HTMLInputElement>(null);
   const abortControllerRef=useRef<AbortController|null>(null);
+  useEffect(()=>()=>{abortControllerRef.current?.abort();},[]);
   const refreshHistory=useCallback(async()=>{
     try{const response=await fetch("/api/conversations");if(response.ok)setHistory(await response.json());}catch{}
   },[]);
@@ -208,7 +209,7 @@ export default function TutorChat(){
                 {item.stopped&&<p className="mt-2 text-[11px] text-neutral-500">Generation stopped.</p>}
               </div>
             </article>)}
-            {activity&&busy&&<div className="tutor-activity ml-1 flex max-w-sm items-center gap-2 rounded-2xl border border-white/[0.08] bg-white/[0.025] px-3 py-2.5 text-xs text-neutral-400"><LoaderCircle size={14} className="shrink-0 animate-spin text-neutral-300"/><span>{activity.label}</span></div>}
+            {activity&&busy&&<div className="tutor-activity ml-1 flex max-w-sm items-center gap-2 rounded-2xl border border-white/[0.08] bg-white/[0.025] px-3 py-2.5 text-xs text-neutral-400"><span className="h-2 w-2 shrink-0 rounded-full bg-neutral-400"/><span>{activity.label}</span></div>}
           </div>}
         </div>
       </div>
