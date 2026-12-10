@@ -41,7 +41,8 @@ export function createTutorAgent(
       let aggregate:AIMessageChunk|undefined;
       let emittedVisibleText=false;
       try{
-        const runnable=tools.length?candidate.model.bindTools(tools):candidate.model;
+        const runnable=tools.length?candidate.model.bindTools?.(tools):candidate.model;
+        if(!runnable)throw new Error(candidate.provider+" model "+candidate.modelId+" cannot attach the requested Tutor tools.");
         for await(const chunk of await runnable.stream(state.messages,{signal:config.signal})){
           aggregate=aggregate?aggregate.concat(chunk):chunk;
           const delta=textDelta(chunk.content);
