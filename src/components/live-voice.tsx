@@ -393,7 +393,7 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
       sessionRef.current?.sendClientContent({turns:[{role:"user",parts:[{text:prompt}]}],turnComplete:true});
       persistTranscript("user","Shared file: "+attachment.name,[attachment]);
       setActivity("File added to live context");setNotice(incognito?"File analysed and added to this private live session.":"File analysed and added to this live conversation.");
-    }catch(caught){setNotice(caught instanceof Error?caught.message:"The file could not be analysed.");setActivity("Listening");}
+    }catch(caught){setNotice("Tutor could not analyse this file. Check the file format and try again.");setActivity("Listening");}
     finally{setAnalysing(false);}
   },[persistTranscript]);
 
@@ -464,7 +464,7 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
         </div>
 
         {(lines.length>0||interimInput||interimOutput)&&<div className="mt-4 rounded-2xl border border-white/10 bg-black/20 p-3 sm:p-4">
-          <div className="mb-2 flex items-center justify-between"><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-white/45">Live transcript</p><span className="text-[10px] text-white/35">{lines.filter(line=>line.saved).length} saved</span></div>
+          <div className="mb-2 flex items-center justify-between"><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-white/45">Live transcript</p><span className="text-[10px] text-white/35">{incognito?"Not saved":lines.filter(line=>line.saved).length+" saved"}</span></div>
           <div className="max-h-56 space-y-3 overflow-y-auto pr-1">
             {lines.map(line=><div key={line.id} className="flex gap-2.5">
               <div className={"mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg "+(line.role==="user"?"bg-sky-200/10 text-sky-100":"bg-violet-200/10 text-violet-100")}>{line.role==="user"?<Mic size={12}/>:<AudioLines size={12}/>}</div>
