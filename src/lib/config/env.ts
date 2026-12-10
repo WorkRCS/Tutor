@@ -2,6 +2,7 @@ import "server-only";
 export const env={
   groqApiKey:process.env.GROQ_API_KEY??"",
   groqModel:process.env.GROQ_MODEL??"openai/gpt-oss-20b",
+  geminiChatModel:process.env.GEMINI_CHAT_MODEL??"gemini-4-flash",
   groqVisionModel:process.env.GROQ_VISION_MODEL??"qwen/qwen3.8-27b",
   tavilyApiKey:process.env.TAVILY_API_KEY??"",
   geminiApiKey:process.env.GEMINI_API_KEY??"",
