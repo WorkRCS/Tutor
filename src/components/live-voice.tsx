@@ -2,7 +2,7 @@
 
 import {useCallback,useRef,useState} from "react";
 import {GoogleGenAI,Modality} from "@google/genai";
-import {AudioLines,Camera,Check,FileText,Mic,MicOff,MonitorUp,Paperclip,Phone,PhoneOff,Search,ShieldCheck,X} from "lucide-react";
+import {AudioLines,Check,Mic,MicOff,MonitorUp,Paperclip,Phone,PhoneOff,ShieldCheck,X} from "lucide-react";
 import type {ChatAttachment,ChatRole} from "@/lib/types";
 
 type Props={onClose:()=>void;onHistorySaved?:()=>void};
@@ -166,7 +166,6 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
       const excluded:string[]=[];
       let session:LiveSession|null=null;
       let model="";
-      const aiForToken=new GoogleGenAI({httpOptions:{apiVersion:"v1beta"}});
       for(let attempt=0;attempt<3&&!session;attempt++){
         const response=await fetch("/api/live/token",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({excludeModels:excluded})});
         const data=await response.json();
@@ -357,11 +356,10 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
           </div>
         </div>
 
-        {sharingScreen&&<div className="mt-3 overflow-hidden rounded-2xl border border-sky-200/20 bg-black/30">
+        <div className={sharingScreen?"mt-3 overflow-hidden rounded-2xl border border-sky-200/20 bg-black/30":"hidden"}>
           <div className="flex items-center gap-2 px-3 py-2 text-[11px] text-sky-100"><MonitorUp size={14}/> Screen sharing is active</div>
           <video ref={screenVideoRef} autoPlay muted playsInline className="max-h-44 w-full bg-black object-contain"/>
-        </div>}
-        {!sharingScreen&&<video ref={screenVideoRef} autoPlay muted playsInline className="hidden"/>}
+        </div>
 
         {(lines.length>0||interimInput||interimOutput)&&<div className="mt-4 rounded-2xl border border-white/10 bg-black/20 p-3 sm:p-4">
           <div className="mb-2 flex items-center justify-between"><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-white/45">Live transcript</p><span className="text-[10px] text-white/35">{lines.filter(line=>line.saved).length} saved</span></div>
