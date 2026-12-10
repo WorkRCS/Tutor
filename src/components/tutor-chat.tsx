@@ -109,7 +109,6 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   useEffect(()=>{
     if(!initialConversationId)return;
     let active=true;
-    setConversationId(initialConversationId);
     void (async()=>{
       try{
         const response=await fetch("/api/conversations/"+encodeURIComponent(initialConversationId));
