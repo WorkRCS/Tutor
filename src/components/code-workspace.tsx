@@ -141,7 +141,7 @@ function mergeOps(old:Operation[],next:Operation[]){const map=new Map(old.map(it
 function virtualChanges(files:WorkspaceFile[],ops:Operation[]){const map=new Map(files.map(file=>[file.path,file]));for(const op of ops){if(op.type==="delete")map.delete(op.path);if(op.type==="write")map.set(op.path,{path:op.path,content:op.content,size:new Blob([op.content]).size});}return [...map.values()].sort((a,b)=>a.path.localeCompare(b.path));}
 function sizeText(size:number){return size<1024?size+" B":size<1048576?(size/1024).toFixed(1)+" KB":(size/1048576).toFixed(1)+" MB";}
 
-export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liveOpen,onCloseLive,webSearchEnabled,thinkingEnabled}:Props){
+export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liveOpen,onCloseLive,thinkingEnabled}:Props){
  const root=useRef<DirectoryLike|null>(null),sessionHydrated=useRef(false),restoreStarted=useRef(false),sessionSnapshot=useRef<TutorXLocalSession|null>(null),recorder=useRef<MediaRecorder|null>(null),media=useRef<MediaStream|null>(null),chunks=useRef<Blob[]>([]),uploadRef=useRef<HTMLInputElement>(null),taskInputRef=useRef<HTMLTextAreaElement>(null),previewFrame=useRef<HTMLIFrameElement|null>(null),speechRecognition=useRef<SpeechRecognitionLike|null>(null),dictationBase=useRef("");
  const [folder,setFolder]=useState(""),[files,setFiles]=useState<WorkspaceFile[]>([]),[activePath,setActivePath]=useState(""),[editor,setEditor]=useState(""),[ops,setOps]=useState<Operation[]>([]),[openTabs,setOpenTabs]=useState<string[]>([]),[editingFile,setEditingFile]=useState(false),[autoSave,setAutoSave]=useState(false),[dirtyPaths,setDirtyPaths]=useState<Set<string>>(()=>new Set()),[fileSaving,setFileSaving]=useState(false),[folderPermissionRequired,setFolderPermissionRequired]=useState(false),[restoringSession,setRestoringSession]=useState(true);
  const [filter,setFilter]=useState(""),[task,setTask]=useState(""),[effort,setEffort]=useState<"low"|"medium"|"high">("medium");
@@ -731,6 +731,6 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
     <div className="mt-4 flex justify-end gap-2"><button type="button" onClick={()=>setConfirmDeleteTaskId("")} disabled={!!deletingTaskId} className="code-dialog-secondary">Cancel</button><button type="button" onClick={()=>void deleteTaskHistory(confirmDeleteTaskId)} disabled={!!deletingTaskId} className="code-dialog-danger">{deletingTaskId?<LoaderCircle size={13} className="animate-spin"/>:<Trash2 size={13}/>} Delete task</button></div>
    </section>
   </div>}
-  {liveOpen&&<LiveVoice incognito={false} webSearchEnabled={search} thinkingEnabled={effort!=="low"||thinkingEnabled} onClose={onCloseLive}/>}
+  {liveOpen&&<LiveVoice incognito={false} webSearchEnabled={false} thinkingEnabled={effort!=="low"||thinkingEnabled} onClose={onCloseLive}/>}
  </main>;
 }
