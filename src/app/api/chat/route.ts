@@ -86,15 +86,14 @@ export async function POST(request:Request){
             schema:z.object({query:z.string().min(3).describe("A focused web search query")})
           });
 
-          const agent=createTutorAgent(getAIEngine(),[searchTool]);
+          const agent=createTutorAgent(getAIEngine(),[searchTool],(token)=>send({type:"token",token}));
           const result=await agent.invoke(
             {messages:[new SystemMessage(systemText),...historyMessages,new HumanMessage(prompt)]},
             {recursionLimit:8}
           );
           send({type:"status",status:"responding",label:"Preparing your answer"});
           const finalMessage=result.messages[result.messages.length-1];
-          const answer=textOf(finalMessage?.content);
-          if(answer)send({type:"token",token:answer});
+          if(!finalMessage)throw new Error("The assistant did not return a final answer.");
           const assistantMessage:ChatMessage={
             id:crypto.randomUUID(),role:"assistant",content:answer,createdAt:new Date().toISOString(),sources
           };
