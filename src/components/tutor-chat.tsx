@@ -881,7 +881,6 @@ export default function TutorChat({initialConversationId}:{initialConversationId
                   onToggleThinking={()=>setThinkingEnabled(value=>!value)}
                   onToggleWebSearch={()=>setWebSearchEnabled(value=>!value)}
                 />
-                <button type="button" onClick={()=>void startDictation()} disabled={busy||transcribing} className={"flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition "+(recording?"bg-rose-400/15 text-rose-200":"text-neutral-400 hover:bg-white/[0.08] hover:text-white disabled:opacity-40")} aria-label={recording?"Stop voice input":transcribing?"Transcribing voice":"Voice typing"} title={recording?"Stop recording":transcribing?"Transcribing…":"Voice typing"}>{recording?<MicOff size={17}/>:transcribing?<LoaderCircle size={16} className="animate-spin"/>:<Mic size={17}/>}</button>
                 <ComposerActiveModes
                   imageMode={imageMode}
                   thinkingEnabled={thinkingEnabled}
@@ -892,6 +891,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
                 />
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
+                <button type="button" onClick={()=>void startDictation()} disabled={busy||transcribing} className={"tutor-composer-mic-button flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition "+(recording?"bg-rose-400/15 text-rose-200":"text-neutral-400 hover:bg-white/[0.08] hover:text-white disabled:opacity-40")} aria-label={recording?"Stop voice input":transcribing?"Transcribing voice":"Voice typing"} title={recording?"Stop recording":transcribing?"Transcribing…":"Voice typing"}>{recording?<MicOff size={17}/>:transcribing?<LoaderCircle size={16} className="animate-spin"/>:<Mic size={17}/>}</button>
                 <button type="button" data-live-launcher onClick={()=>setLiveOpen(true)} className="tutor-composer-voice-button flex h-10 w-10 shrink-0 flex-none items-center justify-center rounded-full p-0 text-neutral-400 transition hover:bg-white/[0.08] hover:text-white" aria-label="Start live voice conversation" title="Start live voice conversation"><AudioLines size={18}/></button>
                 <button type="button" onClick={()=>busy?stopGeneration():void sendMessage()} disabled={!busy&&!input.trim()&&!files.length} className={"relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition "+(busy?"bg-[#343a44] text-white hover:bg-[#454d59]":"bg-white text-black hover:bg-neutral-200 disabled:cursor-not-allowed disabled:bg-neutral-700 disabled:text-neutral-500")} aria-label={busy?"Stop response":"Send message"} title={busy?"Stop response":"Send message"}>{busy?<span className="relative flex h-8 w-8 items-center justify-center"><LoaderCircle size={30} strokeWidth={1.7} className="absolute inset-0 animate-spin"/><Square size={10} fill="currentColor" strokeWidth={1.5}/></span>:<ArrowUp size={19}/>}</button>
               </div>
