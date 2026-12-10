@@ -444,8 +444,16 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
     intentionalCloseRef.current=false;socketClosedRef.current=false;
     setConnecting(true);setError("");setNotice("");setActivity("Requesting microphone access");
     let media:MediaStream|null=null;
+    let audioContext:AudioContext|null=null;
+    let audioResume:Promise<void>|null=null;
     try{
-      media=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+      // Resume audio synchronously in the Start conversation click handler.
+      // Mobile browsers can reject playback activation after async permission/token requests.
+      audioContext=new AudioContext();
+      contextRef.current=audioContext;
+      audioResume=audioContext.resume().catch(()=>{});
+      const mediaRequest=navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+      media=await mediaRequest;
       if(connectionId!==connectionGenerationRef.current){
         media.getTracks().forEach(track=>track.stop());
         return;
@@ -523,9 +531,13 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
         throw new Error("The live connection closed before audio setup finished.");
       }
       sessionRef.current=session;
-      const context=new AudioContext();contextRef.current=context;await context.resume();
+      const context=audioContext;
+      if(!context)throw new Error("Browser audio is unavailable.");
+      await audioResume;
+      if(context.state!=="running")await context.resume();
+      if(context.state!=="running")throw new Error("Browser audio output is blocked.");
       const source=context.createMediaStreamSource(media);
-      const processor=context.createScriptProcessor(4096,1,1);
+      const processor=context.createScriptProcessor(1024,1,1);
       const silent=context.createGain();silent.gain.value=0;
       const inputAnalyser=context.createAnalyser();inputAnalyser.fftSize=512;
       const outputAnalyser=context.createAnalyser();outputAnalyser.fftSize=512;
