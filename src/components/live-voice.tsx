@@ -3,7 +3,7 @@
 import {useCallback,useEffect,useRef,useState,type CSSProperties} from "react";
 import TutorMarkdown from "@/components/tutor-markdown";
 import Image from "next/image";
-import {AudioLines,Check,FileText,Mic,MicOff,MonitorUp,Paperclip,Phone,PhoneOff,Play,ShieldCheck,Volume2,X} from "lucide-react";
+import {AudioLines,Check,FileText,Mic,MicOff,MonitorUp,Paperclip,Phone,PhoneOff,ShieldCheck,X} from "lucide-react";
 import type {ChatAttachment,ChatRole} from "@/lib/types";
 
 type Props={incognito:boolean;webSearchEnabled:boolean;onClose:()=>void;onHistorySaved?:()=>void};
@@ -286,6 +286,8 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
         inputAudioTranscription:{},
         outputAudioTranscription:{},
         speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:LIVE_VOICE}}},
+        sessionResumption:{},
+        contextWindowCompression:{triggerTokens:80000,slidingWindow:{targetTokens:40000}},
         systemInstruction:"You are Tutor. Say the preview sentence clearly and naturally in English. Do not search the web or use tools."
       },{
         onmessage:(message)=>{
@@ -808,7 +810,7 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
           <div><h2 id="tutor-live-title" className="text-base font-semibold tracking-tight">Tutor Live</h2><p className="text-[11px] text-white/45">{connected?"Real-time voice session":connecting?"Connecting securely":"Voice & vision workspace"}</p></div>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={()=>void previewVoice()} disabled={previewingVoice||connecting||connected} className="live-control-button flex items-center gap-2 rounded-full px-3 py-2 text-[11px] disabled:opacity-50" title="Preview the Tutor voice"><Volume2 size={14}/><span>{previewingVoice?"Previewing…":"Preview voice"}</span><Play size={12}/></button>
+          <button onClick={()=>void previewVoice()} disabled={previewingVoice||connecting||connected} className="live-control-button flex h-10 w-10 items-center justify-center rounded-full p-0 disabled:opacity-50" aria-label={previewingVoice?"Playing voice sample":"Play voice sample"} title="Play voice sample"><Mic size={16}/></button>
           {connected&&<span className="flex items-center gap-1.5 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2.5 py-1 text-[10px] text-emerald-100"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-300"/> Live</span>}
           <button onClick={()=>void endConversation()} className="rounded-full p-2 text-white/55 transition hover:bg-white/10 hover:text-white" aria-label="Close live conversation"><X size={18}/></button>
         </div>
