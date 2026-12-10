@@ -956,3 +956,14 @@ html[data-theme="light"] .live-voice-surface .live-transcript .message-content{c
     -webkit-backdrop-filter:none;backdrop-filter:none;
   }
 }
+
+@media(prefers-color-scheme:light){
+  :root:not([data-theme]){
+    --ui-bg:#f3f6fb;--ui-panel:#fff;--ui-panel-raised:#f8faff;
+    --ui-panel-soft:rgba(34,55,86,.035);--ui-panel-hover:rgba(34,55,86,.065);
+    --ui-border:rgba(36,57,89,.115);--ui-border-strong:rgba(36,57,89,.18);
+    --ui-text:#1b2a40;--ui-muted:#586a83;--ui-subtle:#78879c;
+    --ui-accent:#365b8d;--ui-accent-strong:#1d3d68;
+    --ui-focus:rgba(62,112,181,.65);--ui-shadow:0 18px 48px rgba(39,59,89,.13);
+  }
+}
