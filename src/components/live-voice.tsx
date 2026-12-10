@@ -260,7 +260,6 @@ export default function LiveVoice({incognito,thinkingEnabled,webSearchEnabled,on
         systemInstruction:"You are Tutor. Say the preview sentence clearly and naturally in English. Do not search the web or use tools."
       },{
         onmessage:(message)=>{
-          onmessage:(message)=>{
             for(const part of message.serverContent?.modelTurn?.parts??[]){
               const audio=part.inlineData;
               if(!audio?.data||!audio.mimeType?.toLowerCase().startsWith("audio/pcm"))continue;
@@ -455,7 +454,6 @@ export default function LiveVoice({incognito,thinkingEnabled,webSearchEnabled,on
             }]}]}:{})
           },{
             onmessage:(message)=>{
-              onmessage:(message)=>{
                 const server=message.serverContent;
                 if(server?.inputTranscription?.text){
                   if(!inputBufferRef.current.trim()){webSearchResultRef.current=null;webSearchPromiseRef.current=null;}
