@@ -1,8 +1,9 @@
 "use client";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import TutorMarkdown from "@/components/tutor-markdown";
+import hljs from "highlight.js/lib/common";
 import Image from "next/image";
-import {ArrowLeft,ArrowUp,AudioLines,BrainCircuit,Check,ChevronDown,ChevronRight,CircleAlert,Code2,ExternalLink,Eye,FileCode2,FileImage,FileJson,FileText,FlaskConical,Folder,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Mic,MicOff,Paperclip,Play,RefreshCw,Search,ShieldCheck,Sparkles,TerminalSquare,Trash2,X} from "lucide-react";
+import {ArrowLeft,ArrowUp,AudioLines,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,CircleAlert,Code2,Copy,ExternalLink,FileCode2,FlaskConical,Folder,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Mic,MicOff,Paperclip,PenLine,Play,RefreshCw,Save,Search,ShieldCheck,Sparkles,TerminalSquare,Trash2,X} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import type {ChatSource} from "@/lib/types";
 type SpeechRecognitionAlternativeLike={transcript:string};
@@ -17,7 +18,7 @@ type SpeechRecognitionLike={
 type SpeechRecognitionWindow=Window&{SpeechRecognition?:new()=>SpeechRecognitionLike;webkitSpeechRecognition?:new()=>SpeechRecognitionLike};
 
 type WorkspaceFile={path:string;content:string;size:number};
-type Operation={type:"write";path:string;content:string;created:boolean}|{type:"delete";path:string}|{type:"mkdir";path:string};
+type Operation={type:"write";path:string;content:string;created:boolean;saved?:boolean}|{type:"delete";path:string}|{type:"mkdir";path:string};
 type AgentMessage={id:string;role:"user"|"assistant";content:string};
 type AgentStep={id:string;label:string;detail?:string;kind:string;status:"active"|"complete"|"error"};
 type FileLike={kind:"file";name:string;getFile:()=>Promise<File>;createWritable:()=>Promise<{write:(value:string)=>Promise<void>;close:()=>Promise<void>}>};
@@ -27,7 +28,52 @@ type LocalTestResult={script:string;ok:boolean;exitCode:number;output:string};
 
 
 type TaskHistoryItem={id:string;title:string;projectRoot:string;status:string;updatedAt?:string;changeCount:number};
-function FileGlyph({path}:{path:string}){const ext=path.split(".").at(-1)?.toLowerCase()??"";if(["json","jsonc"].includes(ext))return <FileJson size={14} className="shrink-0 text-amber-300"/>;if(["md","mdx","txt","rst"].includes(ext))return <FileText size={14} className="shrink-0 text-sky-300"/>;if(["png","jpg","jpeg","webp","svg","gif"].includes(ext))return <FileImage size={14} className="shrink-0 text-fuchsia-300"/>;return <FileCode2 size={14} className="shrink-0 text-emerald-300"/>;}
+function iconIdForPath(path:string){
+ const name=path.split("/").at(-1)?.toLowerCase()??path.toLowerCase();
+ const ext=name.includes(".")?name.split(".").at(-1)??"":name;
+ const byName:Record<string,string>={dockerfile:"docker",makefile:"shell",".gitignore":"git",".gitattributes":"git",".gitmodules":"git","license":"text","readme":"markdown"};
+ if(byName[name])return byName[name];
+ const map:Record<string,string>={
+  js:"js-official",mjs:"js-official",cjs:"js-official",jsx:"reactjs-official",ts:"typescript-official",mts:"typescript-official",cts:"typescript-official",tsx:"reactts-official",
+  py:"python",pyi:"python",go:"go",rs:"rust",java:"java",php:"php",html:"html",htm:"html",css:"css",scss:"scss",sass:"scss",less:"css",
+  json:"json",jsonc:"json",yaml:"yaml",yml:"yaml",xml:"xml",md:"markdown",mdx:"mdx",txt:"text",log:"text",rst:"markdown",
+  sh:"shell",bash:"shell",zsh:"shell",ps1:"powershell",bat:"shell",cmd:"shell",sql:"sql",vue:"vue",svelte:"svelte",astro:"astro",rb:"ruby",
+  cs:"csharp",fs:"csharp",fsx:"csharp",cpp:"cpp",cc:"cpp",cxx:"cpp",h:"cpp",hpp:"cpp",swift:"swift",kt:"kotlin",kts:"kotlin",toml:"toml",
+  pdf:"pdf",xls:"excel",xlsx:"excel",xlsm:"excel",doc:"word",docx:"word",ppt:"powerpoint",pptx:"powerpoint",
+  png:"image",jpg:"image",jpeg:"image",gif:"image",webp:"image",svg:"image",ico:"image",bmp:"image",mp3:"audio",wav:"audio",m4a:"audio",
+  mp4:"video",mov:"video",webm:"video",woff:"font",woff2:"font",ttf:"font",otf:"font",zip:"zip",tar:"zip",gz:"zip",graphql:"graphql",gql:"graphql"
+ };
+ return map[ext]??"default-file";
+}
+function FileGlyph({path}:{path:string}){
+ const id=iconIdForPath(path);
+ return <svg aria-hidden="true" className="code-file-type-icon" viewBox="0 0 32 32"><use href={"/file-icons/vscode-icons.svg#"+id}/></svg>;
+}
+function FolderGlyph({open=false}:{open?:boolean}){
+ return <svg aria-hidden="true" className="code-file-type-icon" viewBox="0 0 32 32"><use href={"/file-icons/vscode-icons.svg#"+(open?"default-folder-opened":"default-folder")}/></svg>;
+}
+function EditorSurface({path,content,editing,onChange}:{path:string;content:string;editing:boolean;onChange:(value:string)=>void}){
+ const codeRef=useRef<HTMLPreElement|null>(null),gutterRef=useRef<HTMLDivElement|null>(null);
+ const language=codeLanguage(path);
+ const highlighted=useMemo(()=>{
+  try{
+   if(language!=="plaintext"&&hljs.getLanguage(language))return hljs.highlight(content,{language,ignoreIllegals:true}).value;
+   return hljs.highlightAuto(content).value;
+  }catch{return content.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");}
+ },[content,language]);
+ const lines=useMemo(()=>Array.from({length:Math.max(1,content.split("\\n").length)},(_,index)=>index+1),[content]);
+ const syncScroll=(event:React.UIEvent<HTMLTextAreaElement|HTMLPreElement>)=>{
+  if(codeRef.current){codeRef.current.scrollTop=event.currentTarget.scrollTop;codeRef.current.scrollLeft=event.currentTarget.scrollLeft;}
+  if(gutterRef.current)gutterRef.current.scrollTop=event.currentTarget.scrollTop;
+ };
+ return <div className={"code-editor-surface "+(editing?"is-editing":"")}>
+  <div ref={gutterRef} className="code-editor-gutter" aria-hidden="true">{lines.map(line=><span key={line}>{line}</span>)}</div>
+  <div className="code-editor-codearea">
+   <pre ref={codeRef} onScroll={syncScroll} className="code-editor-highlight"><code className="hljs" dangerouslySetInnerHTML={{__html:highlighted||" "}}/></pre>
+   {editing&&<textarea value={content} onChange={event=>onChange(event.target.value)} onScroll={syncScroll} spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off" aria-label={"Edit "+path} className="code-editor-input"/>}
+  </div>
+ </div>;
+}
 function WorkspaceAttachment({file,onRemove}:{file:File;onRemove:()=>void}){
  const [preview]=useState(()=>file.type.startsWith("image/")?URL.createObjectURL(file):"");
  useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview);},[preview]);
@@ -51,7 +97,7 @@ function sizeText(size:number){return size<1024?size+" B":size<1048576?(size/102
 
 export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseLive,webSearchEnabled,thinkingEnabled}:Props){
  const root=useRef<DirectoryLike|null>(null),recorder=useRef<MediaRecorder|null>(null),media=useRef<MediaStream|null>(null),chunks=useRef<Blob[]>([]),uploadRef=useRef<HTMLInputElement>(null),previewFrame=useRef<HTMLIFrameElement|null>(null),speechRecognition=useRef<SpeechRecognitionLike|null>(null),dictationBase=useRef("");
- const [folder,setFolder]=useState(""),[files,setFiles]=useState<WorkspaceFile[]>([]),[activePath,setActivePath]=useState(""),[editor,setEditor]=useState(""),[ops,setOps]=useState<Operation[]>([]),[editorMode,setEditorMode]=useState<"preview"|"edit">("preview");
+ const [folder,setFolder]=useState(""),[files,setFiles]=useState<WorkspaceFile[]>([]),[activePath,setActivePath]=useState(""),[editor,setEditor]=useState(""),[ops,setOps]=useState<Operation[]>([]),[openTabs,setOpenTabs]=useState<string[]>([]),[editingFile,setEditingFile]=useState(false),[autoSave,setAutoSave]=useState(false),[dirtyPaths,setDirtyPaths]=useState<Set<string>>(()=>new Set()),[fileSaving,setFileSaving]=useState(false);
  const [filter,setFilter]=useState(""),[task,setTask]=useState(""),[effort,setEffort]=useState<"low"|"medium"|"high">("medium"),[search,setSearch]=useState(webSearchEnabled);
  const [messages,setMessages]=useState<AgentMessage[]>([]),[steps,setSteps]=useState<AgentStep[]>([]),[sources,setSources]=useState<ChatSource[]>([]),[attachments,setAttachments]=useState<File[]>([]);
  const stepsRef=useRef<AgentStep[]>([]);
@@ -79,9 +125,9 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
    setActiveTaskId(String(data.id??id));setFolder(String(data.projectRoot??""));root.current=null;
    setFiles(virtualChanges(snapshot,savedOps));setOps(savedOps);setMessages(Array.isArray(data.messages)?data.messages:[]);
    changeSteps(Array.isArray(data.steps)?data.steps:[]);setTestResults(Array.isArray(data.testResults)?data.testResults:[]);
-   setActivePath(savedOps.find((op:Operation)=>op.type==="write")?.path??snapshot[0]?.path??"");
+   const writePaths=savedOps.filter((op:Operation)=>op.type==="write").map((op:Operation)=>op.path);setOpenTabs(writePaths);setActivePath(writePaths[0]??snapshot[0]?.path??"");setEditingFile(false);setDirtyPaths(new Set());
    const first=savedOps.find((op:Operation)=>op.type==="write");const fallback=snapshot.find(file=>file.path===(first?.path??""));
-   setEditor(first?.type==="write"?first.content:fallback?.content??"");setEditorMode("preview");
+   setEditor(first?.type==="write"?first.content:fallback?.content??"");
    setSideTab("files");setMobileTab("editor");setRightTab("agent");setNotice("Loaded saved task. Reopen its project folder before applying changes to disk.");
    setReviewOpen(true);
   }catch(error){setNotice(error instanceof Error?error.message:"Task history could not be loaded.");}
@@ -113,7 +159,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
   try{
    const picker=(window as unknown as {showDirectoryPicker?:(options:{mode:"readwrite"})=>Promise<DirectoryLike>}).showDirectoryPicker;
    if(!picker){setNotice("Folder read/write needs Chrome or Edge with File System Access support. Individual files can still be attached.");return;}
-   const handle=await picker({mode:"readwrite"});root.current=handle;setFolder(handle.name);setOps([]);setFiles([]);setMessages([]);setActivePath("");setEditor("");await scan(handle);
+   const handle=await picker({mode:"readwrite"});root.current=handle;setFolder(handle.name);setOps([]);setFiles([]);setMessages([]);setActivePath("");setEditor("");setOpenTabs([]);setEditingFile(false);setDirtyPaths(new Set());await scan(handle);
   }catch(error){if(error instanceof Error&&error.name==="AbortError")return;setNotice(error instanceof Error?error.message:"Folder access was not granted.");}
  },[scan]);
  useEffect(()=>()=>{try{speechRecognition.current?.abort();recorder.current?.stop();}catch{}media.current?.getTracks().forEach(track=>track.stop());},[]);
@@ -127,7 +173,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
    for(const op of ops){const path=safePath(op.path);if(!path||path!==op.path)throw new Error("Unsafe file path: "+op.path);
     if(op.type==="mkdir"){let dir=handle;for(const part of path.split("/"))dir=await dir.getDirectoryHandle(part,{create:true});}
     else if(op.type==="delete"){const p=await parent(path);await p.dir.removeEntry(p.leaf,{recursive:false});}
-    else{const p=await parent(path);const file=await p.dir.getFileHandle(p.leaf,{create:true});const writer=await file.createWritable();await writer.write(op.content);await writer.close();}
+    else if(!op.saved){const p=await parent(path);const file=await p.dir.getFileHandle(p.leaf,{create:true});const writer=await file.createWritable();await writer.write(op.content);await writer.close();}
    }
    const appliedOps=[...ops];setOps([]);setReviewOpen(false);await scan(handle);setNotice("Changes applied to "+folder+".");if(activeTaskId){try{await persistTask({id:activeTaskId,title:messages.find(item=>item.role==="user")?.content.slice(0,120)||"Coding task",status:"applied",messages,steps,snapshot:files,operations:appliedOps,testResults});}catch(error){setNotice(error instanceof Error?error.message:"Files were applied but history update failed.");}}
   }catch(error){setNotice(error instanceof Error?error.message:"Some changes could not be applied. Your staged changes are still available.");}
@@ -299,20 +345,38 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
   <div className="code-mobile-tabs flex shrink-0 items-center gap-1 border-b px-2 py-1.5 lg:hidden">{(["files","editor","agent"] as const).map(item=><button key={item} onClick={()=>setMobileTab(item)} aria-pressed={mobileTab===item} className="code-mobile-tab">{item==="files"?"Files":item==="editor"?"Editor":"Agent"}</button>)}</div>
   <div className="code-layout grid min-h-0 flex-1">
    <aside className={"code-explorer min-h-0 flex-col border-r "+(mobileTab==="files"?"flex":"hidden lg:flex")}>
-    <div className="code-panel-heading flex h-11 items-center justify-between px-3"><span className="flex items-center gap-2"><Folder size={14}/>Explorer</span><div className="flex gap-1"><button onClick={()=>{const name=window.prompt("New folder name");if(name){const path=safePath(name);if(path)setOps(current=>mergeOps(current,[{type:"mkdir",path}]));}}} disabled={!folder} className="code-small-icon" title="New folder"><FolderPlus size={14}/></button><button onClick={()=>void refresh()} disabled={!folder||scanning} className="code-small-icon" title="Refresh"><RefreshCw size={13}/></button></div></div>
+    <div className="code-panel-heading flex h-11 items-center justify-between px-3"><span className="flex items-center gap-2"><FolderGlyph open/>Explorer</span><div className="flex gap-1"><button onClick={()=>{const name=window.prompt("New folder name");if(name){const path=safePath(name);if(path)setOps(current=>mergeOps(current,[{type:"mkdir",path}]));}}} disabled={!folder} className="code-small-icon" title="New folder"><FolderPlus size={14}/></button><button onClick={()=>void refresh()} disabled={!folder||scanning} className="code-small-icon" title="Refresh"><RefreshCw size={13}/></button></div></div>
     <div className="code-explorer-switch px-2 pb-2"><div className="grid grid-cols-3 rounded-lg bg-[var(--code-panel-soft)] p-1"><button onClick={()=>setSideTab("files")} aria-pressed={sideTab==="files"}>Files</button><button onClick={()=>setSideTab("changes")} aria-pressed={sideTab==="changes"}>Changes {ops.length>0&&<span>{ops.length}</span>}</button><button onClick={()=>setSideTab("history")} aria-pressed={sideTab==="history"}>History</button></div></div>
     {sideTab==="files"?<>
      <div className="px-2 pb-2"><div className="code-filter"><Search size={13}/><input value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Filter files"/></div></div>
      <div className="code-file-list min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-      {!folder?<div className="code-empty-state"><FolderOpen size={24}/><p>Open a project folder</p><span>Choose the folder Tutor X is allowed to change.</span><button onClick={openFolder} className="code-primary-button mt-3">Select folder</button></div>:filteredFiles.map(file=>{const depth=Math.min(file.path.split("/").length-1,5);return <button key={file.path} onClick={()=>{setActivePath(file.path);setEditor(file.content);setEditorMode("preview");setMobileTab("editor");}} className={"code-file-row "+(activePath===file.path?"is-selected":"")} style={{paddingLeft:10+depth*12}}><FileGlyph path={file.path}/><span className="min-w-0 flex-1 truncate text-left">{file.path.split("/").at(-1)}</span>{changedPaths.has(file.path)&&<span className="code-change-dot"/>}</button>;})}
+      {!folder?<div className="code-empty-state"><FolderOpen size={24}/><p>Open a project folder</p><span>Choose the folder Tutor X is allowed to change.</span><button onClick={openFolder} className="code-primary-button mt-3">Select folder</button></div>:filteredFiles.map(file=>{const depth=Math.min(file.path.split("/").length-1,5);return <button key={file.path} onClick={()=>{setOpenTabs(current=>current.includes(file.path)?current:[...current,file.path]);setActivePath(file.path);setEditor(file.content);setEditingFile(false);setMobileTab("editor");}} className={"code-file-row "+(activePath===file.path?"is-selected":"")} style={{paddingLeft:10+depth*12}}><FileGlyph path={file.path}/><span className="min-w-0 flex-1 truncate text-left">{file.path.split("/").at(-1)}</span>{changedPaths.has(file.path)&&<span className="code-change-dot"/>}</button>;})}
       {folder&&!filteredFiles.length&&<p className="px-2 py-5 text-xs text-[var(--code-muted)]">{filter?"No matching files.":"No supported text files found."}</p>}
      </div>
-    </>:sideTab==="changes"?<div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3">{!ops.length?<p className="px-3 py-5 text-xs text-[var(--code-muted)]">No staged changes.</p>:ops.map(op=><button key={op.type+op.path} onClick={()=>{if(op.type==="write"){setActivePath(op.path);setEditor(op.content);setEditorMode("preview");setMobileTab("editor");}}} className="code-change-row w-full text-left">{op.type==="delete"?<Trash2 size={14} className="text-rose-300"/>:op.type==="mkdir"?<FolderPlus size={14}/>:<FileGlyph path={op.path}/>}<span className="min-w-0 flex-1 truncate">{op.path}</span><span className="code-change-kind">{op.type}</span></button>)}</div>:<div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3">{historyLoading?<p className="px-3 py-5 text-xs text-[var(--code-muted)]">Loading task history…</p>:!historyItems.length?<div className="code-empty-state"><History size={22}/><p>No saved coding tasks yet</p><span>Completed Tutor X tasks and file changes will appear here.</span></div>:historyItems.map(item=><button key={item.id} onClick={()=>void loadTaskHistory(item.id)} className="code-history-row w-full text-left"><span className="flex items-center gap-2"><History size={13}/><span className="min-w-0 flex-1 truncate">{item.title}</span></span><span className="mt-1 block truncate text-[10px] text-[var(--code-muted)]">{item.projectRoot} · {item.changeCount} change(s)</span><span className="mt-1 flex items-center justify-between text-[10px] text-[var(--code-muted)]"><span>{item.status}</span><span>{item.updatedAt?new Date(item.updatedAt).toLocaleString():"Saved"}</span></span></button>)}</div>}
+    </>:sideTab==="changes"?<div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3">{!ops.length?<p className="px-3 py-5 text-xs text-[var(--code-muted)]">No staged changes.</p>:ops.map(op=><button key={op.type+op.path} onClick={()=>{if(op.type==="write"){setOpenTabs(current=>current.includes(op.path)?current:[...current,op.path]);setActivePath(op.path);setEditor(op.content);setEditingFile(false);setMobileTab("editor");}}} className="code-change-row w-full text-left">{op.type==="delete"?<Trash2 size={14} className="text-rose-300"/>:op.type==="mkdir"?<FolderPlus size={14}/>:<FileGlyph path={op.path}/>}<span className="min-w-0 flex-1 truncate">{op.path}</span><span className="code-change-kind">{op.type==="write"&&op.saved?"saved":op.type}</span></button>)}</div>:<div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3">{historyLoading?<p className="px-3 py-5 text-xs text-[var(--code-muted)]">Loading task history…</p>:!historyItems.length?<div className="code-empty-state"><History size={22}/><p>No saved coding tasks yet</p><span>Completed Tutor X tasks and file changes will appear here.</span></div>:historyItems.map(item=><button key={item.id} onClick={()=>void loadTaskHistory(item.id)} className="code-history-row w-full text-left"><span className="flex items-center gap-2"><History size={13}/><span className="min-w-0 flex-1 truncate">{item.title}</span></span><span className="mt-1 block truncate text-[10px] text-[var(--code-muted)]">{item.projectRoot} · {item.changeCount} change(s)</span><span className="mt-1 flex items-center justify-between text-[10px] text-[var(--code-muted)]"><span>{item.status}</span><span>{item.updatedAt?new Date(item.updatedAt).toLocaleString():"Saved"}</span></span></button>)}</div>}
     <div className="border-t border-[var(--code-border)] p-3"><div className="flex items-center gap-2 text-[10px] text-[var(--code-muted)]"><ShieldCheck size={13}/>Folder-scoped access</div><p className="mt-1 text-[10px] leading-4 text-[var(--code-muted)]">Secrets, Git data, dependencies and generated files are excluded.</p></div>
    </aside>
    <section className={"code-editor-panel min-h-0 min-w-0 flex-col "+(mobileTab==="editor"?"flex":"hidden lg:flex")}>
-    <div className="code-panel-heading flex h-11 shrink-0 items-center justify-between gap-2 border-b px-3"><div className="flex min-w-0 items-center gap-2 text-xs text-[var(--code-muted)]">{activePath?<FileGlyph path={activePath}/>:<Code2 size={14}/>}<span className="truncate text-[var(--code-text)]">{activePath||"File preview"}</span></div>{activePath?<div className="flex shrink-0 items-center gap-2"><span className="hidden text-[10px] text-[var(--code-muted)] sm:inline">{sizeText(new Blob([editor]).size)} · {Math.max(1,editor.split("\n").length)} lines</span><div className="code-editor-mode"><button onClick={()=>setEditorMode("preview")} aria-pressed={editorMode==="preview"}><Eye size={12}/>Preview</button><button onClick={()=>setEditorMode("edit")} aria-pressed={editorMode==="edit"}><Code2 size={12}/>Edit</button></div></div>:<span className="text-[10px] text-[var(--code-muted)]">Ready</span>}</div>
-    {activePath?(editorMode==="edit"?<div className="code-editor-wrap relative min-h-0 flex-1"><div className="code-line-numbers" aria-hidden="true">{Array.from({length:Math.max(1,editor.split("\n").length)},(_,i)=><span key={i}>{i+1}</span>)}</div><textarea value={editor} onChange={e=>{const value=e.target.value;setEditor(value);setFiles(current=>current.map(file=>file.path===activePath?{...file,content:value,size:new Blob([value]).size}:file));setOps(current=>mergeOps(current,[{type:"write",path:activePath,content:value,created:false}]));}} spellCheck={false} autoCapitalize="off" autoCorrect="off" className="code-editor-textarea" aria-label={"Edit "+activePath}/></div>:<div className="code-file-preview min-h-0 flex-1 overflow-auto px-3 py-3"><TutorMarkdown content={"```"+codeLanguage(activePath)+"\n"+editor+"\n```"}/></div>):<div className="code-empty-state m-auto max-w-xs"><Code2 size={28}/><p>{folder?"Select a file to preview it":"Your preview is ready"}</p><span>{folder?"Choose a supported source file. Preview shows syntax colours and line numbers; switch to Edit to change it.":"Open a folder to get started."}</span></div>}
+    <div className="code-editor-toolbar flex h-11 shrink-0 items-center justify-between gap-2 border-b px-3">
+     <div className="flex min-w-0 items-center gap-2 text-xs text-[var(--code-muted)]">{activePath?<FileGlyph path={activePath}/>:<Code2 size={14}/>}<span className="truncate text-[var(--code-text)]">{activePath||"Editor"}</span>{activePath&&dirtyPaths.has(activePath)&&<span className="code-unsaved-dot" title="Unsaved changes"/>}</div>
+     {activePath?<div className="flex shrink-0 items-center gap-2">
+      <span className="hidden text-[10px] text-[var(--code-muted)] sm:inline">{sizeText(new Blob([editor]).size)} · {Math.max(1,editor.split("\\n").length)} lines</span>
+      <button type="button" onClick={()=>void navigator.clipboard.writeText(editor).then(()=>setNotice("Copied "+activePath+"." )).catch(()=>setNotice("Clipboard access is unavailable."))} className="code-editor-action" title="Copy file"><Copy size={14}/><span className="hidden xl:inline">Copy</span></button>
+      <button type="button" onClick={()=>setEditingFile(value=>!value)} className={"code-editor-action "+(editingFile?"is-active":"")} title={editingFile?"Stop editing":"Edit file"} aria-pressed={editingFile}><PenLine size={14}/><span className="hidden xl:inline">Edit</span></button>
+      {editingFile&&<>
+       <button type="button" onClick={()=>void saveWorkspaceFile(activePath,editor)} disabled={!dirtyPaths.has(activePath)||fileSaving} className="code-save-button">{fileSaving?<LoaderCircle size={13} className="animate-spin"/>:<Save size={13}/>}Save</button>
+       <button type="button" onClick={()=>setAutoSave(value=>!value)} aria-pressed={autoSave} className={"code-autosave-button "+(autoSave?"is-active":"")} title="Automatically save edits after typing pauses"><CheckCircle2 size={13}/>Auto-save {autoSave?"On":"Off"}</button>
+      </>}
+     </div>:<span className="text-[10px] text-[var(--code-muted)]">Open a file from Explorer</span>}
+    </div>
+    <div className="code-editor-tabs" role="tablist" aria-label="Open files">
+     {openTabs.map(path=><div key={path} className={"code-editor-tab "+(activePath===path?"is-active":"")} role="presentation">
+      <button type="button" role="tab" aria-selected={activePath===path} onClick={()=>{if(autoSave&&activePath&&dirtyPaths.has(activePath))void saveWorkspaceFile(activePath,editor,false);const file=files.find(item=>item.path===path);const changed=[...ops].reverse().find(item=>item.type==="write"&&item.path===path);setActivePath(path);setEditor(changed&&changed.type==="write"?changed.content:file?.content??"");setMobileTab("editor");}}><FileGlyph path={path}/><span>{path.split("/").at(-1)}</span>{dirtyPaths.has(path)&&<i className="code-tab-dirty"/>}</button>
+      <button type="button" className="code-tab-close" aria-label={"Close "+path} onClick={()=>{const index=openTabs.indexOf(path),next=openTabs.filter(item=>item!==path);setOpenTabs(next);if(activePath===path){const target=next[Math.max(0,Math.min(index-1,next.length-1))]??"";const file=files.find(item=>item.path===target);const changed=[...ops].reverse().find(item=>item.type==="write"&&item.path===target);setActivePath(target);setEditor(changed&&changed.type==="write"?changed.content:file?.content??"");setEditingFile(false);}}}><X size={11}/></button>
+     </div>)}
+     {!openTabs.length&&<span className="px-3 text-[10px] text-[var(--code-muted)]">Select a file to open an editor tab.</span>}
+    </div>
+    {activePath?<EditorSurface path={activePath} content={editor} editing={editingFile} onChange={value=>{setEditor(value);setFiles(current=>current.map(file=>file.path===activePath?{...file,content:value,size:new Blob([value]).size}:file));setOps(current=>mergeOps(current,[{type:"write",path:activePath,content:value,created:!files.some(file=>file.path===activePath)}]));setDirtyPaths(current=>new Set(current).add(activePath));}}/>:<div className="code-empty-state m-auto max-w-xs"><Code2 size={28}/><p>{folder?"Select a file to preview it":"Your editor is ready"}</p><span>{folder?"Open several files from Explorer; each opens in its own tab. Edit using the pencil, then Save or enable Auto-save.":"Open a folder to get started."}</span></div>}
     {notice&&<div className="code-notice mx-3 mb-3 flex items-start gap-2 rounded-xl px-3 py-2.5 text-[11px] leading-5"><CircleAlert size={14} className="mt-0.5 shrink-0"/><span>{notice}</span><button onClick={()=>setNotice("")} className="ml-auto"><X size={13}/></button></div>}
    </section>
    <aside className={"code-agent-panel min-h-0 flex-col border-l "+(mobileTab==="agent"?"flex":"hidden lg:flex")}>
