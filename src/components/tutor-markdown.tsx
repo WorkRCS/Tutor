@@ -1,6 +1,6 @@
 "use client";
 
-import {Children,isValidElement,useState,type ReactNode} from "react";
+import {Children,isValidElement,memo,useState,type ReactNode} from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -37,7 +37,7 @@ function CodeBlock({language,code}:{language:string;code:string}){
   </div>;
 }
 
-export default function TutorMarkdown({content,isStreaming=false}:{content:string;isStreaming?:boolean}){
+function TutorMarkdownView({content,isStreaming=false}:{content:string;isStreaming?:boolean}){
   return <ReactMarkdown
     remarkPlugins={[remarkGfm,remarkMath]}
     rehypePlugins={[rehypeKatex]}
@@ -75,3 +75,5 @@ export default function TutorMarkdown({content,isStreaming=false}:{content:strin
     }}
   >{content}</ReactMarkdown>;
 }
+const TutorMarkdown=memo(TutorMarkdownView);
+export default TutorMarkdown;

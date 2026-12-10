@@ -575,10 +575,10 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
     return Math.round(7+pulse*45+shape*4);
   });
 
-  return <div className="tutor-dialog-backdrop fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto p-2 sm:p-4">
-    <section className="live-voice-surface relative my-auto flex max-h-[min(94svh,900px)] w-full max-w-2xl flex-col overflow-visible rounded-[30px] border border-white/15 shadow-[0_35px_120px_rgba(0,0,0,.65)]">
+  return <div className="tutor-dialog-backdrop tutor-modal-backdrop live-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto p-2 sm:p-4">
+    <section className="live-voice-surface tutor-live-dialog relative my-auto flex max-h-[min(94svh,900px)] w-full max-w-2xl flex-col overflow-visible rounded-[30px] border border-white/15 shadow-[0_35px_120px_rgba(0,0,0,.65)]">
       <div className="live-glass absolute inset-0 pointer-events-none"/>
-      <header className="relative z-30 flex items-center justify-between border-b border-white/10 px-4 py-4 sm:px-6">
+      <header className="live-header relative z-30 flex items-center justify-between border-b border-white/10 px-4 py-4 sm:px-6">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/15 bg-white/10"><AudioLines size={19}/></div>
           <div><h2 className="text-base font-semibold tracking-tight">Tutor Live</h2><p className="text-[11px] text-white/45">{connected?"Real-time voice session":connecting?"Connecting securely":"Voice & vision workspace"}</p></div>
@@ -590,8 +590,8 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
         </div>
       </header>
 
-      <div className="relative z-10 min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
-        <div className="flex flex-col items-center rounded-[26px] border border-white/10 bg-white/[0.035] px-3 py-6 sm:py-8">
+      <div className="live-content relative z-10 min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
+        <div className="live-stage flex flex-col items-center rounded-[26px] border border-white/10 bg-white/[0.035] px-3 py-6 sm:py-8">
           <div className="live-orb-wrap relative flex h-40 w-40 items-center justify-center sm:h-48 sm:w-48" data-active={connected} style={{"--voice-level":String(level)} as CSSProperties}>
             <div className="live-orb-ring live-orb-ring-one"/>
             <div className="live-orb-ring live-orb-ring-two"/>
@@ -620,7 +620,7 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
           <video ref={screenVideoRef} autoPlay muted playsInline className="max-h-44 w-full bg-black object-contain"/>
         </div>
 
-        {(lines.length>0||interimInput||interimOutput)&&<div className="mt-4 rounded-2xl border border-white/10 bg-black/20 p-3 sm:p-4">
+        {(lines.length>0||interimInput||interimOutput)&&<div className="live-transcript mt-4 rounded-2xl border border-white/10 bg-black/20 p-3 sm:p-4">
           <div className="mb-2 flex items-center justify-between"><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-white/45">Live transcript</p><span className="text-[10px] text-white/35">{incognito?"Not saved":lines.filter(line=>line.saved).length+" saved"}</span></div>
           <div className="max-h-56 space-y-3 overflow-y-auto pr-1">
             {lines.map(line=><div key={line.id} className="flex gap-2.5">
@@ -637,9 +637,9 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
         {error&&<p className="mt-3 rounded-xl border border-rose-200/15 bg-rose-400/10 px-3 py-2.5 text-xs text-rose-100">{error}</p>}
       </div>
 
-      <footer className="relative z-10 border-t border-white/10 bg-black/10 px-4 py-4 sm:px-6">
+      <footer className="live-footer relative z-10 border-t border-white/10 bg-black/10 px-4 py-4 sm:px-6">
         <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,application/pdf,.docx,.txt,.md,.csv" className="hidden" onChange={event=>{const file=event.target.files?.[0];if(file){if(attachmentPreviewRef.current)URL.revokeObjectURL(attachmentPreviewRef.current);const preview=file.type.startsWith("image/")?URL.createObjectURL(file):"";attachmentPreviewRef.current=preview;setAttachmentPreview(preview);setSelectedAttachment(file);void analyseFile(file);}event.target.value="";}}/>
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="live-footer-controls flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <button disabled={!connected||analysing} onClick={()=>fileRef.current?.click()} className="live-control-button flex items-center gap-2 rounded-full px-3.5 py-2.5 text-xs disabled:opacity-40"><Paperclip size={15}/><span>Vision files</span></button>
             <button disabled={!connected} onClick={()=>sharingScreen?stopScreenShare():void startScreenShare()} className={"live-control-button flex items-center gap-2 rounded-full px-3.5 py-2.5 text-xs disabled:opacity-40 "+(sharingScreen?"border-sky-200/25 bg-sky-200/10 text-sky-100":"")}><MonitorUp size={15}/><span>{sharingScreen?"Stop share":"Share screen"}</span></button>

@@ -1,5 +1,5 @@
 "use client";
-import {useCallback,useEffect,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from "react";
+import {memo,useCallback,useEffect,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import Image from "next/image";
 import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,ChevronUp,FileSearch,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,PenLine,Plus,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,EyeOff,Smartphone} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
@@ -58,7 +58,7 @@ function WorkFeed({activity,steps,open,onToggle,compact=false}:{activity:Activit
     </ol>}
   </div>;
 }
-function FilePreview({file,onRemove,uploading}:{file:File;onRemove:()=>void;uploading:boolean}){
+const FilePreview=memo(function FilePreview({file,onRemove,uploading}:{file:File;onRemove:()=>void;uploading:boolean}){
   const [preview,setPreview]=useState("");
   useEffect(()=>{
     if(!file.type.startsWith("image/"))return;
@@ -74,8 +74,8 @@ function FilePreview({file,onRemove,uploading}:{file:File;onRemove:()=>void;uplo
     <div className="min-w-0 flex-1"><p className="max-w-44 truncate font-medium">{file.name}</p><p className="mt-1 text-[10px] text-neutral-500">{sizeLabel(file.size)} · {uploading?"Uploading / analysing…":"Ready to upload"}</p></div>{uploading&&<LoaderCircle size={15} className="shrink-0 animate-spin text-sky-200"/>}
     <button onClick={onRemove} disabled={uploading} className="rounded-full p-1.5 text-neutral-500 hover:bg-white/10 hover:text-white disabled:opacity-30" aria-label={"Remove "+file.name}><X size={14}/></button>
   </div>;
-}
-function SourceList({sources}:{sources:ChatSource[]}){
+});
+const SourceList=memo(function SourceList({sources}:{sources:ChatSource[]}){
   if(!sources?.length)return null;
   return <div className="tutor-source-list my-4 rounded-2xl border border-white/10 bg-white/[0.025] p-3">
     <div className="mb-2 flex items-center gap-2 text-xs font-medium text-neutral-300"><Globe2 size={14}/> Sources</div>
@@ -87,7 +87,7 @@ function SourceList({sources}:{sources:ChatSource[]}){
       </a>)}
     </div>
   </div>;
-}
+});
 export default function TutorChat({initialConversationId}:{initialConversationId?:string}={}){
   const [messages,setMessages]=useState<UiMessage[]>([]);
   const [history,setHistory]=useState<HistoryItem[]>([]);
@@ -581,34 +581,34 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   };
   return <main className="tutor-app flex h-[100svh] min-w-0 overflow-hidden bg-[#101010] text-neutral-100" data-theme={theme} data-density={compactMode?"compact":"comfortable"} data-reduced-motion={reduceMotion}>
     {sidebarOpen&&<button className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={()=>setSidebarOpen(false)} aria-label="Close menu"/>}
-    <aside className={"tutor-sidebar fixed inset-y-0 left-0 z-40 flex w-[min(86vw,320px)] shrink-0 flex-col overflow-hidden border-r border-white/[0.07] bg-[#151515] transition-transform lg:static lg:w-[278px] lg:translate-x-0 "+(sidebarOpen?"translate-x-0 lg:w-[278px] lg:translate-x-0":"-translate-x-full lg:w-0 lg:-translate-x-full lg:border-r-0")}>
-      <div className="flex h-16 items-center justify-between px-4">
-        <button onClick={()=>newChat()} className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-left hover:bg-white/[0.05]"><span className="flex h-8 w-8 items-center justify-center rounded-xl tutor-brand-mark bg-white text-black"><span className="text-lg font-semibold">T</span></span><span className="text-[17px] font-semibold tracking-tight">Tutor</span></button>
+    <aside aria-label="Conversation sidebar" className={"tutor-sidebar tutor-sidebar-shell fixed inset-y-0 left-0 z-40 flex w-[min(86vw,320px)] shrink-0 flex-col overflow-hidden border-r border-white/[0.07] bg-[#151515] transition-transform lg:static lg:w-[278px] lg:translate-x-0 "+(sidebarOpen?"translate-x-0 lg:w-[278px] lg:translate-x-0":"-translate-x-full lg:w-0 lg:-translate-x-full lg:border-r-0")}>
+      <div className="tutor-sidebar-top flex h-16 items-center justify-between px-4">
+        <button onClick={()=>newChat()} className="tutor-sidebar-brand flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-left hover:bg-white/[0.05]"><span className="flex h-8 w-8 items-center justify-center rounded-xl tutor-brand-mark bg-white text-black"><span className="text-lg font-semibold">T</span></span><span className="text-[17px] font-semibold tracking-tight">Tutor</span></button>
         <button onClick={()=>setSidebarOpen(false)} className="rounded-lg p-2 text-neutral-500 hover:bg-white/[0.06] lg:hidden" aria-label="Close sidebar"><X size={17}/></button>
         <button onClick={()=>newChat()} className="hidden rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06] lg:block" aria-label="New chat"><MessageSquarePlus size={18}/></button>
       </div>
-      <div className="px-3 pt-3"><button onClick={()=>newChat()} className="flex w-full items-center gap-3 rounded-xl bg-white/[0.06] px-3 py-3 text-sm font-medium transition hover:bg-white/[0.1]"><MessageSquarePlus size={17}/> New chat <span className="ml-auto text-[10px] text-neutral-500">⌘ K</span></button></div>
-      <div className="mt-6 flex min-h-0 flex-1 flex-col px-3">
-        <button onClick={()=>setHistoryOpen(value=>!value)} className="flex items-center justify-between px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-neutral-500"><span>Recent chats</span>{historyOpen?<ChevronDown size={13}/>:<ChevronRight size={13}/>}</button>
-        {historyOpen&&<div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
-          {history.map(item=><div key={item.id} className={"group flex min-w-0 items-center rounded-lg transition hover:bg-white/[0.06] "+(conversationId===item.id?"bg-white/[0.07] text-white":"text-neutral-400")}><button onClick={()=>void openConversation(item.id)} className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5 text-left text-xs"><MessageSquarePlus size={14} className="shrink-0 opacity-60"/><span className="truncate">{item.title||"New chat"}</span></button><button onClick={()=>deleteConversation(item)} disabled={busy} className="mr-1 rounded-md p-1.5 text-neutral-500 opacity-100 transition hover:bg-rose-400/10 hover:text-rose-300 disabled:cursor-not-allowed disabled:opacity-30 sm:opacity-0 sm:group-hover:opacity-100" aria-label={"Delete "+item.title} title="Delete conversation"><Trash2 size={13}/></button></div>)}
+      <div className="px-3 pt-3"><button onClick={()=>newChat()} className="tutor-new-chat flex w-full items-center gap-3 rounded-xl bg-white/[0.06] px-3 py-3 text-sm font-medium transition hover:bg-white/[0.1]"><MessageSquarePlus size={17}/> New chat <span className="ml-auto text-[10px] text-neutral-500">⌘ K</span></button></div>
+      <div className="tutor-history-panel mt-6 flex min-h-0 flex-1 flex-col px-3">
+        <button onClick={()=>setHistoryOpen(value=>!value)} className="tutor-history-heading flex items-center justify-between px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-neutral-500"><span>Recent chats</span>{historyOpen?<ChevronDown size={13}/>:<ChevronRight size={13}/>}</button>
+        {historyOpen&&<div className="tutor-history-list min-h-0 flex-1 space-y-1 overflow-y-auto">
+          {history.map(item=><div key={item.id} className={"tutor-history-item group flex min-w-0 items-center rounded-lg transition hover:bg-white/[0.06] "+(conversationId===item.id?"is-active bg-white/[0.07] text-white":"text-neutral-400")}><button onClick={()=>void openConversation(item.id)} className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5 text-left text-xs"><MessageSquarePlus size={14} className="shrink-0 opacity-60"/><span className="truncate">{item.title||"New chat"}</span></button><button onClick={()=>deleteConversation(item)} disabled={busy} className="mr-1 rounded-md p-1.5 text-neutral-500 opacity-100 transition hover:bg-rose-400/10 hover:text-rose-300 disabled:cursor-not-allowed disabled:opacity-30 sm:opacity-0 sm:group-hover:opacity-100" aria-label={"Delete "+item.title} title="Delete conversation"><Trash2 size={13}/></button></div>)}
           {!history.length&&<p className="px-3 py-3 text-xs text-neutral-600">Your conversations will appear here.</p>}
         </div>}
       </div>
-      <div className="border-t border-white/[0.07] p-3"><div className="flex items-center gap-3 rounded-xl px-2 py-2"><div className="flex h-8 w-8 items-center justify-center rounded-full bg-neutral-700 text-xs font-semibold">T</div><div className="min-w-0 flex-1"><p className="text-xs font-medium">Tutor</p><p className="mt-0.5 text-[10px] text-neutral-500">Personal workspace</p></div><button onClick={()=>setSettingsOpen(true)} className="rounded-lg p-2 text-neutral-500 hover:bg-white/[0.06]" aria-label="Settings"><Settings2 size={16}/></button></div></div>
+      <div className="tutor-sidebar-profile border-t border-white/[0.07] p-3"><div className="flex items-center gap-3 rounded-xl px-2 py-2"><div className="flex h-8 w-8 items-center justify-center rounded-full bg-neutral-700 text-xs font-semibold">T</div><div className="min-w-0 flex-1"><p className="text-xs font-medium">Tutor</p><p className="mt-0.5 text-[10px] text-neutral-500">Personal workspace</p></div><button onClick={()=>setSettingsOpen(true)} className="rounded-lg p-2 text-neutral-500 hover:bg-white/[0.06]" aria-label="Settings"><Settings2 size={16}/></button></div></div>
     </aside>
     <section className="relative flex min-w-0 flex-1 flex-col">
-      <header className="tutor-header flex h-14 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 sm:px-5">
+      <header className="tutor-header tutor-topbar flex h-14 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 sm:px-5">
         <div className="flex items-center gap-2"><button onClick={()=>setSidebarOpen(value=>!value)} className="tutor-icon-button rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06]" aria-label={sidebarOpen?"Collapse sidebar":"Expand sidebar"} title={sidebarOpen?"Collapse sidebar":"Expand sidebar"}><Menu size={18}/></button><span className="text-sm font-medium text-neutral-200">Tutor</span>{incognito&&<span className="ml-1 flex items-center gap-1.5 rounded-full border border-white/10 px-2 py-1 text-[10px] text-neutral-300"><EyeOff size={11}/> Private</span>}</div>
         <div className="flex items-center gap-1">{!isStandalone&&<button onClick={()=>void installApp()} className="rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06] hover:text-white" aria-label="Install Tutor app" title="Install Tutor app"><Smartphone size={17}/></button>}<button onClick={toggleIncognito} className={"rounded-lg p-2 transition "+(incognito?"bg-white/10 text-white":"text-neutral-400 hover:bg-white/[0.06] hover:text-white")} aria-label={incognito?"Exit private chat":"Start private chat"} title={incognito?"Exit private chat":"New private chat"}><EyeOff size={17}/></button><button onClick={()=>newChat(incognito)} className="rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06]" aria-label="New chat" title="New chat"><Plus size={18}/></button></div>
       </header>
-      <div className="chat-scroll min-h-0 flex-1 overflow-y-auto" ref={scrollRef} onScroll={event=>{const element=event.currentTarget;shouldStickToBottom.current=element.scrollHeight-element.scrollTop-element.clientHeight<120;}}>
-        <div ref={messageContentRef} className={"mx-auto w-full max-w-3xl px-4 sm:px-6 "+(messages.length?"pb-10 pt-7":"flex min-h-full flex-col justify-center pb-20 pt-10")}>
+      <div className="chat-scroll tutor-chat-scroll min-h-0 flex-1 overflow-y-auto" ref={scrollRef} onScroll={event=>{const element=event.currentTarget;shouldStickToBottom.current=element.scrollHeight-element.scrollTop-element.clientHeight<120;}}>
+        <div ref={messageContentRef} className={"tutor-chat-content mx-auto w-full max-w-3xl px-4 sm:px-6 "+(messages.length?"pb-10 pt-7":"flex min-h-full flex-col justify-center pb-20 pt-10")}>
           {!messages.length?<div className="mx-auto w-full max-w-2xl">
-            <div className="mb-8 text-center"><div className="tutor-home-orb mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-[22px] border border-white/10 bg-white/[0.04]"><Sparkles size={25}/></div><h1 className="tutor-home-title text-3xl font-semibold tracking-tight sm:text-[42px]">What can I help with?</h1><p className="tutor-home-subtitle mt-3 text-sm sm:text-[15px]">Ask anything, explore the web, or share a file.</p></div>
-            <div className="grid gap-2 sm:grid-cols-3">{suggestions.map(item=><button key={item.title} onClick={()=>void sendMessage(item.prompt)} className="tutor-suggestion rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 text-left transition hover:border-white/20 hover:bg-white/[0.05]"><Sparkles size={17} className="mb-4 text-neutral-400"/><p className="text-xs font-medium text-neutral-200">{item.title}</p><p className="mt-1.5 text-[11px] leading-5 text-neutral-500">{item.prompt}</p></button>)}</div>
+            <div className="tutor-welcome-hero mb-8 text-center"><div className="tutor-home-orb mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-[22px] border border-white/10 bg-white/[0.04]"><Sparkles size={25}/></div><h1 className="tutor-home-title text-3xl font-semibold tracking-tight sm:text-[42px]">What can I help with?</h1><p className="tutor-home-subtitle mt-3 text-sm sm:text-[15px]">Ask anything, explore the web, or share a file.</p></div>
+            <div className="tutor-suggestion-grid grid gap-2 sm:grid-cols-3">{suggestions.map(item=><button key={item.title} onClick={()=>void sendMessage(item.prompt)} className="tutor-suggestion rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 text-left transition hover:border-white/20 hover:bg-white/[0.05]"><Sparkles size={17} className="mb-4 text-neutral-400"/><p className="text-xs font-medium text-neutral-200">{item.title}</p><p className="mt-1.5 text-[11px] leading-5 text-neutral-500">{item.prompt}</p></button>)}</div>
           </div>:<div className="tutor-message-stack flex flex-col">
-            {messages.map(item=><article key={item.id} className={item.role==="user"?"flex justify-end":"flex justify-start"}>
+            {messages.map(item=><article key={item.id} className={"tutor-message "+(item.role==="user"?"tutor-message-user flex justify-end":"tutor-message-assistant flex justify-start")}>
               <div className={"min-w-0 "+(item.role==="user"?"tutor-user-bubble max-w-[88%] rounded-3xl bg-[#242424] px-4 py-3.5 sm:max-w-[82%]":"w-full max-w-full")}>
                 {item.attachments&&item.attachments.length>0&&<div className="mb-3 flex flex-wrap gap-2">{item.attachments.map(file=><div key={file.name} className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs"><FileText size={15}/><span className="max-w-40 truncate">{file.name}</span></div>)}</div>}
                 {item.role==="assistant"?<div id={"message-export-"+item.id} className="tutor-export-surface">
@@ -651,15 +651,15 @@ export default function TutorChat({initialConversationId}:{initialConversationId
           </div>}
         </div>
       </div>
-      <div className="shrink-0 px-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] pt-2 sm:px-6 sm:pb-5">
-        <div className="mx-auto max-w-3xl">
+      <div className="tutor-composer-dock shrink-0 px-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] pt-2 sm:px-6 sm:pb-5">
+        <div className="tutor-composer-wrap mx-auto max-w-3xl">
           {notice&&<div className="mb-2 flex items-center justify-between rounded-xl border border-white/10 bg-[#1b1b1b] px-3 py-2 text-xs text-neutral-300">{notice}<button onClick={()=>setNotice("")} aria-label="Dismiss"><X size={14}/></button></div>}
           <div className="tutor-composer rounded-[26px] border border-white/[0.12] bg-[#1c1c1c] p-2.5 shadow-[0_16px_50px_rgba(0,0,0,.35)] transition focus-within:border-white/20">
           {files.length>0&&<div className="mb-2 grid grid-cols-1 gap-2 sm:grid-cols-2">{files.map((file,index)=><FilePreview key={file.name+"-"+file.lastModified+"-"+index} file={file} uploading={busy} onRemove={()=>setFiles(current=>current.filter((_,i)=>i!==index))}/>)}</div>}
           {recording&&<div className="mb-2 flex items-center gap-2 rounded-xl border border-rose-300/15 bg-rose-400/10 px-3 py-2 text-xs text-rose-100"><span className="h-2 w-2 animate-pulse rounded-full bg-rose-300"/><span>Recording your voice…</span><span className="ml-auto flex h-5 items-center gap-[3px]" aria-label="Microphone audio waveform">{Array.from({length:14},(_,index)=><span key={index} className="dictation-wave" style={{animationDelay:(index*35)+"ms"}}/>)}</span><span className="ml-2 text-[10px] text-rose-100/60">Tap mic to finish</span></div>}
           {transcribing&&<div className="mb-2 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-neutral-300"><LoaderCircle size={13} className="animate-spin"/> Detecting language and transcribing speech…</div>}
             <textarea ref={textareaRef} value={input} onChange={event=>setInput(event.target.value)} onKeyDown={handleKeyDown} aria-label="Message Tutor" placeholder="Message Tutor" enterKeyHint="send" autoComplete="off" autoCorrect="on" spellCheck rows={1} className="tutor-input max-h-44 min-h-11 w-full resize-none bg-transparent px-3 py-3 text-sm leading-6 text-neutral-100 outline-none placeholder:text-neutral-500"/>
-            <div className="flex items-center justify-between px-1 pb-0.5">
+            <div className="tutor-composer-toolbar flex items-center justify-between px-1 pb-0.5">
               <div className="flex min-w-0 flex-wrap items-center gap-1">
                 <div className="relative">
                   <input ref={fileRef} type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf,audio/*,.docx,.txt,.md,.csv" className="hidden" onChange={event=>{addFiles(event.target.files);event.target.value="";}}/>
@@ -693,7 +693,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
         </div>
       </div>
     </section>
-    {deleteTarget&&<div className="tutor-dialog-backdrop fixed inset-0 z-[80] flex items-center justify-center p-4" onClick={()=>{if(!deletingId)setDeleteTarget(null);}}>
+    {deleteTarget&&<div className="tutor-dialog-backdrop tutor-modal-backdrop fixed inset-0 z-[80] flex items-center justify-center p-4" onClick={()=>{if(!deletingId)setDeleteTarget(null);}}>
       <section role="alertdialog" aria-modal="true" aria-labelledby="tutor-delete-title" aria-describedby="tutor-delete-description" className="tutor-dialog w-full max-w-sm rounded-3xl p-5 sm:p-6" onClick={event=>event.stopPropagation()}>
         <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl border border-rose-300/15 bg-rose-400/10 text-rose-200"><Trash2 size={19}/></div>
         <h2 id="tutor-delete-title" className="text-base font-semibold tracking-tight">Delete this conversation?</h2>
@@ -704,8 +704,8 @@ export default function TutorChat({initialConversationId}:{initialConversationId
         </div>
       </section>
     </div>}
-    {installHelpOpen&&<div className="tutor-dialog-backdrop fixed inset-0 z-[70] flex items-center justify-center p-4" onClick={()=>setInstallHelpOpen(false)}>
-      <section role="dialog" aria-modal="true" aria-labelledby="tutor-install-title" className="tutor-dialog w-full max-w-sm rounded-3xl p-5 sm:p-6" onClick={event=>event.stopPropagation()}>
+    {installHelpOpen&&<div className="tutor-dialog-backdrop tutor-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center p-4" onClick={()=>setInstallHelpOpen(false)}>
+      <section role="dialog" aria-modal="true" aria-labelledby="tutor-install-title" className="tutor-dialog tutor-install-dialog w-full max-w-sm rounded-3xl p-5 sm:p-6" onClick={event=>event.stopPropagation()}>
         <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.06] text-neutral-100"><Smartphone size={20}/></div>
         <h2 id="tutor-install-title" className="text-base font-semibold tracking-tight">Open Tutor like an app</h2>
         <p className="mt-2 text-sm leading-6 text-neutral-400">A normal browser tab always keeps its address bar. Add Tutor to your Home Screen or install it to open in a separate app window.</p>
@@ -715,20 +715,21 @@ export default function TutorChat({initialConversationId}:{initialConversationId
         <button onClick={()=>setInstallHelpOpen(false)} className="mt-6 w-full rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-neutral-200">Got it</button>
       </section>
     </div>}
-    {settingsOpen&&<div className="tutor-dialog-backdrop fixed inset-0 z-[60] flex items-center justify-center p-4" onClick={()=>setSettingsOpen(false)}>
-      <section role="dialog" aria-modal="true" aria-labelledby="tutor-settings-title" className="tutor-dialog max-h-[min(90svh,800px)] w-full max-w-md overflow-y-auto rounded-3xl p-5 sm:p-6" onClick={event=>event.stopPropagation()}>
-        <div className="mb-5 flex items-start justify-between">
-          <div><h2 id="tutor-settings-title" className="text-lg font-semibold tracking-tight">Appearance & settings</h2><p className="mt-1 text-xs text-neutral-500">Tune the chat interface for your device.</p></div>
+    {settingsOpen&&<div className="tutor-dialog-backdrop tutor-modal-backdrop fixed inset-0 z-[60] flex items-center justify-center p-4" onClick={()=>setSettingsOpen(false)}>
+      <section role="dialog" aria-modal="true" aria-labelledby="tutor-settings-title" className="tutor-dialog tutor-settings-dialog max-h-[min(90svh,800px)] w-full max-w-md overflow-y-auto rounded-3xl p-5 sm:p-6" onClick={event=>event.stopPropagation()}>
+        <div className="tutor-settings-header mb-5 flex items-start justify-between">
+          <div><p className="mb-1 text-[10px] font-semibold uppercase tracking-[.16em] text-sky-300">Personal workspace</p><h2 id="tutor-settings-title" className="text-lg font-semibold tracking-tight">Appearance & settings</h2><p className="mt-1 text-xs text-neutral-500">Tune the chat interface for your device.</p></div>
           <button onClick={()=>setSettingsOpen(false)} className="rounded-xl p-2 text-neutral-400 hover:bg-white/[0.07]" aria-label="Close settings"><X size={18}/></button>
         </div>
-        <div className="mb-4">
-          <p className="mb-2 px-1 text-xs font-medium text-neutral-400">Theme</p>
+        <div className="tutor-settings-section mb-4">
+          <p className="tutor-settings-label mb-2 px-1 text-xs font-medium text-neutral-400">Appearance</p>
           <div className="grid grid-cols-3 gap-2">
             {(["system","light","dark"] as const).map(option=><button key={option} onClick={()=>changeTheme(option)} aria-pressed={theme===option} className="tutor-theme-choice rounded-xl border px-2 py-2.5 text-xs font-medium transition" data-selected={theme===option}>{option==="system"?"System":option==="light"?"Light":"Dark"}</button>)}
           </div>
           <p className="mt-2 px-1 text-[10px] leading-4 text-neutral-500">System follows your device. Light and dark are saved as your preference.</p>
         </div>
-        <div className="space-y-2.5">
+        <div className="tutor-settings-section space-y-2.5">
+          <p className="tutor-settings-label px-1 text-xs font-medium text-neutral-400">Interface</p>
           <button className="tutor-setting-row w-full text-left" onClick={toggleCompact}>
             <span><span className="block text-sm font-medium text-neutral-200">Compact chat</span><span className="mt-1 block text-xs text-neutral-500">Reduce message spacing and padding.</span></span>
             <span className="tutor-switch shrink-0" data-active={compactMode}><span/></span>
@@ -738,7 +739,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
             <span className="tutor-switch shrink-0" data-active={reduceMotion}><span/></span>
           </button>
         </div>
-        <div className="mt-5 border-t border-white/[0.07] pt-4">
+        <div className="tutor-settings-section mt-5 border-t border-white/[0.07] pt-4">
           <div className="flex items-center justify-between gap-3">
             <div><p className="text-sm font-medium text-neutral-200">Service connections</p><p className="mt-1 text-[11px] text-neutral-500">Check the credentials and backend services used by Tutor.</p></div>
             <button disabled={healthLoading} onClick={()=>void checkServices()} className="shrink-0 rounded-xl border border-white/10 px-3 py-2 text-xs text-neutral-200 transition hover:bg-white/[0.07] disabled:opacity-50">{healthLoading?"Checking…":"Check now"}</button>
