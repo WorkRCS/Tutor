@@ -1,8 +1,8 @@
 "use client";
 import {useCallback,useRef,useState} from "react";
-import {GoogleGenAI,Modality,type LiveServerMessage,type LiveSession} from "@google/genai";
+import {GoogleGenAI,Modality} from "@google/genai";
 import {AudioLines,Mic,MicOff,Phone,PhoneOff,X} from "lucide-react";
-type Props={onClose:()=>void};
+type Props={onClose:()=>void};\ntype LiveSession={close:()=>void;sendRealtimeInput:(params:{audio:Blob})=>void};
 function downsample(input:Float32Array,sourceRate:number,targetRate:number){
   if(targetRate>=sourceRate)return input;
   const ratio=sourceRate/targetRate,length=Math.floor(input.length/ratio),output=new Float32Array(length);
@@ -60,7 +60,7 @@ export default function LiveVoice({onClose}:Props){
         model:data.model,
         config:{responseModalities:[Modality.AUDIO],inputAudioTranscription:{},outputAudioTranscription:{}},
         callbacks:{
-          onmessage:(message:LiveServerMessage)=>{
+          onmessage:(message)=>{
             const server=message.serverContent;
             const incoming=server?.inputTranscription?.text;
             const outgoing=server?.outputTranscription?.text;
@@ -82,7 +82,7 @@ export default function LiveVoice({onClose}:Props){
       processor.onaudioprocess=event=>{
         if(mutedRef.current||!sessionRef.current)return;
         const samples=downsample(event.inputBuffer.getChannelData(0),context.sampleRate,16000);
-        sessionRef.current.sendRealtimeInput({audio:{data:encode(samples),mimeType:"audio/pcm;rate=16000"}});
+        sessionRef.current.sendRealtimeInput({audio:encode(samples)});
       };
       source.connect(processor);processor.connect(silent);silent.connect(context.destination);
       mediaRef.current=media;contextRef.current=context;sourceRef.current=source;processorRef.current=processor;
