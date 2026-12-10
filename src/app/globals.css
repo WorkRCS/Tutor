@@ -1,0 +1,22 @@
+@import "tailwindcss";
+:root{color-scheme:dark;--background:#101010;--border:rgba(255,255,255,.09)}
+*{box-sizing:border-box}
+html,body{min-height:100%}
+body{margin:0;background:var(--background);color:#f5f5f5;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button,textarea,input{font:inherit}button{cursor:pointer}
+::selection{background:rgba(255,255,255,.2)}
+*{scrollbar-width:thin;scrollbar-color:#3b3b3b transparent}
+.chat-scroll{scrollbar-gutter:stable}
+.message-content p{margin:.35rem 0 .85rem;line-height:1.75}
+.message-content h1,.message-content h2,.message-content h3{font-weight:650;margin:1.3rem 0 .6rem}
+.message-content ul,.message-content ol{margin:.5rem 0 .9rem 1.2rem;padding-left:.6rem}
+.message-content li{margin:.3rem 0;line-height:1.7}
+.message-content a{color:#b8d7ff;text-decoration:underline;text-underline-offset:3px}
+.message-content blockquote{border-left:3px solid #555;padding-left:1rem;color:#bdbdbd}
+.message-content pre{overflow-x:auto;border:1px solid var(--border);border-radius:12px;padding:1rem;background:#0b0b0b;margin:.8rem 0}
+.message-content code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em}
+.message-content :not(pre)>code{background:#282828;border-radius:5px;padding:.12rem .35rem}
+.message-content table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin:.8rem 0}
+.message-content th,.message-content td{border:1px solid #353535;padding:.55rem .7rem;text-align:left}
+.message-content th{background:#202020}
+@media(max-width:640px){.message-content{font-size:.95rem}}
