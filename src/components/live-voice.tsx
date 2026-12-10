@@ -289,7 +289,7 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
             if(!previewSession||previewSessionRef.current===previewSession)finishPreview();
           }
         }
-      });
+      );
       if(finished){
         connectedSession.close();
         throw new Error("The preview session closed before audio playback began.");
@@ -470,8 +470,7 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
               onerror:()=>setError("Tutor voice is temporarily unavailable. Check the connection and try again."),
               onclose:()=>{setConnected(false);setActivity("Connection closed");}
             }
-          });
-      if(!session)throw new Error("No available Tutor voice session could be started.");
+          );
       sessionRef.current=session;
       const context=new AudioContext();await context.resume();contextRef.current=context;
       const source=context.createMediaStreamSource(media);
