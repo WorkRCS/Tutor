@@ -50,7 +50,7 @@ export async function POST(request:Request){
             "Never claim that you searched or opened a source unless the search tool actually returned it.",
             "Do not reveal internal provider, SDK, API or infrastructure details."
           ].join("\n");
-          const historyMessages:BaseMessage[]=history.map(item=>item.role==="assistant"?new AIMessage(item.content):new HumanMessage([item.content,attachmentPrompt(item.attachments??[])].filter(Boolean).join("\\n\\n")));
+          const historyMessages:BaseMessage[]=history.map(item=>item.role==="assistant"?new AIMessage(item.content):new HumanMessage([item.content,attachmentPrompt(item.attachments??[])].filter(Boolean).join("\n\n")));
           const prompt=[message||"Please analyse the attached file(s).",attachmentPrompt(attachments)].filter(Boolean).join("\n\n");
           let sources:ChatSource[]=[];
           const searchTool=tool(async({query})=>{
