@@ -6,7 +6,7 @@ import Image from "next/image";
 import {AudioLines,BrainCircuit,Check,FileText,Globe2,Mic,MicOff,MonitorUp,Paperclip,Phone,PhoneOff,ShieldCheck,X} from "lucide-react";
 import type {ChatAttachment,ChatRole,ChatSource} from "@/lib/types";
 
-type Props={incognito:boolean;webSearchEnabled?:boolean;onClose:()=>void;onHistorySaved?:()=>void};
+type Props={incognito:boolean;webSearchEnabled?:boolean;thinkingEnabled?:boolean;onClose:()=>void;onHistorySaved?:()=>void};
 type LiveServerMessage={
   setupComplete?:unknown;
   error?:{message?:string;code?:number};
@@ -1133,7 +1133,7 @@ export default function LiveVoice({incognito,webSearchEnabled=false,thinkingEnab
           <button type="button" aria-pressed={liveWebSearch} data-enabled={liveWebSearch} disabled={connected||connecting} onClick={()=>{setLiveWebSearch(value=>!value);setWebSources([]);webSearchCacheRef.current=null;webSearchUsedRef.current=false;}} className="live-mode-toggle">
             <Globe2 size={16}/><span className="min-w-0 flex-1 text-left"><span className="block text-xs font-semibold">Web Search</span><span className="block text-[10px] opacity-65">Same web API as Chat</span></span><span className="live-mode-state">{liveWebSearch?"On":"Off"}</span>
           </button>
-          <button type="button" aria-pressed={liveThinking} data-enabled={liveThinking} disabled={connected||connecting} onClick={()=>setLiveThinking(value=>!value)} className="live-mode-toggle">
+          <button type="button" aria-pressed={liveThinking} data-enabled={liveThinking} disabled={connected||connecting} onClick={()=>setLiveThinking((value:boolean)=>!value)} className="live-mode-toggle">
             <BrainCircuit size={16}/><span className="min-w-0 flex-1 text-left"><span className="block text-xs font-semibold">Thinking</span><span className="block text-[10px] opacity-65">Deeper voice reasoning</span></span><span className="live-mode-state">{liveThinking?"On":"Off"}</span>
           </button>
         </div>

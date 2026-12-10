@@ -365,8 +365,11 @@ export async function POST(request:Request){
           }
         }catch(error){
           if(request.signal.aborted||(error instanceof Error&&error.name==="AbortError"))return;
-          logTutorError(diagnosticId,stage,error);
-          const userMessage=error instanceof Error&&/cloudflare image generation is temporarily rate-limited|temporarily paused to avoid repeated provider calls/i.test(error.message)?"The image service is temporarily busy. Tutor paused extra attempts to protect your credits. Please retry after the cooldown.":safeTutorError(error,stage,diagnosticId);
+          const expectedRateLimit=error instanceof Error&&/rate.?limited|temporarily paused to avoid repeated provider calls|quota/.test(error.message.toLowerCase());
+          if(!expectedRateLimit)logTutorError(diagnosticId,stage,error);
+          const userMessage=expectedRateLimit
+            ?"The image service is temporarily busy. Tutor paused extra attempts to protect your credits. Please retry after the cooldown."
+            :safeTutorError(error,stage,diagnosticId);
           send({type:"error",message:userMessage,diagnosticId});
         }finally{
           try{controller.close();}catch{}

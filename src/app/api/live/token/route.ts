@@ -1,5 +1,5 @@
 import {NextResponse} from "next/server";
-import {GoogleGenAI,Modality,Type,type FunctionDeclaration} from "@google/genai";
+import {GoogleGenAI,Modality,Type,Behavior,ThinkingLevel,type FunctionDeclaration} from "@google/genai";
 import {env,requireEnv} from "@/lib/config/env";
 import {logTutorError,safeTutorError} from "@/lib/core/error-handler";
 
@@ -59,13 +59,13 @@ export async function POST(request:Request){
     const liveFunctionDeclarations:FunctionDeclaration[]=[
       ...(webSearch?[{
         name:"web_search",
-        behavior:"NON_BLOCKING",
+        behavior:Behavior.NON_BLOCKING,
         description:"One web operation per user turn. Use search by default. Use extract only for one explicit URL, crawl only when asked to crawl a site, and research only when explicitly asked for deep research. Never repeat an operation in the same turn.",
         parameters:{type:Type.OBJECT,properties:{query:{type:Type.STRING,description:"A focused request"},mode:{type:Type.STRING,enum:["search","extract","crawl","research"]},url:{type:Type.STRING,description:"Exact website URL for extraction or crawl"}},required:["query"]}
       }]:[]),
       {
         name:"generate_image",
-        behavior:"NON_BLOCKING",
+        behavior:Behavior.NON_BLOCKING,
         description:"Generate an image only when the user explicitly asks for an image or visual. Use a detailed, self-contained image prompt. Tutor uses Cloudflare Workers AI with automatic fallback between Cloudflare image models. Wait for the tool result before saying the image is ready.",
         parameters:{type:Type.OBJECT,properties:{prompt:{type:Type.STRING,description:"A detailed prompt describing the image to create"}},required:["prompt"]}
       }
@@ -105,7 +105,7 @@ export async function POST(request:Request){
                   }
                 }:{}),
                 systemInstruction,
-                ...(thinkingForModel?{thinkingConfig:{thinkingLevel:"MEDIUM"}}:{}),
+                ...(thinkingForModel?{thinkingConfig:{thinkingLevel:ThinkingLevel.MEDIUM}}:{}),
                 ...(!preview?{tools:[{functionDeclarations:liveFunctionDeclarations}]}:{})
               }
             }
