@@ -385,7 +385,7 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
         const reader=response.body.getReader();
         const decoder=new TextDecoder();
         let buffer="";
-        let generated:Record<string,unknown>|null=null;
+        const generatedResult:{current:Record<string,unknown>|null}={current:null};
         let persistenceWarning="";
         const processImageFrame=(frame:string)=>{
           for(const line of frame.split(/\r?\n/).filter(item=>item.startsWith("data:"))){
@@ -408,7 +408,7 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
               persistenceWarning=event.message;
               setNotice(event.message);
             }else if(event.type==="complete"&&event.image){
-              generated=event.image;
+              generatedResult.current=event.image;
             }else if(event.type==="error"){
               throw new Error(event.message||"Cloudflare image generation failed.");
             }
@@ -424,6 +424,7 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
         }
         buffer+=decoder.decode();
         if(buffer.trim())processImageFrame(buffer);
+        const generated=generatedResult.current as Record<string,unknown>|null;
         if(!generated)throw new Error("Cloudflare image generation ended without a completed image.");
         const url=typeof generated.url==="string"&&generated.url
           ?generated.url
