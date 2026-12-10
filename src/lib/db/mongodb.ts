@@ -1,7 +1,14 @@
 import "server-only";
-import {MongoClient,type Db,type Collection} from "mongodb";
+import {MongoClient,type Db,type Collection,type Document} from "mongodb";
 import {env,requireEnv} from "@/lib/config/env";
 import type {ChatMessage} from "@/lib/types";
+interface ConversationDocument extends Document {
+  id: string;
+  title: string;
+  messages: ChatMessage[];
+  createdAt: Date;
+  updatedAt?: Date;
+}
 declare global{var _tutorMongoPromise:Promise<MongoClient>|undefined;}
 let productionClientPromise:Promise<MongoClient>|undefined;
 function getClientPromise(){
@@ -14,8 +21,8 @@ function getClientPromise(){
   return productionClientPromise;
 }
 export async function getDatabase():Promise<Db>{const client=await getClientPromise();return client.db(env.mongodbDbName);}
-export async function conversationsCollection():Promise<Collection>{return (await getDatabase()).collection("conversations");}
-export async function loadConversation(id:string){return (await conversationsCollection()).findOne<{id:string;title:string;messages:ChatMessage[]}>({id});}
+export async function conversationsCollection():Promise<Collection<ConversationDocument>>{return (await getDatabase()).collection<ConversationDocument>("conversations");}
+export async function loadConversation(id:string){return (await conversationsCollection()).findOne<ConversationDocument>({id});}
 export async function appendConversationMessage(id:string,title:string,message:ChatMessage){
   const collection=await conversationsCollection();
   await collection.updateOne({id},{$setOnInsert:{id,title,createdAt:new Date(),messages:[]},$set:{updatedAt:new Date(),title},$push:{messages:message}},{upsert:true});
