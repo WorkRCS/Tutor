@@ -722,6 +722,11 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const handleKeyDown=(event:ReactKeyboardEvent<HTMLTextAreaElement>)=>{
     if(event.key==="Enter"&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();void sendMessage();}
   };
+  const firstUserMessage=messages.find(item=>item.role==="user"&&item.content.trim());
+  const storedConversationTitle=history.find(item=>item.id===conversationId)?.title?.trim();
+  const activeTitle=conversationId?(storedConversationTitle&&storedConversationTitle!=="New chat"?storedConversationTitle:firstUserMessage?.content.trim()||storedConversationTitle||"Conversation"):"Tutor";
+  const titleWords=activeTitle.split(/\s+/).filter(Boolean);
+  const headerTitle=titleWords.length>3?titleWords.slice(0,3).join(" ")+"…":activeTitle;
   return <main className="tutor-app flex h-[100svh] min-w-0 overflow-hidden bg-[#101010] text-neutral-100" data-theme={theme} data-density={compactMode?"compact":"comfortable"} data-reduced-motion={reduceMotion}>
     {sidebarOpen&&<button className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={()=>setSidebarOpen(false)} aria-label="Close menu"/>}
     <aside aria-label="Conversation sidebar" data-collapsed={!sidebarOpen} className={"tutor-sidebar tutor-sidebar-shell fixed inset-y-0 left-0 z-40 flex w-[min(86vw,320px)] shrink-0 flex-col overflow-hidden border-r border-white/[0.07] bg-[#151515] transition-[width,transform] duration-200 lg:static lg:translate-x-0 "+(sidebarOpen?"translate-x-0 lg:w-[278px] lg:translate-x-0":"-translate-x-full lg:translate-x-0 lg:w-14 lg:border-r")}>
@@ -740,8 +745,8 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       <div className="tutor-sidebar-profile border-t border-white/[0.07] p-3"><div className="flex items-center gap-3 rounded-xl px-2 py-2"><div className="flex h-8 w-8 items-center justify-center rounded-full bg-neutral-700 text-xs font-semibold">T</div><div className="min-w-0 flex-1"><p className="text-xs font-medium">Tutor</p><p className="mt-0.5 text-[10px] text-neutral-500">Personal workspace</p></div><button onClick={()=>setSettingsOpen(true)} className="rounded-lg p-2 text-neutral-500 hover:bg-white/[0.06]" aria-label="Settings"><Settings2 size={16}/></button></div></div>
     </aside>
     <section className="relative flex min-w-0 flex-1 flex-col">
-      <header className="tutor-header tutor-topbar flex h-14 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 sm:px-5">
-        <div className="flex items-center gap-2"><button onClick={()=>setSidebarOpen(true)} className="tutor-mobile-sidebar-toggle tutor-icon-button flex h-10 w-10 items-center justify-center rounded-xl p-0 text-neutral-400 transition hover:bg-white/[0.06] hover:text-white lg:hidden" aria-label="Open sidebar" title="Open sidebar"><Menu size={18}/></button><span className="text-sm font-medium text-neutral-200">Tutor</span>{incognito&&<span className="ml-1 flex items-center gap-1.5 rounded-full border border-white/10 px-2 py-1 text-[10px] text-neutral-300"><VenetianMask size={12}/> Private</span>}</div>
+      <header className="tutor-header tutor-topbar flex h-16 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 sm:px-5">
+        <div className="flex items-center gap-2"><button onClick={()=>setSidebarOpen(true)} className="tutor-mobile-sidebar-toggle tutor-icon-button flex h-10 w-10 items-center justify-center rounded-xl p-0 text-neutral-400 transition hover:bg-white/[0.06] hover:text-white lg:hidden" aria-label="Open sidebar" title="Open sidebar"><Menu size={18}/></button><span className="min-w-0 max-w-[min(58vw,420px)] truncate text-sm font-medium text-neutral-200" title={activeTitle}>{headerTitle}</span>{incognito&&<span className="ml-1 flex items-center gap-1.5 rounded-full border border-white/10 px-2 py-1 text-[10px] text-neutral-300"><VenetianMask size={12}/> Private</span>}</div>
         <div className="flex items-center gap-1">{!isStandalone&&<button onClick={()=>void installApp()} className="rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06] hover:text-white" aria-label="Install Tutor app" title="Install Tutor app"><Download size={18}/></button>}<button onClick={toggleIncognito} className={"rounded-lg p-2 transition "+(incognito?"bg-white/10 text-white":"text-neutral-400 hover:bg-white/[0.06] hover:text-white")} aria-label={incognito?"Exit private chat":"Start private chat"} title={incognito?"Exit private chat":"New private chat"}><VenetianMask size={18}/></button></div>
       </header>
       <div className="chat-scroll tutor-chat-scroll min-h-0 flex-1 overflow-y-auto" ref={scrollRef} onScroll={event=>{const element=event.currentTarget;shouldStickToBottom.current=element.scrollHeight-element.scrollTop-element.clientHeight<120;}}>
@@ -810,8 +815,13 @@ export default function TutorChat({initialConversationId}:{initialConversationId
           {recording&&<div className="mb-2 flex items-center gap-2 rounded-xl border border-rose-300/15 bg-rose-400/10 px-3 py-2 text-xs text-rose-100"><span className="h-2 w-2 animate-pulse rounded-full bg-rose-300"/><span>Recording your voice…</span><span className="ml-auto flex h-5 items-center gap-[3px]" aria-label="Microphone audio waveform">{Array.from({length:14},(_,index)=><span key={index} className="dictation-wave" style={{animationDelay:(index*35)+"ms"}}/>)}</span><span className="ml-2 text-[10px] text-rose-100/60">Tap mic to finish</span></div>}
           {transcribing&&<div className="mb-2 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-neutral-300"><LoaderCircle size={13} className="animate-spin"/> Detecting language and transcribing speech…</div>}
             <textarea ref={textareaRef} value={input} onChange={event=>setInput(event.target.value)} onKeyDown={handleKeyDown} aria-label="Message Tutor" placeholder={imageMode?"Describe the image you want Tutor to create…":"Message Tutor"} enterKeyHint="send" autoComplete="off" autoCorrect="on" spellCheck rows={1} className="tutor-input max-h-36 min-h-9 w-full resize-none bg-transparent px-2.5 py-2 text-sm leading-6 text-neutral-100 outline-none placeholder:text-neutral-500"/>
+            {editingMessageId&&<div className="mb-2 flex items-center gap-2 rounded-xl border border-sky-400/20 bg-sky-400/[0.07] px-3 py-2 text-xs text-sky-800 dark:text-sky-100">
+              <PenLine size={13} className="shrink-0"/>
+              <span className="min-w-0 flex-1 truncate">Editing message · sending will replace this message and later replies</span>
+              <button type="button" onClick={cancelMessageEdit} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition hover:bg-black/10" aria-label="Cancel message edit" title="Cancel edit"><X size={14}/></button>
+            </div>}
             <div className="tutor-composer-toolbar flex items-center justify-between gap-2">
-              <div className="flex min-w-0 flex-nowrap items-center gap-1.5">
+              <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5">
                 <ComposerActionMenus
                   disabled={busy}
                   imageMode={imageMode}
@@ -823,6 +833,14 @@ export default function TutorChat({initialConversationId}:{initialConversationId
                   onToggleWebSearch={()=>setWebSearchEnabled(value=>!value)}
                 />
                 <button type="button" onClick={()=>void startDictation()} disabled={busy||transcribing} className={"flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition "+(recording?"bg-rose-400/15 text-rose-200":"text-neutral-400 hover:bg-white/[0.08] hover:text-white disabled:opacity-40")} aria-label={recording?"Stop voice input":transcribing?"Transcribing voice":"Voice typing"} title={recording?"Stop recording":transcribing?"Transcribing…":"Voice typing"}>{recording?<MicOff size={17}/>:transcribing?<LoaderCircle size={16} className="animate-spin"/>:<Mic size={17}/>}</button>
+                <ComposerActiveModes
+                  imageMode={imageMode}
+                  thinkingEnabled={thinkingEnabled}
+                  webSearchEnabled={webSearchEnabled}
+                  onDisableImage={()=>{setImageMode(false);setImageReference(undefined);}}
+                  onDisableThinking={()=>setThinkingEnabled(false)}
+                  onDisableSearch={()=>setWebSearchEnabled(false)}
+                />
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 <button type="button" onClick={()=>setLiveOpen(true)} className="tutor-composer-voice-button flex h-9 items-center justify-center gap-2 rounded-full px-2 text-neutral-400 transition hover:bg-white/[0.08] hover:text-white" aria-label="Start voice conversation" title="Start voice conversation"><AudioLines size={17}/><span className="hidden sm:inline text-xs">Voice</span></button>
