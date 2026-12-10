@@ -30,6 +30,11 @@ export async function POST(request:Request){
             responseModalities:[Modality.AUDIO],
             inputAudioTranscription:{},
             outputAudioTranscription:{},
+            sessionResumption:{},
+            contextWindowCompression:{
+              triggerTokens:80000,
+              slidingWindow:{targetTokens:40000}
+            },
             systemInstruction,
             ...(webSearch?{tools:[{functionDeclarations:[{
               name:"web_search",
