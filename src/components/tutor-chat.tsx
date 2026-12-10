@@ -1,7 +1,7 @@
 "use client";
 import {memo,useCallback,useEffect,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import Image from "next/image";
-import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,ChevronUp,FileSearch,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,PenLine,Plus,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,EyeOff,Smartphone,PanelLeftClose,PanelLeftOpen,Incognito,AppWindow,Monitor,Sun,Moon,ImagePlus} from "lucide-react";
+import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,ChevronUp,FileSearch,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,PenLine,Plus,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,EyeOff,PanelLeftClose,PanelLeftOpen,Incognito,AppWindow,Monitor,Sun,Moon,ImagePlus} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import TutorMarkdown from "@/components/tutor-markdown";
 import type {ChatMessage,ChatSource} from "@/lib/types";
@@ -123,6 +123,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const [exportingId,setExportingId]=useState("");
   const [imageMode,setImageMode]=useState(false);
   const [imageGenerating,setImageGenerating]=useState(false);
+  const [imageProgress,setImageProgress]=useState(4);
   const [imageAspect,setImageAspect]=useState("1 / 1");
   const [imageReference,setImageReference]=useState<string|undefined>(undefined);
   const [recording,setRecording]=useState(false);
@@ -484,7 +485,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     const imageConversationId=conversationId||crypto.randomUUID();
     setConversationId(imageConversationId);if(!incognito)syncConversationUrl(imageConversationId);
     setMessages(current=>[...current,user,assistant]);setInput("");setImageMode(false);setImageGenerating(true);setBusy(true);setNotice("");
-    setFiles([]);
+    setFiles([]);setImageProgress(4);
     const promptLower=prompt.toLowerCase();
     setImageAspect(/poster|পোস্টার|portrait|পোর্ট্রেট|cover/.test(promptLower)?"2 / 3":/thumbnail|থাম্বনেইল|youtube|banner|ব্যানার|landscape/.test(promptLower)?"16 / 9":/story|reel|9:16|vertical/.test(promptLower)?"4 / 7":/4:5|instagram post/.test(promptLower)?"4 / 5":"1 / 1");
     setActivity({label:"Preparing image",status:"active",kind:"preparing",detail:"Sizing the canvas and preparing the request"});
@@ -505,7 +506,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
           const raw=line.slice(5).trim();if(!raw)continue;
           const event=JSON.parse(raw) as {type:string;progress?:{percent:number;stage:string;model?:string;detail?:string};image?:Record<string,unknown>;message?:string;content?:string};
           if(event.type==="progress"&&event.progress){
-            const item=event.progress;const percent=Math.max(0,Math.min(100,Number(item.percent)||0));
+            const item=event.progress;const percent=Math.max(0,Math.min(100,Number(item.percent)||0));setImageProgress(percent);
             setActivity({label:item.stage,status:"active",kind:"analysing",detail:(item.detail||item.model||"Cloudflare image generation")+" · "+percent+"%"});
             setActivitySteps(current=>{
               const next={id:"image-stage-"+percent,label:item.stage,status:"active",kind:"analysing",detail:(item.model||"Cloudflare Workers AI")+" · "+percent+"%"};
@@ -530,7 +531,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       const message=error instanceof Error?error.message:"Image generation failed.";
       setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:message,pending:false}:item));setImageReference(undefined);
     }finally{
-      setBusy(false);setImageGenerating(false);setActivity(null);setActivitySteps([]);setFiles([]);
+      setBusy(false);setImageGenerating(false);setImageProgress(100);setActivity(null);setActivitySteps([]);setFiles([]);
     }
   };
   const editGeneratedImage=async(image:{url?:string;dataUrl?:string})=>{
@@ -679,7 +680,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
               <div className={"min-w-0 "+(item.role==="user"?"tutor-user-bubble max-w-[88%] rounded-3xl bg-[#242424] px-4 py-3.5 sm:max-w-[82%]":"w-full max-w-full")}>
                 {item.attachments&&item.attachments.length>0&&<div className="mb-3 flex flex-wrap gap-2">{item.attachments.map(file=><div key={file.name} className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs"><FileText size={15}/><span className="max-w-40 truncate">{file.name}</span></div>)}</div>}
                 {item.role==="assistant"?<div id={"message-export-"+item.id} className="tutor-export-surface">
-                  {item.pending&&imageGenerating&&<div className="tutor-image-skeleton my-4 overflow-hidden rounded-2xl border border-white/10" style={{aspectRatio:imageAspect}} role="status" aria-label="Generating image"><div className="tutor-image-skeleton-shimmer h-full w-full"/><div className="flex items-center justify-between border-t border-white/10 px-3 py-2.5 text-xs text-neutral-400"><span className="inline-flex items-center gap-2"><LoaderCircle size={14} className="animate-spin"/> Generating image…</span><span>Cloudflare FLUX</span></div></div>}
+                  {item.pending&&imageGenerating&&<div className="tutor-image-skeleton my-4 overflow-hidden rounded-2xl border border-white/10" style={{aspectRatio:imageAspect}} role="status" aria-label="Generating image"><div className="tutor-image-skeleton-shimmer absolute inset-0"/><span className="absolute right-3 top-3 rounded-lg border border-white/15 bg-black/50 px-2 py-1 text-xs font-semibold tabular-nums text-white">{imageProgress}%</span><div className="flex items-center justify-between border-t border-white/10 px-3 py-2.5 text-xs text-neutral-400"><span className="inline-flex items-center gap-2"><LoaderCircle size={14} className="animate-spin"/> Generating image…</span><span>Cloudflare FLUX</span></div></div>}
                   {item.pending&&!imageGenerating&&<WorkFeed activity={activity} steps={activitySteps} open={activityOpen} onToggle={toggleActivityOpen} compact={!!item.content}/>}
                   {item.content&&<div className="message-content text-sm leading-7 text-neutral-200"><TutorMarkdown content={item.content} isStreaming={!!item.pending}/></div>}
                   {item.images?.map(image=><div key={image.id} className="tutor-generated-image my-4 max-w-3xl overflow-hidden rounded-2xl border border-white/10">

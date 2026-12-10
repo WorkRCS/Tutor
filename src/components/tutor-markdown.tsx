@@ -7,6 +7,7 @@ import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import {Check,Copy,LoaderCircle,TerminalSquare} from "lucide-react";
 import hljs from "highlight.js/lib/common";
+import "highlight.js/styles/github-dark.css";
 import "katex/contrib/mhchem";
 import TutorChart from "@/components/tutor-chart";
 import TutorDiagram from "@/components/tutor-diagram";

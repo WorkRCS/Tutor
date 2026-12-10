@@ -13,12 +13,14 @@ type ReferenceImage={buffer:Buffer;mimeType:string;name:string};
 type ImageModel={id:string;label:string;api:"gateway"|"workers";supportsReferences:boolean};
 
 const generationModels:ImageModel[]=[
-  {id:"black-forest-labs/flux-2-max",label:"FLUX.2 Max",api:"gateway",supportsReferences:false},
-  {id:"black-forest-labs/flux-2-pro-preview",label:"FLUX.2 Pro",api:"gateway",supportsReferences:false},
+  {id:"black-forest-labs/flux-2-max",label:"FLUX.2 Max",api:"gateway",supportsReferences:true},
+  {id:"black-forest-labs/flux-2-pro-preview",label:"FLUX.2 Pro",api:"gateway",supportsReferences:true},
   {id:"@cf/black-forest-labs/flux-2-dev",label:"FLUX.2 Dev",api:"workers",supportsReferences:true},
   {id:"@cf/black-forest-labs/flux-2-klein-9b",label:"FLUX.2 Klein 9B",api:"workers",supportsReferences:true}
 ];
 const editingModels:ImageModel[]=[
+  {id:"black-forest-labs/flux-2-max",label:"FLUX.2 Max Edit",api:"gateway",supportsReferences:true},
+  {id:"black-forest-labs/flux-2-pro-preview",label:"FLUX.2 Pro Edit",api:"gateway",supportsReferences:true},
   {id:"@cf/black-forest-labs/flux-2-dev",label:"FLUX.2 Dev Edit",api:"workers",supportsReferences:true},
   {id:"@cf/black-forest-labs/flux-2-klein-9b",label:"FLUX.2 Klein 9B Edit",api:"workers",supportsReferences:true}
 ];
@@ -98,7 +100,8 @@ async function runModel(
       width:size.width,
       height:size.height,
       output_format:"png",
-      seed
+      seed,
+      ...(references.length?{input_images:references.slice(0,8).map(reference=>"data:"+reference.mimeType+";base64,"+reference.buffer.toString("base64"))}:{})
     };
     response=await fetch("https://api.cloudflare.com/client/v4/accounts/"+encodeURIComponent(accountId)+"/ai/run",{
       method:"POST",
