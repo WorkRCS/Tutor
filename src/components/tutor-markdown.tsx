@@ -5,7 +5,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
-import {Check,Copy,LoaderCircle} from "lucide-react";
+import {Check,Copy,LoaderCircle,TerminalSquare} from "lucide-react";
 import "katex/contrib/mhchem";
 import TutorChart from "@/components/tutor-chart";
 import TutorDiagram from "@/components/tutor-diagram";
@@ -26,9 +26,9 @@ function CodeBlock({language,code}:{language:string;code:string}){
       window.setTimeout(()=>setCopied(false),1400);
     }catch{}
   };
-  return <div className="tutor-code-block my-4 min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-[#090d13]">
-    <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] bg-white/[0.035] px-3 py-2">
-      <span className="text-[10px] font-semibold uppercase tracking-[.12em] text-neutral-400">{language||"Code"}</span>
+  return <div className="tutor-code-block my-4 min-w-0 overflow-hidden rounded-2xl border border-white/10">
+    <div className="tutor-code-header flex items-center justify-between gap-3 border-b border-white/[0.08] px-3 py-2">
+      <span className="flex min-w-0 items-center gap-2 text-[10px] font-semibold uppercase tracking-[.12em] text-neutral-400"><TerminalSquare size={13}/><span className="truncate">{language||"Code"}</span></span>
       <button type="button" onClick={()=>void copy()} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[10px] text-neutral-400 transition hover:bg-white/[0.08] hover:text-neutral-100" aria-label="Copy code">
         {copied?<Check size={12}/>:<Copy size={12}/>} {copied?"Copied":"Copy"}
       </button>

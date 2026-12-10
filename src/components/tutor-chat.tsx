@@ -1,7 +1,7 @@
 "use client";
 import {memo,useCallback,useEffect,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import Image from "next/image";
-import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,ChevronUp,FileSearch,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,PenLine,Plus,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,EyeOff,Smartphone} from "lucide-react";
+import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,ChevronUp,FileSearch,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,PenLine,Plus,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,EyeOff,Smartphone,PanelLeftClose,PanelLeftOpen,Incognito,AppWindow,Monitor,Sun,Moon} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import TutorMarkdown from "@/components/tutor-markdown";
 import type {ChatMessage,ChatSource} from "@/lib/types";
@@ -104,7 +104,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const [attachMenuOpen,setAttachMenuOpen]=useState(false);
   const [toolsMenuOpen,setToolsMenuOpen]=useState(false);
   const [theme,setTheme]=useState<ThemePreference>("system");
-  const [sidebarOpen,setSidebarOpen]=useState(true);
+  const [sidebarOpen,setSidebarOpen]=useState(false);
   const [liveOpen,setLiveOpen]=useState(false);
   const [historyOpen,setHistoryOpen]=useState(true);
   const [notice,setNotice]=useState("");
@@ -192,7 +192,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
         if(savedTheme==="system"||savedTheme==="light"||savedTheme==="dark")setTheme(savedTheme);
       }catch{}
     });
-    queueMicrotask(()=>{if(active&&window.matchMedia("(max-width: 1023px)").matches)setSidebarOpen(false);});
+    queueMicrotask(()=>{if(active)setSidebarOpen(!window.matchMedia("(max-width: 1023px)").matches);});
     return ()=>{active=false;};
   },[]);
   useEffect(()=>{
@@ -582,13 +582,12 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   };
   return <main className="tutor-app flex h-[100svh] min-w-0 overflow-hidden bg-[#101010] text-neutral-100" data-theme={theme} data-density={compactMode?"compact":"comfortable"} data-reduced-motion={reduceMotion}>
     {sidebarOpen&&<button className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={()=>setSidebarOpen(false)} aria-label="Close menu"/>}
-    <aside aria-label="Conversation sidebar" data-collapsed={!sidebarOpen} className={"tutor-sidebar tutor-sidebar-shell fixed inset-y-0 left-0 z-40 flex w-[min(86vw,320px)] shrink-0 flex-col overflow-hidden border-r border-white/[0.07] bg-[#151515] transition-transform lg:static lg:w-[278px] lg:translate-x-0 "+(sidebarOpen?"translate-x-0 lg:w-[278px] lg:translate-x-0":"-translate-x-full lg:w-0 lg:-translate-x-full lg:border-r-0")}>
-      <div className="tutor-sidebar-top flex h-16 items-center justify-between px-4">
-        <button onClick={()=>newChat()} className="tutor-sidebar-brand flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-left hover:bg-white/[0.05]"><span className="flex h-8 w-8 items-center justify-center rounded-xl tutor-brand-mark bg-white text-black"><span className="text-lg font-semibold">T</span></span><span className="text-[17px] font-semibold tracking-tight">Tutor</span></button>
-        <button onClick={()=>setSidebarOpen(false)} className="rounded-lg p-2 text-neutral-500 hover:bg-white/[0.06] lg:hidden" aria-label="Close sidebar"><X size={17}/></button>
-        <button onClick={()=>newChat()} className="hidden rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06] lg:block" aria-label="New chat"><MessageSquarePlus size={18}/></button>
+    <aside aria-label="Conversation sidebar" data-collapsed={!sidebarOpen} className={"tutor-sidebar tutor-sidebar-shell fixed inset-y-0 left-0 z-40 flex w-[min(86vw,320px)] shrink-0 flex-col overflow-hidden border-r border-white/[0.07] bg-[#151515] transition-[width,transform] duration-200 lg:static lg:translate-x-0 "+(sidebarOpen?"translate-x-0 lg:w-[278px] lg:translate-x-0":"-translate-x-full lg:translate-x-0 lg:w-14 lg:border-r")}>
+      <div className="tutor-sidebar-top flex h-16 items-center justify-between px-3">
+        <button onClick={()=>newChat()} className="tutor-sidebar-brand flex min-w-0 items-center gap-2.5 rounded-xl px-1 py-1.5 text-left hover:bg-white/[0.05]"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl tutor-brand-mark bg-white text-black"><span className="text-lg font-semibold">T</span></span><span className="tutor-sidebar-brand-label text-[17px] font-semibold tracking-tight">Tutor</span></button>
+        <button onClick={()=>setSidebarOpen(value=>!value)} className="shrink-0 rounded-lg p-2 text-neutral-400 hover:bg-white/[0.08]" aria-label={sidebarOpen?"Collapse sidebar":"Expand sidebar"} title={sidebarOpen?"Collapse sidebar":"Expand sidebar"}>{sidebarOpen?<PanelLeftClose size={18}/>:<PanelLeftOpen size={18}/>}</button>
       </div>
-      <div className="px-3 pt-3"><button onClick={()=>newChat()} className="tutor-new-chat flex w-full items-center gap-3 rounded-xl bg-white/[0.06] px-3 py-3 text-sm font-medium transition hover:bg-white/[0.1]"><MessageSquarePlus size={17}/> New chat <span className="ml-auto text-[10px] text-neutral-500">⌘ K</span></button></div>
+      <div className="tutor-new-chat-wrap px-3 pt-3"><button onClick={()=>newChat()} className="tutor-new-chat flex w-full items-center gap-3 rounded-xl bg-white/[0.06] px-3 py-3 text-sm font-medium transition hover:bg-white/[0.1]" aria-label="New chat" title="New chat"><MessageSquarePlus size={17}/><span className="tutor-new-chat-label">New chat</span><span className="ml-auto text-[10px] text-neutral-500">⌘ K</span></button></div>
       <div className="tutor-history-panel mt-6 flex min-h-0 flex-1 flex-col px-3">
         <button onClick={()=>setHistoryOpen(value=>!value)} className="tutor-history-heading flex items-center justify-between px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-neutral-500"><span>Recent chats</span>{historyOpen?<ChevronDown size={13}/>:<ChevronRight size={13}/>}</button>
         {historyOpen&&<div className="tutor-history-list min-h-0 flex-1 space-y-1 overflow-y-auto">
@@ -600,8 +599,8 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     </aside>
     <section className="relative flex min-w-0 flex-1 flex-col">
       <header className="tutor-header tutor-topbar flex h-14 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 sm:px-5">
-        <div className="flex items-center gap-2"><button onClick={()=>setSidebarOpen(value=>!value)} className="tutor-icon-button rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06]" aria-label={sidebarOpen?"Collapse sidebar":"Expand sidebar"} title={sidebarOpen?"Collapse sidebar":"Expand sidebar"}><Menu size={18}/></button><span className="text-sm font-medium text-neutral-200">Tutor</span>{incognito&&<span className="ml-1 flex items-center gap-1.5 rounded-full border border-white/10 px-2 py-1 text-[10px] text-neutral-300"><EyeOff size={11}/> Private</span>}</div>
-        <div className="flex items-center gap-1">{!isStandalone&&<button onClick={()=>void installApp()} className="rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06] hover:text-white" aria-label="Install Tutor app" title="Install Tutor app"><Smartphone size={17}/></button>}<button onClick={toggleIncognito} className={"rounded-lg p-2 transition "+(incognito?"bg-white/10 text-white":"text-neutral-400 hover:bg-white/[0.06] hover:text-white")} aria-label={incognito?"Exit private chat":"Start private chat"} title={incognito?"Exit private chat":"New private chat"}><EyeOff size={17}/></button><button onClick={()=>newChat(incognito)} className="rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06]" aria-label="New chat" title="New chat"><Plus size={18}/></button></div>
+        <div className="flex items-center gap-2"><button onClick={()=>setSidebarOpen(true)} className="tutor-mobile-sidebar-toggle tutor-icon-button rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06] lg:hidden" aria-label="Open sidebar" title="Open sidebar"><Menu size={18}/></button><span className="text-sm font-medium text-neutral-200">Tutor</span>{incognito&&<span className="ml-1 flex items-center gap-1.5 rounded-full border border-white/10 px-2 py-1 text-[10px] text-neutral-300"><Incognito size={12}/> Private</span>}</div>
+        <div className="flex items-center gap-1">{!isStandalone&&<button onClick={()=>void installApp()} className="rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06] hover:text-white" aria-label="Install Tutor app" title="Install Tutor app"><AppWindow size={18}/></button>}<button onClick={toggleIncognito} className={"rounded-lg p-2 transition "+(incognito?"bg-white/10 text-white":"text-neutral-400 hover:bg-white/[0.06] hover:text-white")} aria-label={incognito?"Exit private chat":"Start private chat"} title={incognito?"Exit private chat":"New private chat"}><Incognito size={18}/></button></div>
       </header>
       <div className="chat-scroll tutor-chat-scroll min-h-0 flex-1 overflow-y-auto" ref={scrollRef} onScroll={event=>{const element=event.currentTarget;shouldStickToBottom.current=element.scrollHeight-element.scrollTop-element.clientHeight<120;}}>
         <div ref={messageContentRef} className={"tutor-chat-content mx-auto w-full max-w-3xl px-4 sm:px-6 "+(messages.length?"pb-10 pt-7":"flex min-h-full flex-col justify-center pb-20 pt-10")}>
@@ -725,7 +724,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
         <div className="tutor-settings-section mb-4">
           <p className="tutor-settings-label mb-2 px-1 text-xs font-medium text-neutral-400">Appearance</p>
           <div className="grid grid-cols-3 gap-2">
-            {(["system","light","dark"] as const).map(option=><button key={option} onClick={()=>changeTheme(option)} aria-pressed={theme===option} className="tutor-theme-choice rounded-xl border px-2 py-2.5 text-xs font-medium transition" data-selected={theme===option}>{option==="system"?"System":option==="light"?"Light":"Dark"}</button>)}
+            {(["system","light","dark"] as const).map(option=><button key={option} onClick={()=>changeTheme(option)} aria-pressed={theme===option} className="tutor-theme-choice flex flex-col items-center gap-2 rounded-xl border px-2 py-3 text-xs font-medium transition" data-selected={theme===option}>{option==="system"?<Monitor size={19}/>:option==="light"?<Sun size={19}/>:<Moon size={19}/>}<span>{option==="system"?"System":option==="light"?"Light":"Dark"}</span></button>)}
           </div>
           <p className="mt-2 px-1 text-[10px] leading-4 text-neutral-500">System follows your device. Light and dark are saved as your preference.</p>
         </div>
@@ -742,8 +741,8 @@ export default function TutorChat({initialConversationId}:{initialConversationId
         </div>
         <div className="tutor-settings-section mt-5 border-t border-white/[0.07] pt-4">
           <div className="flex items-center justify-between gap-3">
-            <div><p className="text-sm font-medium text-neutral-200">Service connections</p><p className="mt-1 text-[11px] text-neutral-500">Check the credentials and backend services used by Tutor.</p></div>
-            <button disabled={healthLoading} onClick={()=>void checkServices()} className="shrink-0 rounded-xl border border-white/10 px-3 py-2 text-xs text-neutral-200 transition hover:bg-white/[0.07] disabled:opacity-50">{healthLoading?"Checking…":"Check now"}</button>
+            <div><p className="flex items-center gap-2 text-sm font-medium text-neutral-200"><Settings2 size={16}/> Service connections</p><p className="mt-1 text-[11px] text-neutral-500">Check the credentials and backend services used by Tutor.</p></div>
+            <button disabled={healthLoading} onClick={()=>void checkServices()} className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-white/10 px-3 py-2 text-xs text-neutral-200 transition hover:bg-white/[0.07] disabled:opacity-50">{healthLoading?<LoaderCircle size={14} className="animate-spin"/>:<RefreshCw size={14}/ >}{healthLoading?"Checking…":"Check now"}</button>
           </div>
           {healthChecks.length>0&&<div className="mt-3 space-y-2">
             {healthChecks.map(item=><div key={item.id} className="flex items-start gap-2 rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2.5">
