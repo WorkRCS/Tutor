@@ -6,7 +6,7 @@ import LiveVoice from "@/components/live-voice";
 import TutorMarkdown from "@/components/tutor-markdown";
 import type {ChatMessage,ChatSource} from "@/lib/types";
 type HistoryItem={id:string;title:string;updatedAt?:string};
-type UiMessage=ChatMessage&{pending?:boolean;stopped?:boolean;imageProgress?:{percent:number;stage:string;model?:string;width?:number;height?:number;aspectRatio?:string}};
+type UiMessage=ChatMessage&{pending?:boolean;stopped?:boolean;imageProgress?:{percent:number;stage:string;width?:number;height?:number;aspectRatio?:string}};
 type Activity={label:string;status:string;kind?:string;detail?:string;id?:string};
 type ThemePreference="system"|"light"|"dark";
 type InstallPromptEvent=Event&{prompt:()=>Promise<void>;userChoice:Promise<{outcome:"accepted"|"dismissed"}>};
@@ -542,16 +542,18 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       const processFrame=(frame:string)=>{
         for(const line of frame.split(/\r?\n/).filter(item=>item.startsWith("data:"))){
           const raw=line.slice(5).trim();if(!raw)continue;
-          const event=JSON.parse(raw) as {type:string;progress?:{percent:number;stage:string;model?:string;detail?:string;width?:number;height?:number;aspectRatio?:string};image?:Record<string,unknown>;message?:string;content?:string};
+          const event=JSON.parse(raw) as {type:string;progress?:{percent:number;stage:string;detail?:string;width?:number;height?:number;aspectRatio?:string};image?:Record<string,unknown>;message?:string;content?:string};
           if(event.type==="progress"&&event.progress){
             const item=event.progress;const percent=Math.max(0,Math.min(100,Number(item.percent)||0));setImageProgress(percent);if(item.width&&item.height)setImageAspect(item.width+" / "+item.height);
-            setActivity({label:item.stage,status:"active",kind:"analysing",detail:(item.detail||item.model||"Cloudflare image generation")+" · "+percent+"%"});
+            setActivity({label:item.stage,status:"active",kind:"analysing",detail:(item.detail||"Creating your image")+" · "+percent+"%"});
             setActivitySteps(current=>{
-              const next={id:"image-stage-"+percent,label:item.stage,status:"active",kind:"analysing",detail:(item.model||"Cloudflare Workers AI")+" · "+percent+"%"};
+              const next={id:"image-stage-"+percent,label:item.stage,status:"active",kind:"analysing",detail:(item.detail||"Preparing the visual composition")+" · "+percent+"%"};
               const last=current.at(-1);
               if(last&&last.label===next.label)return current.map((step,index)=>index===current.length-1?{...step,...next}:step);
               return [...current.map(step=>({...step,status:"complete"})),next].slice(-8);
             });
+          }else if(event.type==="warning"&&event.message){
+            setNotice(event.message);
           }else if(event.type==="complete"&&event.image){completedImage=event.image;}
           else if(event.type==="error")throw new Error(event.message||"Image generation failed.");
         }
@@ -560,7 +562,11 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       buffer+=decoder.decode();if(buffer.trim())processFrame(buffer);
       if(!completedImage)throw new Error("The image service ended without a completed image.");
       const generated=completedImage as unknown as import("@/lib/types").GeneratedImage;
-      const readyImage={...generated,url:typeof generated.url==="string"?generated.url:typeof generated.dataUrl==="string"?generated.dataUrl:""};
+      const imageSource=typeof generated.url==="string"&&generated.url
+        ?generated.url
+        :typeof generated.dataUrl==="string"?generated.dataUrl:"";
+      if(!imageSource)throw new Error("Tutor finished the image request but did not return a viewable image. Please try again.");
+      const readyImage={...generated,url:imageSource};
       const message:UiMessage={...assistant,content:"Your image is ready.",pending:false,images:[readyImage]};
       setMessages(current=>current.map(item=>item.id===assistant.id?message:item));
       if(!incognito)await refreshHistory();
@@ -720,12 +726,12 @@ export default function TutorChat({initialConversationId}:{initialConversationId
               <div className={"min-w-0 "+(item.role==="user"?"tutor-user-bubble max-w-[88%] rounded-3xl bg-[#242424] px-4 py-3.5 sm:max-w-[82%]":"w-full max-w-full")}>
                 {item.attachments&&item.attachments.length>0&&<div className="mb-3 flex flex-wrap gap-2">{item.attachments.map(file=><div key={file.name} className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs"><FileText size={15}/><span className="max-w-40 truncate">{file.name}</span></div>)}</div>}
                 {item.role==="assistant"?<div id={"message-export-"+item.id} className="tutor-export-surface">
-                  {item.pending&&imageGenerating&&<div className="tutor-image-skeleton my-4 overflow-hidden rounded-2xl border border-white/10" style={{aspectRatio:imageAspect}} role="status" aria-label="Generating image"><div className="tutor-image-skeleton-shimmer absolute inset-0"/><span className="absolute right-3 top-3 rounded-lg border border-white/15 bg-black/50 px-2 py-1 text-xs font-semibold tabular-nums text-white">{imageProgress}%</span><div className="tutor-image-skeleton-meta flex items-center justify-between px-3 pb-3 pt-8 text-xs text-neutral-200"><span className="inline-flex items-center gap-2"><LoaderCircle size={14} className="animate-spin"/> {activity?.label||"Generating image…"}</span><span>Cloudflare FLUX</span></div></div>}
+                  {item.pending&&imageGenerating&&<div className="tutor-image-skeleton my-4 overflow-hidden rounded-2xl border border-white/10" style={{aspectRatio:imageAspect}} role="status" aria-label="Creating your image"><div className="tutor-image-skeleton-shimmer absolute inset-0"/><span className="absolute right-3 top-3 rounded-lg border border-white/15 bg-black/50 px-2 py-1 text-xs font-semibold tabular-nums text-white">{imageProgress}%</span><div className="tutor-image-skeleton-meta absolute inset-x-0 bottom-0 flex flex-col gap-3 px-3 pb-3 pt-10 text-xs text-neutral-200"><span className="inline-flex items-center gap-2"><LoaderCircle size={14} className="animate-spin"/> {activity?.label||"Creating your image…"}</span><span className="block h-1.5 overflow-hidden rounded-full bg-white/15"><span className="block h-full rounded-full bg-sky-300 transition-[width] duration-300" style={{width:imageProgress+"%"}}/></span></div></div>}
                   {item.pending&&!imageGenerating&&<WorkFeed activity={activity} steps={activitySteps} open={activityOpen} onToggle={toggleActivityOpen} compact={!!item.content}/>}
                   {item.content&&<div className="message-content text-sm leading-7 text-neutral-200"><TutorMarkdown content={item.content} isStreaming={!!item.pending}/></div>}
                   {item.images?.map(image=><div key={image.id} className="tutor-generated-image my-4 w-full min-w-0 max-w-3xl overflow-hidden rounded-2xl border border-white/10">
                     <div className="relative"><Image src={image.url||image.dataUrl||""} alt={image.prompt} width={image.width} height={image.height} unoptimized className="block h-auto max-h-[72svh] w-full object-contain"/></div>
-                    <div className="flex items-center justify-between gap-3 border-t border-white/10 px-3 py-2.5"><span className="min-w-0 truncate text-[11px] text-neutral-400">{image.width} × {image.height} · {image.model.split("/").at(-1)}</span><div className="flex shrink-0 items-center gap-1"><button onClick={()=>void editGeneratedImage(image)} className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-neutral-300 hover:bg-white/10"><PenLine size={14}/> Edit</button><button onClick={()=>void downloadGeneratedImage(image)} className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-neutral-300 hover:bg-white/10"><Download size={14}/> Download</button></div></div>
+                    <div className="flex items-center justify-between gap-3 border-t border-white/10 px-3 py-2.5"><span className="min-w-0 truncate text-[11px] text-neutral-400">{image.width} × {image.height}</span><div className="flex shrink-0 items-center gap-1"><button onClick={()=>void editGeneratedImage(image)} className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-neutral-300 hover:bg-white/10"><PenLine size={14}/> Edit</button><button onClick={()=>void downloadGeneratedImage(image)} className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-neutral-300 hover:bg-white/10"><Download size={14}/> Download</button></div></div>
                   </div>)}
                   {item.sources&&<SourceList sources={item.sources}/>}
                 </div>:<>{item.content&&<div className="message-content whitespace-pre-wrap text-sm leading-7 text-neutral-100">{item.content}</div>}</>}
@@ -793,7 +799,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
                     </button>
                     <button type="button" onClick={()=>{setImageMode(true);setAttachMenuOpen(false);setToolsMenuOpen(false);textareaRef.current?.focus();}} disabled={busy} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm text-neutral-200 transition hover:bg-white/[0.08] disabled:opacity-40">
                       <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-300/10 text-sky-200"><ImagePlus size={17}/></span>
-                      <span className="min-w-0 flex-1"><span className="block font-medium">Create image</span><span className="mt-0.5 block text-[11px] text-neutral-500">Generate or edit with FLUX</span></span>
+                      <span className="min-w-0 flex-1"><span className="block font-medium">Create image</span><span className="mt-0.5 block text-[11px] text-neutral-500">Generate a new image or edit a reference</span></span>
                     </button>
                   </div>}
                   {toolsMenuOpen&&<div className="tutor-composer-popover absolute bottom-[calc(100%+10px)] left-0 z-[60] w-[min(18rem,calc(100vw-2rem))] max-h-[min(65svh,420px)] overflow-y-auto rounded-2xl border border-white/10 bg-[#1b212b] p-2 shadow-2xl">
@@ -814,7 +820,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
                 <button type="button" onClick={()=>void startDictation()} disabled={busy||transcribing} className={"flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition "+(recording?"bg-rose-400/15 text-rose-200":"text-neutral-400 hover:bg-white/[0.08] hover:text-white disabled:opacity-40")} aria-label={recording?"Stop voice input":transcribing?"Transcribing voice":"Voice typing"} title={recording?"Stop recording":transcribing?"Transcribing…":"Voice typing"}>{recording?<MicOff size={17}/>:transcribing?<LoaderCircle size={16} className="animate-spin"/>:<Mic size={17}/>}</button>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
-                <button type="button" onClick={()=>setLiveOpen(true)} className="flex h-9 w-9 items-center justify-center rounded-full text-neutral-400 transition hover:bg-white/[0.08] hover:text-white" aria-label="Start voice conversation" title="Voice conversation"><AudioLines size={17}/></button>
+                <button type="button" onClick={()=>setLiveOpen(true)} className="tutor-composer-voice-button flex h-9 items-center justify-center gap-2 rounded-full px-2 text-neutral-400 transition hover:bg-white/[0.08] hover:text-white" aria-label="Start voice conversation" title="Start voice conversation"><AudioLines size={17}/><span className="hidden sm:inline text-xs">Voice</span></button>
                 <button type="button" onClick={()=>busy?stopGeneration():void sendMessage()} disabled={!busy&&!input.trim()&&!files.length} className={"relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition "+(busy?"bg-[#343a44] text-white hover:bg-[#454d59]":"bg-white text-black hover:bg-neutral-200 disabled:cursor-not-allowed disabled:bg-neutral-700 disabled:text-neutral-500")} aria-label={busy?"Stop response":"Send message"} title={busy?"Stop response":"Send message"}>{busy?<span className="relative flex h-8 w-8 items-center justify-center"><LoaderCircle size={30} strokeWidth={1.7} className="absolute inset-0 animate-spin"/><Square size={10} fill="currentColor" strokeWidth={1.5}/></span>:<ArrowUp size={19}/>}</button>
               </div>
             </div>
