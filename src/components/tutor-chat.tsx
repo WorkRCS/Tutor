@@ -502,7 +502,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       if(!response.ok||!response.body){const data=await response.json().catch(()=>({}));throw new Error(data.error||"Image generation failed.");}
       const reader=response.body.getReader();const decoder=new TextDecoder();let buffer="";let completedImage:Record<string,unknown>|null=null;
       const processFrame=(frame:string)=>{
-        for(const line of frame.split(/\\r?\\n/).filter(item=>item.startsWith("data:"))){
+        for(const line of frame.split(/\r?\n/).filter(item=>item.startsWith("data:"))){
           const raw=line.slice(5).trim();if(!raw)continue;
           const event=JSON.parse(raw) as {type:string;progress?:{percent:number;stage:string;model?:string;detail?:string};image?:Record<string,unknown>;message?:string;content?:string};
           if(event.type==="progress"&&event.progress){
@@ -518,7 +518,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
           else if(event.type==="error")throw new Error(event.message||"Image generation failed.");
         }
       };
-      while(true){const part=await reader.read();if(part.done)break;buffer+=decoder.decode(part.value,{stream:true});const frames=buffer.split(/\\r?\\n\\r?\\n/);buffer=frames.pop()??"";for(const frame of frames)processFrame(frame);}
+      while(true){const part=await reader.read();if(part.done)break;buffer+=decoder.decode(part.value,{stream:true});const frames=buffer.split(/\r?\n\r?\n/);buffer=frames.pop()??"";for(const frame of frames)processFrame(frame);}
       buffer+=decoder.decode();if(buffer.trim())processFrame(buffer);
       if(!completedImage)throw new Error("The image service ended without a completed image.");
       const generated=completedImage as unknown as import("@/lib/types").GeneratedImage;
