@@ -1,11 +1,33 @@
 import {NextResponse} from "next/server";
-import {readGeneratedImage} from "@/lib/db/mongodb";
+import {loadGeneratedImage} from "@/lib/db/mongodb";
+import {logTutorError} from "@/lib/core/error-handler";
+
 export const runtime="nodejs";
-export async function GET(_request:Request,context:{params:Promise<{id:string}>}){
+
+function safeDownloadName(name:string){
+  return name.replace(/[^a-zA-Z0-9._-]/g,"-").slice(0,100)||"Tutor-image.png";
+}
+
+export async function GET(request:Request,context:{params:Promise<{id:string}>}){
+  const diagnosticId=crypto.randomUUID().slice(0,8);
   try{
     const {id}=await context.params;
-    const image=await readGeneratedImage(id);
-    if(!image)return NextResponse.json({error:"Image not found."},{status:404});
-    return new Response(new Uint8Array(image.bytes),{headers:{"Content-Type":image.contentType,"Content-Length":String(image.bytes.length),"Cache-Control":"private, max-age=31536000, immutable","Content-Disposition":'inline; filename="'+image.filename.replace(/[^a-zA-Z0-9._-]/g,"_")+'"',"X-Content-Type-Options":"nosniff"}});
-  }catch{return NextResponse.json({error:"Image could not be loaded."},{status:503});}
+    if(!/^[0-9a-f-]{36}$/i.test(id))return NextResponse.json({error:"Image not found."},{status:404});
+    const stored=await loadGeneratedImage(id);
+    if(!stored)return NextResponse.json({error:"Image not found in Tutor history."},{status:404});
+    const download=new URL(request.url).searchParams.get("download")==="1";
+    const disposition=download?"attachment":"inline";
+    return new Response(new Uint8Array(stored.buffer),{
+      headers:{
+        "Content-Type":stored.image.mimeType,
+        "Content-Length":String(stored.buffer.byteLength),
+        "Content-Disposition":disposition+'; filename="'+safeDownloadName(stored.image.filename)+'"',
+        "Cache-Control":"private, max-age=31536000, immutable",
+        "X-Content-Type-Options":"nosniff"
+      }
+    });
+  }catch(error){
+    logTutorError(diagnosticId,"load generated image",error);
+    return NextResponse.json({error:"This image could not be loaded from Tutor history.",diagnosticId},{status:503});
+  }
 }
