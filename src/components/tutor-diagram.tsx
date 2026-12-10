@@ -23,7 +23,7 @@ function stripIncompleteTrailingEdges(source:string){
 
 function normalizeMermaidSource(source:string){
   const cleaned=stripIncompleteTrailingEdges(
-    source.replace(/^\s*\`\`\`(?:mermaid)?\s*|\s*\`\`\`\s*$/gm,"").replace(/\r\n?/g,"\n")
+    source.replace(/\r\n?/g,"\n")
   );
   return cleaned.replace(/(-->|==>|-\.->)[ \t]*\|[ \t]*([^|\r\n]*?)[ \t]*\|[ \t]*/g,(_match,arrow:string,label:string)=>{
     const encoded=escapeMermaidEdgeLabel(label);
