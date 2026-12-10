@@ -64,23 +64,25 @@ export async function getAIEngineCandidates():Promise<TutorModelCandidate[]>{
   let groqModels:string[]=[];
   let geminiModels:string[]=[];
 
+  const [availableGroq,availableGemini]=await Promise.all([
+    groqApiKey?availableGroqModels(groqApiKey):Promise.resolve([]),
+    geminiApiKey?availableGeminiModels(geminiApiKey):Promise.resolve([])
+  ]);
   if(groqApiKey){
-    const available=await availableGroqModels(groqApiKey);
-    if(available.length){
-      const compatible=available.filter(model=>!/(whisper|guard|embedding|speech|tts|audio|transcribe)/i.test(model));
-      groqModels=[...groqPreferred.filter(model=>compatible.includes(model)),...compatible.filter(model=>!groqPreferred.includes(model))];
-    }else groqModels=groqPreferred;
+    const compatible=availableGroq.filter(model=>!/(whisper|guard|embedding|speech|tts|audio|transcribe)/i.test(model));
+    groqModels=compatible.length
+      ?[...groqPreferred.filter(model=>compatible.includes(model)),...compatible.filter(model=>!groqPreferred.includes(model))]
+      :groqPreferred;
   }
   if(geminiApiKey){
-    const available=await availableGeminiModels(geminiApiKey);
-    if(available.length){
-      const compatible=available.filter(model=>!/(embedding|image|audio|tts|live|transcribe)/i.test(model));
-      geminiModels=[...geminiPreferred.filter(model=>compatible.includes(model)),...compatible.filter(model=>!geminiPreferred.includes(model))];
-    }else geminiModels=geminiPreferred;
+    const compatible=availableGemini.filter(model=>!/(embedding|image|audio|tts|live|transcribe)/i.test(model));
+    geminiModels=compatible.length
+      ?[...geminiPreferred.filter(model=>compatible.includes(model)),...compatible.filter(model=>!geminiPreferred.includes(model))]
+      :geminiPreferred;
   }
 
   const groqCandidates:TutorModelCandidate[]=groqModels.map(model=>({
-    model:new ChatGroq({apiKey:groqApiKey,model,temperature:0.35,maxTokens:4096,timeout:4500,maxRetries:0}),
+    model:new ChatGroq({apiKey:groqApiKey,model,temperature:0.35,maxTokens:4096,timeout:2500,maxRetries:0}),
     provider:"Groq",modelId:model
   }));
   const geminiCandidates:TutorModelCandidate[]=geminiModels.map(model=>({
