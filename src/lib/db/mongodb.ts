@@ -59,6 +59,22 @@ function generatedImagesBucket(db:Db){
 export async function loadConversation(id:string){
   return (await conversationsCollection()).findOne<ConversationDocument>({id});
 }
+export async function truncateConversationFromMessage(id:string,messageId:string){
+  const collection=await conversationsCollection();
+  const conversation=await collection.findOne({id},{projection:{messages:1}});
+  if(!conversation)return false;
+  const index=(conversation.messages??[]).findIndex(message=>message.id===messageId);
+  if(index<0)return false;
+  const retained=conversation.messages.slice(0,index);
+  const firstUser=retained.find(message=>message.role==="user");
+  const title=firstUser?.content?.trim().slice(0,72)??"";
+  const result=await collection.updateOne(
+    {id,"messages.id":messageId},
+    {$set:{messages:retained,title,updatedAt:new Date()}}
+  );
+  return result.modifiedCount===1;
+}
+
 export async function appendConversationMessage(id:string,title:string,message:ChatMessage){
   const collection=await conversationsCollection();
   const now=new Date();
