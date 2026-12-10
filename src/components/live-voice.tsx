@@ -41,7 +41,7 @@ const LIVE_VOICE="Achird" as const;
 function goAwayTimeLeftMs(value?:string){
   if(!value)return 60000;
   const normalized=value.trim();
-  const match=normalized.match(/^([0-9]+(?:\\.[0-9]+)?)\\s*(ms|s|m)?$/i);
+  const match=normalized.match(/^([0-9]+(?:[.][0-9]+)?)[ ]*(ms|s|m)?$/i);
   if(!match)return 60000;
   const amount=Number(match[1]);
   const unit=(match[2]??"s").toLowerCase();
@@ -835,15 +835,22 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
         media?.getTracks().forEach(track=>track.stop());
         return;
       }
-      stop();
-      const detail=error instanceof Error?error.message:"";
-      const microphoneBlocked=/permission|denied|microphone|notallowed/i.test(detail);
-      setError(microphoneBlocked
-        ?"Tutor needs microphone permission to start a live conversation."
-        :"Tutor could not start the live conversation. Check the connection and try again.");
-      setActivity("Connection failed");
+      if(socketClosedRef.current||reconnectTimerRef.current||reconnectInFlightRef.current){
+        setConnected(false);setConnecting(true);setError("");
+        setNotice("The live connection changed while audio was starting. Restoring your conversation…");
+        setActivity("Reconnecting live conversation");
+        if(!reconnectTimerRef.current&&!reconnectInFlightRef.current)scheduleReconnect("startup connection interrupted",500);
+      }else{
+        stop();
+        const detail=error instanceof Error?error.message:"";
+        const microphoneBlocked=/permission|denied|microphone|notallowed/i.test(detail);
+        setError(microphoneBlocked
+          ?"Tutor needs microphone permission to start a live conversation."
+          :"Tutor could not start the live conversation. Check the connection and try again.");
+        setActivity("Connection failed");
+      }
     }finally{
-      if(connectionId===connectionGenerationRef.current&&!reconnectInFlightRef.current)setConnecting(false);
+      if(connectionId===connectionGenerationRef.current&&!reconnectInFlightRef.current&&!reconnectTimerRef.current)setConnecting(false);
     }
   },[flushPendingTranscripts,handleToolCall,persistTranscript,playPcm,stop,webSearchEnabled]);
 
