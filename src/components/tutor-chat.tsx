@@ -17,8 +17,10 @@ const suggestions=[
 ];
 function isImageGenerationPrompt(prompt:string){
   const value=prompt.trim();
-  if(/(?:generate|create|make|draw|design|edit|modify|transform|illustrate)\\b[\\s\\S]{0,120}\\b(?:image|picture|photo|illustration|artwork|poster|thumbnail|avatar|profile picture|logo|wallpaper|banner|cover)\\b/i.test(value))return true;
+  if(/(?:generate|create|make|draw|design|edit|modify|transform|illustrate)\b[\s\S]{0,120}\b(?:image|picture|photo|illustration|artwork|poster|thumbnail|avatar|profile picture|logo|wallpaper|banner|cover)\b/i.test(value))return true;
+  if(/(?:draw|sketch|paint)\s+(?:me\s+)?(?:a|an|the)\s+\w+/i.test(value))return true;
   return /(?:ছবি|ইমেজ|পোস্টার|থাম্বনেইল|অ্যাভাটার|প্রোফাইল ছবি|ব্যানার).{0,70}(?:তৈরি|বানাও|আঁকো|জেনারেট|এডিট|পরিবর্তন|ডিজাইন)|(?:তৈরি|বানাও|আঁকো|জেনারেট|এডিট|ডিজাইন).{0,70}(?:ছবি|ইমেজ|পোস্টার|থাম্বনেইল|অ্যাভাটার|ব্যানার)/i.test(value);
+}
 }
 function sizeLabel(size:number){return size<1048576?Math.max(1,Math.round(size/1024))+" KB":(size/1048576).toFixed(1)+" MB";}
 function ActivityGlyph({kind,complete=false}:{kind?:string;complete?:boolean}){

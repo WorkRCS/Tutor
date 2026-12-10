@@ -1014,3 +1014,10 @@ html[data-theme="light"] .tutor-image-skeleton-shimmer{background:linear-gradien
 .tutor-token-number{color:#f78c6c}
 .tutor-token-comment{color:#697b91;font-style:italic}
 @media(prefers-reduced-motion:reduce){.tutor-image-skeleton-shimmer{animation:none;background:#202b3d}}
+
+.tutor-image-skeleton{position:relative;isolation:isolate;overflow:hidden;min-height:210px}
+.tutor-image-skeleton-shimmer{position:absolute;inset:0;display:block}
+.tutor-image-skeleton-meta{position:absolute;inset:auto 0 0;z-index:2;background:linear-gradient(180deg,transparent,rgba(5,10,18,.92) 18%);pointer-events:none}
+.tutor-image-skeleton-meta>*{position:relative}
+html[data-theme="light"] .tutor-image-skeleton-meta{background:linear-gradient(180deg,transparent,rgba(20,32,52,.85) 20%)}
+@media(max-width:640px){.tutor-image-skeleton{min-height:170px}}
