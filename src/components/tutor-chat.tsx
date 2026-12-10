@@ -123,6 +123,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const [exportingId,setExportingId]=useState("");
   const [recording,setRecording]=useState(false);
   const [transcribing,setTranscribing]=useState(false);
+  const toggleActivityOpen=useCallback(()=>setActivityOpen(value=>!value),[]);
   const scrollRef=useRef<HTMLDivElement>(null);
   const messageContentRef=useRef<HTMLDivElement>(null);
   const shouldStickToBottom=useRef(true);
@@ -612,7 +613,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
               <div className={"min-w-0 "+(item.role==="user"?"tutor-user-bubble max-w-[88%] rounded-3xl bg-[#242424] px-4 py-3.5 sm:max-w-[82%]":"w-full max-w-full")}>
                 {item.attachments&&item.attachments.length>0&&<div className="mb-3 flex flex-wrap gap-2">{item.attachments.map(file=><div key={file.name} className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs"><FileText size={15}/><span className="max-w-40 truncate">{file.name}</span></div>)}</div>}
                 {item.role==="assistant"?<div id={"message-export-"+item.id} className="tutor-export-surface">
-                  {item.pending&&<WorkFeed activity={activity} steps={activitySteps} open={activityOpen} onToggle={()=>setActivityOpen(value=>!value)} compact={!!item.content}/>}
+                  {item.pending&&<WorkFeed activity={activity} steps={activitySteps} open={activityOpen} onToggle={toggleActivityOpen} compact={!!item.content}/>}
                   {item.content&&<div className="message-content text-sm leading-7 text-neutral-200"><TutorMarkdown content={item.content} isStreaming={!!item.pending}/></div>}
                   {item.sources&&<SourceList sources={item.sources}/>}
                 </div>:<>{item.content&&<div className="message-content whitespace-pre-wrap text-sm leading-7 text-neutral-100">{item.content}</div>}</>}
@@ -626,7 +627,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
               </div>
             </article>)}
             {activitySteps.length>0&&busy&&!messages.some(item=>item.role==="assistant"&&item.pending)&&<div className="tutor-activity tutor-workflow ml-1 w-full max-w-lg overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.025]" role="status" aria-live="polite">
-              <button onClick={()=>setActivityOpen(value=>!value)} className="flex w-full items-center gap-3 px-3 py-3 text-left" aria-expanded={activityOpen}>
+              <button onClick={toggleActivityOpen} className="flex w-full items-center gap-3 px-3 py-3 text-left" aria-expanded={activityOpen}>
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-300/10"><ActivityGlyph kind={activity?.kind??activitySteps.at(-1)?.kind}/></span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-xs font-medium text-neutral-200">{activity?.label??"Working on your request"}</span>
