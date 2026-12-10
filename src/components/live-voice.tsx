@@ -224,6 +224,7 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
   const goAwayPendingRef=useRef(false);
   const modelTurnActiveRef=useRef(false);
   const goAwayFallbackTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const playbackDrainTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
   const microphoneReconnectTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
   const microphoneReconnectInFlightRef=useRef(false);
   const mediaRef=useRef<MediaStream|null>(null);
@@ -424,9 +425,10 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
     if(reconnectTimerRef.current)clearTimeout(reconnectTimerRef.current);
     if(transcriptFlushTimerRef.current)clearTimeout(transcriptFlushTimerRef.current);
     if(goAwayFallbackTimerRef.current)clearTimeout(goAwayFallbackTimerRef.current);
+    if(playbackDrainTimerRef.current)clearTimeout(playbackDrainTimerRef.current);
     if(microphoneReconnectTimerRef.current)clearTimeout(microphoneReconnectTimerRef.current);
     reconnectTimerRef.current=null;transcriptFlushTimerRef.current=null;
-    goAwayFallbackTimerRef.current=null;microphoneReconnectTimerRef.current=null;
+    goAwayFallbackTimerRef.current=null;playbackDrainTimerRef.current=null;microphoneReconnectTimerRef.current=null;
     reconnectRef.current=null;reconnectInFlightRef.current=false;
     reconnectFailuresRef.current=0;microphoneReconnectInFlightRef.current=false;
     goAwayPendingRef.current=false;modelTurnActiveRef.current=false;
@@ -526,6 +528,21 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
       },delay);
     };
 
+    const scheduleReconnectAfterPlayback=()=>{
+      if(!goAwayPendingRef.current||intentionalCloseRef.current||connectionId!==connectionGenerationRef.current)return;
+      if(playbackSourcesRef.current.size>0){
+        if(playbackDrainTimerRef.current)clearTimeout(playbackDrainTimerRef.current);
+        playbackDrainTimerRef.current=setTimeout(()=>{
+          playbackDrainTimerRef.current=null;
+          scheduleReconnectAfterPlayback();
+        },180);
+        return;
+      }
+      if(playbackDrainTimerRef.current)clearTimeout(playbackDrainTimerRef.current);
+      playbackDrainTimerRef.current=null;
+      scheduleReconnect("session renewal after completed playback",1800);
+    };
+
     const openConnection=async(resumptionHandle:string|null)=>{
       if(connectionId!==connectionGenerationRef.current||intentionalCloseRef.current)throw new Error("The conversation was manually ended.");
       const socketId=++socketSerialRef.current;
@@ -566,9 +583,10 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
             goAwayFallbackTimerRef.current=setTimeout(()=>{
               goAwayFallbackTimerRef.current=null;
               if(goAwayPendingRef.current)scheduleReconnect("session renewal deadline",0);
-            },Math.max(1500,timeLeft-5000));
-            if(!modelTurnActiveRef.current&&!inputBufferRef.current.trim()&&inputLevelRef.current<0.06){
-              scheduleReconnect("session renewal",2500);
+            },Math.max(1500,timeLeft-1500));
+            const messageHasAudioTurn=!!(message.serverContent?.modelTurn?.parts?.length||message.serverContent?.outputTranscription?.text||message.serverContent?.inputTranscription?.text);
+            if(!modelTurnActiveRef.current&&!inputBufferRef.current.trim()&&inputLevelRef.current<0.06&&!messageHasAudioTurn){
+              scheduleReconnectAfterPlayback();
             }
           }
 
@@ -601,7 +619,6 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
             // A completed model turn is not a completed phone call. Keep the
             // microphone and socket active until the user presses End.
             setActivity("Listening");
-            if(goAwayPendingRef.current)scheduleReconnect("session renewal after completed turn",1800);
           }
           if(server?.interrupted){
             outputBufferRef.current="";setInterimOutput("");
@@ -613,6 +630,7 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
               if(part.inlineData?.data&&part.inlineData.mimeType?.startsWith("audio/pcm"))playPcm(part.inlineData.data);
             }
           }
+          if(server?.turnComplete&&goAwayPendingRef.current)scheduleReconnectAfterPlayback();
           const calls=(message.toolCall?.functionCalls??[]) as LiveToolCall[];
           for(const call of calls)void handleToolCall(call);
         },
@@ -658,7 +676,8 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
       if(previous&&previous!==session)previous.close();
       goAwayPendingRef.current=false;modelTurnActiveRef.current=false;
       if(goAwayFallbackTimerRef.current)clearTimeout(goAwayFallbackTimerRef.current);
-      goAwayFallbackTimerRef.current=null;
+      if(playbackDrainTimerRef.current)clearTimeout(playbackDrainTimerRef.current);
+      goAwayFallbackTimerRef.current=null;playbackDrainTimerRef.current=null;
       return session;
     };
 
