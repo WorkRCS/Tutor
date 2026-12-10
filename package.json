@@ -13,7 +13,7 @@
     "@google/genai": "^3.8.0",
     "@langchain/core": "^1.0.0",
     "@langchain/groq": "^1.0.0",
-    "@tavily/core": "^0.7.0",
+    "@tavily/core": "^1.1.0",
     "@upstash/redis": "^1.36.0",
     "groq-sdk": "^0.34.0",
     "langchain": "^1.0.0",
