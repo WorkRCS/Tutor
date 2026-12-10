@@ -81,7 +81,7 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
   const previewTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
   useEffect(()=>{try{const saved=localStorage.getItem("tutor:live-voice");if(saved&&VOICES.some(([name])=>name===saved))setVoiceName(saved);}catch{}},[]);
 
-  const saveVoiceChoice=(next:string)=>{setVoiceName(next);try{localStorage.setItem("tutor:live-voice",next);}catch{}};
+  const saveVoiceChoice=(next:string)=>{setVoiceName(next);setVoiceMenuOpen(false);try{localStorage.setItem("tutor:live-voice",next);}catch{}};
   const previewVoice=useCallback(async()=>{
     if(previewingVoice)return;
     setPreviewingVoice(true);setNotice("");
@@ -97,7 +97,7 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
       const ai=new GoogleGenAI({apiKey:tokenData.token,httpOptions:{apiVersion:"v1beta"}});
       const previewSession=await ai.live.connect({
         model:tokenData.model,
-        config:{responseModalities:[Modality.AUDIO],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName}}},systemInstruction:{parts:[{text:"Speak the following short voice preview in a friendly, clear way: Hello, this is Tutor. How can I help you today?"}]},tools:[]},
+        config:{responseModalities:[Modality.AUDIO],inputAudioTranscription:{},outputAudioTranscription:{},speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName}}},systemInstruction:"You are Tutor. Detect the user's spoken language and reply in the same language. Speak clearly and naturally. Use web_search only when current facts or external verification are needed.",tools:[{functionDeclarations:[{name:"web_search",description:"Search the public web for recent facts and external verification.",parameters:{type:Type.OBJECT,properties:{query:{type:Type.STRING,description:"A focused search query"}},required:["query"]}}]}]},
         callbacks:{onmessage:(message)=>{
           for(const part of message.serverContent?.modelTurn?.parts??[]){
             if(!part.inlineData?.data||!part.inlineData.mimeType?.startsWith("audio/pcm"))continue;
@@ -234,7 +234,7 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
               inputAudioTranscription:{},
               outputAudioTranscription:{},
               speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName}}},
-              systemInstruction:{parts:[{text:"You are Tutor. DETECT the language the person is currently using and reply naturally in that same language and writing system. Do not switch to English or another language unless the person does. Keep the answer concise by default, but expand when requested. Use web_search only for current facts or external verification. If the user shares files or a screen, analyse the supplied content and be clear about uncertainty."}]},
+              systemInstruction:"You are Tutor. Detect the language the person is currently using and reply in that same language and writing system. Do not switch languages unless the person asks. Keep answers concise by default, but expand when requested. Use web_search only for current facts or external verification. If the user shares files or a screen, analyse the supplied content and state uncertainty clearly.",
               tools:[{functionDeclarations:[{
                 name:"web_search",
                 description:"Search the public web for recent facts, external verification, and source-backed answers. Call only when live web information is necessary.",
@@ -317,7 +317,7 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
       setError(caught instanceof Error?caught.message:"Could not connect to live voice.");
       setActivity("Connection failed");
     }finally{setConnecting(false);}
-  },[flushPendingTranscripts,handleToolCall,persistTranscript,playPcm]);
+  },[flushPendingTranscripts,handleToolCall,persistTranscript,playPcm,voiceName]);
 
   const toggleMute=()=>{mutedRef.current=!mutedRef.current;setMuted(mutedRef.current);};
   useEffect(()=>()=>{if(previewTimerRef.current)clearTimeout(previewTimerRef.current);previewSessionRef.current?.close();void previewContextRef.current?.close();},[]);
