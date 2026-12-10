@@ -50,6 +50,7 @@ export async function POST(request:Request){
    const encoder=new TextEncoder(),diagnosticId=crypto.randomUUID().slice(0,8);
    const send=(event:Record<string,unknown>)=>emit(controller,encoder,request.signal,event);
    const status=(kind:string,label:string,detail?:string)=>send({type:"status",kind,label,detail});
+    const operations=new Map<string,Operation>();
     const heartbeat=setInterval(()=>send({type:"heartbeat",at:Date.now()}),12_000);
    void (async()=>{
     try{
@@ -62,7 +63,7 @@ export async function POST(request:Request){
       const path="@attachments/"+safeName;
       workspace.set(path,(result.analysis??"No readable text could be extracted from this attachment.").slice(0,24_000));readOnly.add(path);
      }
-     const initialPaths=new Set(workspace.keys()),operations=new Map<string,Operation>();
+     const initialPaths=new Set(workspace.keys());
      const readFiles=new Set<string>(),reviewedWrites=new Set<string>();
      let changedChars=0,toolCalls=0,searchResult:string|null=null,workspaceListed=false,completionApproved=false;
      const ensureBudget=()=>{request.signal.throwIfAborted();toolCalls++;if(toolCalls>160)throw new Error("This task reached the safe 160-tool-call budget. The partial changes are saved so the task can be continued without losing work.");};
