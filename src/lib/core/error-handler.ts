@@ -22,7 +22,7 @@ export function logTutorError(id: string, stage: string, error: unknown): void {
 
 export function safeTutorError(error: unknown, _stage: string, id: string): string {
   const message = rawMessage(error);
-  const missing = message.match(/Missing required environment variable:\\s*([A-Z0-9_]+)/i);
+  const missing = message.includes("Missing required environment variable:");
   if (missing) {
     return "A required connection has not been configured on the Tutor server. Check the server's .env.local settings and restart Tutor.";
   }
