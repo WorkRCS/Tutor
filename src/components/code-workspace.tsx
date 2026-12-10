@@ -4,7 +4,7 @@ import {ArrowLeft,ArrowUp,AudioLines,BrainCircuit,Check,ChevronDown,ChevronRight
 import LiveVoice from "@/components/live-voice";
 import type {ChatSource} from "@/lib/types";
 type WorkspaceFile={path:string;content:string;size:number};
-type Operation={type:"write";path:string;content:string;created:boolean}|{type:"delete"|"mkdir";path:string};
+type Operation={type:"write";path:string;content:string;created:boolean}|{type:"delete";path:string}|{type:"mkdir";path:string};
 type AgentMessage={id:string;role:"user"|"assistant";content:string};
 type AgentStep={id:string;label:string;detail?:string;kind:string;status:"active"|"complete"|"error"};
 type FileLike={kind:"file";name:string;getFile:()=>Promise<File>;createWritable:()=>Promise<{write:(value:string)=>Promise<void>;close:()=>Promise<void>}>};

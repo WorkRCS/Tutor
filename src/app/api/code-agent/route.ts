@@ -14,7 +14,7 @@ export const maxDuration=120;
 const MAX_FILES=1500,MAX_FILE_CHARS=240_000,MAX_CHANGED_CHARS=850_000,MAX_OPERATIONS=45;
 const OMIT_DIRS=new Set([".git","node_modules",".next","dist","build","out","coverage",".turbo",".vercel",".cache","vendor","venv",".venv","__pycache__"]);
 const OMIT_FILES=[/(^|\/)\.env(?:$|\.)/i,/\.pem$/i,/\.key$/i,/id_rsa/i,/id_ed25519/i,/(^|\/)\.npmrc$/i,/(?:secret|credentials|service[-_]?account|private[-_]?key)/i,/\.(?:p12|pfx|keystore|jks|sqlite|db)$/i];
-type Operation={type:"write";path:string;content:string;created:boolean}|{type:"delete"|"mkdir";path:string};
+type Operation={type:"write";path:string;content:string;created:boolean}|{type:"delete";path:string}|{type:"mkdir";path:string};
 function safePath(value:string):string|null{
  const path=value.trim().replaceAll("\\","/").replace(/^\/+/,"");
  if(!path||path.length>500||path.split("/").some(part=>!part||part==="."||part===".."||part.includes("\0")))return null;

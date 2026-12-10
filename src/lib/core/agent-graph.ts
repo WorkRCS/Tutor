@@ -19,8 +19,9 @@ function retryableModelError(error:unknown){
   const status=Number((error as {status?:number;statusCode?:number}|null)?.status
     ??(error as {statusCode?:number}|null)?.statusCode??0);
   const message=error instanceof Error?error.message.toLowerCase():"";
-  if(status===400||status===401||status===403||/invalid api key|unauthorized|permission denied|invalid argument|malformed request/.test(message))return false;
-  return [404,408,409,429,500,502,503,504].includes(status)
+  const toolCompatibilityFailure=/((tool|function call|function declaration).{0,90}(not supported|unsupported|not implemented|unavailable))|((does not support|doesn't support).{0,50}(tool|function calling))/i.test(message);
+  if(status===401||status===403||status===400&&!toolCompatibilityFailure||/invalid api key|unauthorized|permission denied|invalid argument|malformed request/.test(message))return false;
+  return toolCompatibilityFailure||[404,408,409,429,500,502,503,504].includes(status)
     ||/model.*(not found|unavailable|unsupported|does not exist)|overloaded|rate.?limit|resource exhausted|temporarily unavailable/.test(message);
 }
 
