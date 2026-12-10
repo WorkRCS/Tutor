@@ -1,7 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import Image from "next/image";
-import {ArrowUp,AudioLines,Check,ChevronDown,ChevronRight,ChevronUp,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,Plus,Settings2,Sparkles,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,EyeOff} from "lucide-react";
+import {ArrowUp,AudioLines,BrainCircuit,Check,ChevronDown,ChevronRight,ChevronUp,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,Plus,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,EyeOff} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import TutorMarkdown from "@/components/tutor-markdown";
 import type {ChatMessage,ChatSource} from "@/lib/types";
@@ -45,10 +45,10 @@ function SourceList({sources}:{sources:ChatSource[]}){
     </div>
   </div>;
 }
-export default function TutorChat(){
+export default function TutorChat({initialConversationId}:{initialConversationId?:string}={}){
   const [messages,setMessages]=useState<UiMessage[]>([]);
   const [history,setHistory]=useState<HistoryItem[]>([]);
-  const [conversationId,setConversationId]=useState("");
+  const [conversationId,setConversationId]=useState(initialConversationId??"");
   const [input,setInput]=useState("");
   const [files,setFiles]=useState<File[]>([]);
   const [activity,setActivity]=useState<Activity|null>(null);
@@ -56,8 +56,10 @@ export default function TutorChat(){
   const [activityOpen,setActivityOpen]=useState(false);
   const [busy,setBusy]=useState(false);
   const [incognito,setIncognito]=useState(false);
+  const [thinkingEnabled,setThinkingEnabled]=useState(true);
+  const [webSearchEnabled,setWebSearchEnabled]=useState(false);
   const [writingAnswer,setWritingAnswer]=useState(false);
-  const [sidebarOpen,setSidebarOpen]=useState(false);
+  const [sidebarOpen,setSidebarOpen]=useState(true);
   const [liveOpen,setLiveOpen]=useState(false);
   const [historyOpen,setHistoryOpen]=useState(true);
   const [notice,setNotice]=useState("");
@@ -84,6 +86,14 @@ export default function TutorChat(){
   const refreshHistory=useCallback(async()=>{
     try{const response=await fetch("/api/conversations");if(response.ok)setHistory(await response.json());}catch{}
   },[]);
+  const syncConversationUrl=(id:string|null,replace=false)=>{
+    if(typeof window==="undefined")return;
+    const path=id?"/chat/"+encodeURIComponent(id):"/";
+    if(window.location.pathname===path)return;
+    const state={...(window.history.state??{}),tutorConversationId:id};
+    if(replace)window.history.replaceState(state,"",path);
+    else window.history.pushState(state,"",path);
+  };
   useEffect(()=>{
     let active=true;
     queueMicrotask(()=>{
@@ -93,8 +103,23 @@ export default function TutorChat(){
         setReduceMotion(localStorage.getItem("tutor:reduce-motion")==="true");
       }catch{}
     });
+    if(window.matchMedia("(max-width: 1023px)").matches)setSidebarOpen(false);
     return ()=>{active=false;};
   },[]);
+  useEffect(()=>{
+    if(!initialConversationId)return;
+    let active=true;
+    setConversationId(initialConversationId);
+    void (async()=>{
+      try{
+        const response=await fetch("/api/conversations/"+encodeURIComponent(initialConversationId));
+        if(!response.ok)throw new Error("Conversation not found");
+        const data=await response.json();
+        if(active){shouldStickToBottom.current=true;setIncognito(false);setMessages(data.messages??[]);}
+      }catch{if(active)setNotice("This conversation could not be loaded. Check the database connection.");}
+    })();
+    return()=>{active=false;};
+  },[initialConversationId]);
   useEffect(()=>{
     let active=true;
     void (async()=>{
@@ -222,6 +247,7 @@ export default function TutorChat(){
   const newChat=(privateMode=false)=>{
     if(busy)return;
     setIncognito(privateMode);
+    syncConversationUrl(null);
     setMessages([]);setConversationId("");setInput("");setFiles([]);setActivity(null);setActivitySteps([]);setWritingAnswer(false);setNotice("");setSidebarOpen(false);setActivityOpen(false);textareaRef.current?.focus();
   };
   const toggleIncognito=()=>newChat(!incognito);
@@ -230,16 +256,27 @@ export default function TutorChat(){
     try{
       const response=await fetch("/api/conversations/"+id);
       if(!response.ok)throw new Error("Unable to open conversation");
-      const data=await response.json();setIncognito(false);setConversationId(id);setMessages(data.messages??[]);setActivity(null);setActivitySteps([]);setWritingAnswer(false);setActivityOpen(false);setSidebarOpen(false);
+      const data=await response.json();syncConversationUrl(id);shouldStickToBottom.current=true;setIncognito(false);setConversationId(id);setMessages(data.messages??[]);setActivity(null);setActivitySteps([]);setWritingAnswer(false);setActivityOpen(false);setSidebarOpen(false);
     }catch{setNotice("Conversation couldn't be opened. Check the database connection.");}
+  };
+  const deleteConversation=async(id:string)=>{
+    if(!window.confirm("Delete this conversation permanently?"))return;
+    try{
+      const response=await fetch("/api/conversations/"+encodeURIComponent(id),{method:"DELETE"});
+      if(!response.ok)throw new Error("Delete request failed");
+      setHistory(current=>current.filter(item=>item.id!==id));
+      if(conversationId===id)newChat(false);
+    }catch{setNotice("This conversation could not be deleted. Please try again.");}
   };
   const sendMessage=async(override?:string)=>{
     const text=(override??input).trim();
     if((!text&&!files.length)||busy)return;
-    const id=conversationId||crypto.randomUUID();shouldStickToBottom.current=true;setConversationId(id);setBusy(true);setNotice("");setWritingAnswer(false);
+    const id=conversationId||crypto.randomUUID();shouldStickToBottom.current=true;setConversationId(id);if(!incognito)syncConversationUrl(id);setBusy(true);setNotice("");setWritingAnswer(false);
     const abortController=new AbortController();abortControllerRef.current=abortController;
-    setActivity({label:files.length?"Uploading and analysing attachments":"Thinking",status:"active"});
-    setActivitySteps([{label:files.length?"Uploading attachments":"Thinking",status:"active"}]);
+    const audioFiles=files.filter(file=>file.type.startsWith("audio/"));
+    const uploadFiles=files.filter(file=>!file.type.startsWith("audio/"));
+    setActivity({label:audioFiles.length?"Transcribing audio":files.length?"Uploading and analysing attachments":"Thinking",status:"active"});
+    setActivitySteps([{label:audioFiles.length?"Transcribing audio":files.length?"Uploading attachments":"Thinking",status:"active"}]);
     setActivityOpen(false);
     const selected=[...files];
     const user:UiMessage={id:crypto.randomUUID(),role:"user",content:text,createdAt:new Date().toISOString(),attachments:selected.map(file=>({name:file.name,type:file.type,size:file.size}))};
@@ -247,7 +284,21 @@ export default function TutorChat(){
     setMessages(current=>[...current,user,assistant]);setInput("");
     if(textareaRef.current)textareaRef.current.style.height="auto";
     try{
-      const form=new FormData();form.append("message",text);form.append("conversationId",id);form.append("incognito",String(incognito));selected.forEach(file=>form.append("files",file));
+      let finalText=text;
+      for(const audioFile of audioFiles){
+        setTranscribing(true);setActivity({label:"Transcribing "+audioFile.name,status:"active"});
+        const audioForm=new FormData();audioForm.append("audio",audioFile,audioFile.name);
+        const transcription=await fetch("/api/transcribe",{method:"POST",body:audioForm,signal:abortController.signal});
+        const data=await transcription.json();
+        if(!transcription.ok)throw new Error(data.error||"Audio transcription failed.");
+        finalText=[finalText,String(data.text??"").trim()].filter(Boolean).join("\n\n");
+      }
+      setTranscribing(false);
+      setMessages(current=>current.map(item=>item.id===user.id?{...item,content:finalText}:item));
+      const form=new FormData();form.append("message",finalText);form.append("conversationId",id);form.append("incognito",String(incognito));
+      form.append("thinking",String(thinkingEnabled));form.append("webSearch",String(webSearchEnabled));
+      form.append("audioAttachments",JSON.stringify(audioFiles.map(file=>({name:file.name,type:file.type,size:file.size}))));
+      uploadFiles.forEach(file=>form.append("files",file));
       const response=await fetch("/api/chat",{method:"POST",body:form,signal:abortController.signal});
       if(!response.ok||!response.body){const data=await response.json().catch(()=>({}));throw new Error(data.error||"Request failed.");}
       const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="";let writingStarted=false;
@@ -260,6 +311,7 @@ export default function TutorChat(){
           if(!line)continue;
           const event=JSON.parse(line.slice(6));
           if(event.type==="status"){
+            if(writingStarted)continue;
             const next={label:String(event.label??"Working"),status:String(event.status??"active")};
             setWritingAnswer(false);setActivity(next);setActivitySteps(current=>current.at(-1)?.label===next.label?current:[...current,next]);
           }
@@ -280,6 +332,7 @@ export default function TutorChat(){
         setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:item.content?item.content+"\n\n"+message:message,pending:false}:item));
       }
     }finally{
+      setTranscribing(false);
       if(abortControllerRef.current===abortController)abortControllerRef.current=null;
       setBusy(false);setActivity(null);setActivitySteps([]);setWritingAnswer(false);setFiles([]);textareaRef.current?.focus();}
   };
@@ -297,7 +350,7 @@ export default function TutorChat(){
   };
   return <main className="tutor-app flex h-[100dvh] overflow-hidden bg-[#101010] text-neutral-100" data-density={compactMode?"compact":"comfortable"} data-reduced-motion={reduceMotion}>
     {sidebarOpen&&<button className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={()=>setSidebarOpen(false)} aria-label="Close menu"/>}
-    <aside className={"tutor-sidebar fixed inset-y-0 left-0 z-40 flex w-[min(86vw,320px)] flex-col border-r border-white/[0.07] bg-[#151515] transition-transform lg:static lg:w-[278px] lg:translate-x-0 "+(sidebarOpen?"translate-x-0":"-translate-x-full")}>
+    <aside className={"tutor-sidebar fixed inset-y-0 left-0 z-40 flex w-[min(86vw,320px)] shrink-0 flex-col overflow-hidden border-r border-white/[0.07] bg-[#151515] transition-transform lg:static lg:w-[278px] lg:translate-x-0 "+(sidebarOpen?"translate-x-0 lg:w-[278px] lg:translate-x-0":"-translate-x-full lg:w-0 lg:-translate-x-full lg:border-r-0")}>
       <div className="flex h-16 items-center justify-between px-4">
         <button onClick={()=>newChat()} className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-left hover:bg-white/[0.05]"><span className="flex h-8 w-8 items-center justify-center rounded-xl tutor-brand-mark bg-white text-black"><span className="text-lg font-semibold">T</span></span><span className="text-[17px] font-semibold tracking-tight">Tutor</span></button>
         <button onClick={()=>setSidebarOpen(false)} className="rounded-lg p-2 text-neutral-500 hover:bg-white/[0.06] lg:hidden" aria-label="Close sidebar"><X size={17}/></button>
@@ -307,7 +360,7 @@ export default function TutorChat(){
       <div className="mt-6 flex min-h-0 flex-1 flex-col px-3">
         <button onClick={()=>setHistoryOpen(value=>!value)} className="flex items-center justify-between px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-neutral-500"><span>Recent chats</span>{historyOpen?<ChevronDown size={13}/>:<ChevronRight size={13}/>}</button>
         {historyOpen&&<div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
-          {history.map(item=><button key={item.id} onClick={()=>void openConversation(item.id)} className={"flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs transition hover:bg-white/[0.06] "+(conversationId===item.id?"bg-white/[0.07] text-white":"text-neutral-400")}><MessageSquarePlus size={14} className="shrink-0 opacity-60"/><span className="truncate">{item.title||"New chat"}</span></button>)}
+          {history.map(item=><div key={item.id} className={"group flex min-w-0 items-center rounded-lg transition hover:bg-white/[0.06] "+(conversationId===item.id?"bg-white/[0.07] text-white":"text-neutral-400")}><button onClick={()=>void openConversation(item.id)} className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5 text-left text-xs"><MessageSquarePlus size={14} className="shrink-0 opacity-60"/><span className="truncate">{item.title||"New chat"}</span></button><button onClick={()=>void deleteConversation(item.id)} className="mr-1 rounded-md p-1.5 text-neutral-500 opacity-100 transition hover:bg-rose-400/10 hover:text-rose-300 sm:opacity-0 sm:group-hover:opacity-100" aria-label={"Delete "+item.title} title="Delete conversation"><Trash2 size={13}/></button></div>)}
           {!history.length&&<p className="px-3 py-3 text-xs text-neutral-600">Your conversations will appear here.</p>}
         </div>}
       </div>
@@ -315,7 +368,7 @@ export default function TutorChat(){
     </aside>
     <section className="relative flex min-w-0 flex-1 flex-col">
       <header className="tutor-header flex h-14 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 sm:px-5">
-        <div className="flex items-center gap-2"><button onClick={()=>setSidebarOpen(true)} className="tutor-icon-button rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06] lg:hidden" aria-label="Open sidebar"><Menu size={18}/></button><span className="text-sm font-medium text-neutral-200">Tutor</span>{incognito&&<span className="ml-1 flex items-center gap-1.5 rounded-full border border-white/10 px-2 py-1 text-[10px] text-neutral-300"><EyeOff size={11}/> Private</span>}</div>
+        <div className="flex items-center gap-2"><button onClick={()=>setSidebarOpen(value=>!value)} className="tutor-icon-button rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06]" aria-label={sidebarOpen?"Collapse sidebar":"Expand sidebar"} title={sidebarOpen?"Collapse sidebar":"Expand sidebar"}><Menu size={18}/></button><span className="text-sm font-medium text-neutral-200">Tutor</span>{incognito&&<span className="ml-1 flex items-center gap-1.5 rounded-full border border-white/10 px-2 py-1 text-[10px] text-neutral-300"><EyeOff size={11}/> Private</span>}</div>
         <div className="flex items-center gap-1"><button onClick={toggleIncognito} className={"rounded-lg p-2 transition "+(incognito?"bg-white/10 text-white":"text-neutral-400 hover:bg-white/[0.06] hover:text-white")} aria-label={incognito?"Exit private chat":"Start private chat"} title={incognito?"Exit private chat":"New private chat"}><EyeOff size={17}/></button><button onClick={()=>newChat(incognito)} className="rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06]" aria-label="New chat" title="New chat"><Plus size={18}/></button></div>
       </header>
       <div className="chat-scroll min-h-0 flex-1 overflow-y-auto" ref={scrollRef} onScroll={event=>{const element=event.currentTarget;shouldStickToBottom.current=element.scrollHeight-element.scrollTop-element.clientHeight<120;}}>
@@ -327,7 +380,7 @@ export default function TutorChat(){
             {messages.map(item=><article key={item.id} className={item.role==="user"?"flex justify-end":"flex justify-start"}>
               <div className={"min-w-0 "+(item.role==="user"?"tutor-user-bubble max-w-[88%] rounded-3xl bg-[#242424] px-4 py-3.5 sm:max-w-[82%]":"w-full max-w-full")}>
                 {item.attachments&&item.attachments.length>0&&<div className="mb-3 flex flex-wrap gap-2">{item.attachments.map(file=><div key={file.name} className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs"><FileText size={15}/><span className="max-w-40 truncate">{file.name}</span></div>)}</div>}
-                {item.role==="assistant"?<div id={"message-export-"+item.id} className="tutor-export-surface rounded-2xl p-3 sm:p-4">
+                {item.role==="assistant"?<div id={"message-export-"+item.id} className="tutor-export-surface">
                   {item.content&&<div className="message-content text-sm leading-7 text-neutral-200"><TutorMarkdown content={item.content}/></div>}
                   {item.sources&&<SourceList sources={item.sources}/>}
                 </div>:<>{item.attachments&&item.attachments.length>0&&<div className="mb-3 flex flex-wrap gap-2">{item.attachments.map(file=><div key={file.name} className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs"><FileText size={15}/><span className="max-w-40 truncate">{file.name}</span></div>)}</div>}{item.content&&<div className="message-content whitespace-pre-wrap text-sm leading-7 text-neutral-100">{item.content}</div>}</>}
@@ -356,13 +409,13 @@ export default function TutorChat(){
       <div className="shrink-0 px-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] pt-2 sm:px-6 sm:pb-5">
         <div className="mx-auto max-w-3xl">
           {notice&&<div className="mb-2 flex items-center justify-between rounded-xl border border-white/10 bg-[#1b1b1b] px-3 py-2 text-xs text-neutral-300">{notice}<button onClick={()=>setNotice("")} aria-label="Dismiss"><X size={14}/></button></div>}
+          <div className="tutor-composer rounded-[26px] border border-white/[0.12] bg-[#1c1c1c] p-2.5 shadow-[0_16px_50px_rgba(0,0,0,.35)] transition focus-within:border-white/20">
           {files.length>0&&<div className="mb-2 grid grid-cols-1 gap-2 sm:grid-cols-2">{files.map((file,index)=><FilePreview key={file.name+"-"+file.lastModified+"-"+index} file={file} uploading={busy} onRemove={()=>setFiles(current=>current.filter((_,i)=>i!==index))}/>)}</div>}
           {recording&&<div className="mb-2 flex items-center gap-2 rounded-xl border border-rose-300/15 bg-rose-400/10 px-3 py-2 text-xs text-rose-100"><span className="h-2 w-2 animate-pulse rounded-full bg-rose-300"/><span>Recording your voice…</span><span className="ml-auto flex h-5 items-center gap-[3px]" aria-label="Microphone audio waveform">{Array.from({length:14},(_,index)=><span key={index} className="dictation-wave" style={{animationDelay:(index*35)+"ms"}}/>)}</span><span className="ml-2 text-[10px] text-rose-100/60">Tap mic to finish</span></div>}
           {transcribing&&<div className="mb-2 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-neutral-300"><LoaderCircle size={13} className="animate-spin"/> Detecting language and transcribing speech…</div>}
-          <div className="tutor-composer rounded-[26px] border border-white/[0.12] bg-[#1c1c1c] p-2.5 shadow-[0_16px_50px_rgba(0,0,0,.35)] transition focus-within:border-white/20">
             <textarea ref={textareaRef} value={input} onChange={event=>setInput(event.target.value)} onKeyDown={handleKeyDown} onInput={event=>{const target=event.currentTarget;target.style.height="auto";target.style.height=Math.min(target.scrollHeight,180)+"px";}} placeholder="Message Tutor" rows={1} className="tutor-input max-h-44 min-h-11 w-full resize-none bg-transparent px-3 py-3 text-sm leading-6 text-neutral-100 outline-none placeholder:text-neutral-500"/>
             <div className="flex items-center justify-between px-1 pb-0.5">
-              <div className="flex items-center gap-1"><input ref={fileRef} type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf,.docx,.txt,.md,.csv" className="hidden" onChange={event=>{addFiles(event.target.files);event.target.value="";}}/><button onClick={()=>fileRef.current?.click()} disabled={busy} className="flex h-9 w-9 items-center justify-center rounded-full text-neutral-400 transition hover:bg-white/[0.08] hover:text-white disabled:opacity-40" aria-label="Attach a file"><Paperclip size={18}/></button><button onClick={()=>void startDictation()} disabled={busy||transcribing} className={"flex h-9 w-9 items-center justify-center rounded-full transition "+(recording?"bg-rose-400/15 text-rose-200":"text-neutral-400 hover:bg-white/[0.08] hover:text-white disabled:opacity-40")} aria-label={recording?"Stop voice dictation":transcribing?"Transcribing voice":"Dictate message"} title={recording?"Stop recording":transcribing?"Transcribing…":"Speak to type"}>{recording?<MicOff size={17}/>:transcribing?<LoaderCircle size={16} className="animate-spin"/>:<Mic size={17}/>}</button><span className="hidden text-[10px] text-neutral-600 sm:inline">Attach · dictate</span></div>
+              <div className="flex flex-wrap items-center gap-1"><button onClick={()=>setThinkingEnabled(value=>!value)} aria-pressed={thinkingEnabled} title={thinkingEnabled?"Thinking on":"Thinking off"} className={"flex h-9 items-center gap-1.5 rounded-full px-2.5 text-xs transition "+(thinkingEnabled?"bg-white/10 text-white":"text-neutral-500 hover:bg-white/[0.06]")}><BrainCircuit size={16}/><span className="hidden sm:inline">Think</span></button><button onClick={()=>setWebSearchEnabled(value=>!value)} aria-pressed={webSearchEnabled} title={webSearchEnabled?"Web search on":"Web search off"} className={"flex h-9 items-center gap-1.5 rounded-full px-2.5 text-xs transition "+(webSearchEnabled?"bg-sky-200/10 text-sky-100":"text-neutral-500 hover:bg-white/[0.06]")}><Search size={15}/><span className="hidden sm:inline">Search</span></button><input ref={fileRef} type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf,audio/*,.docx,.txt,.md,.csv" className="hidden" onChange={event=>{addFiles(event.target.files);event.target.value="";}}/><button onClick={()=>fileRef.current?.click()} disabled={busy} className="flex h-9 w-9 items-center justify-center rounded-full text-neutral-400 transition hover:bg-white/[0.08] hover:text-white disabled:opacity-40" aria-label="Attach a file"><Paperclip size={18}/></button><button onClick={()=>void startDictation()} disabled={busy||transcribing} className={"flex h-9 w-9 items-center justify-center rounded-full transition "+(recording?"bg-rose-400/15 text-rose-200":"text-neutral-400 hover:bg-white/[0.08] hover:text-white disabled:opacity-40")} aria-label={recording?"Stop voice dictation":transcribing?"Transcribing voice":"Dictate message"} title={recording?"Stop recording":transcribing?"Transcribing…":"Speak to type"}>{recording?<MicOff size={17}/>:transcribing?<LoaderCircle size={16} className="animate-spin"/>:<Mic size={17}/>}</button><span className="hidden text-[10px] text-neutral-600 sm:inline">Attach · dictate</span></div>
               <div className="flex items-center gap-2"><button onClick={()=>setLiveOpen(true)} className="flex h-9 items-center gap-2 rounded-full px-3 text-xs text-neutral-400 transition hover:bg-white/[0.07] hover:text-white"><AudioLines size={16}/><span className="hidden sm:inline">Voice</span></button><button onClick={()=>busy?stopGeneration():void sendMessage()} disabled={!busy&&!input.trim()&&!files.length} className={"relative flex h-9 w-9 items-center justify-center rounded-full transition "+(busy?"bg-[#343a44] text-white hover:bg-[#454d59]":"bg-white text-black hover:bg-neutral-200 disabled:cursor-not-allowed disabled:bg-neutral-700 disabled:text-neutral-500")} aria-label={busy?"Stop response":"Send message"} title={busy?"Stop response":"Send message"}>{busy?<span className="relative flex h-8 w-8 items-center justify-center"><LoaderCircle size={32} strokeWidth={1.7} className="absolute inset-0 animate-spin"/><Square size={10} fill="currentColor" strokeWidth={1.5}/></span>:<ArrowUp size={19}/>}</button></div>
             </div>
           </div>
@@ -404,6 +457,6 @@ export default function TutorChat(){
         <button onClick={()=>setSettingsOpen(false)} className="mt-5 w-full rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-neutral-200">Done</button>
       </section>
     </div>}
-    {liveOpen&&<LiveVoice incognito={incognito} onClose={()=>setLiveOpen(false)} onHistorySaved={()=>void refreshHistory()}/>}
+    {liveOpen&&<LiveVoice incognito={incognito} thinkingEnabled={thinkingEnabled} webSearchEnabled={webSearchEnabled} onClose={()=>setLiveOpen(false)} onHistorySaved={()=>void refreshHistory()}/>}
   </main>;
 }

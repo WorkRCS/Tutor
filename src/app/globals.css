@@ -242,10 +242,14 @@ button{touch-action:manipulation}
 
 /* Productivity response canvas, uploads and scrollable native-style popovers */
 .tutor-export-surface{
-  background:linear-gradient(145deg,#111720,#151d29);
+  background:transparent !important;
   color:#edf2fb;
-  border:1px solid rgba(255,255,255,.07);
+  border:0 !important;
+  border-radius:0 !important;
+  padding:0 !important;
+  box-shadow:none !important;
   overflow-wrap:anywhere;
+  min-width:0;
 }
 .tutor-export-surface .message-content{color:#e8edf6}
 .message-code-frame{
@@ -313,3 +317,14 @@ button{cursor:pointer}
   height: auto;
   margin-inline: auto;
 }
+
+/* Responsive, transparent assistant answer canvas and composer controls. */
+.tutor-message-stack>article{width:100%;min-width:0}
+.message-content{min-width:0;max-width:100%;overflow-wrap:anywhere;word-break:normal}
+.message-content img,.message-content video{max-width:100%;height:auto}
+.message-content table{max-width:100%}
+.tutor-composer{min-width:0;max-width:100%}
+.tutor-composer textarea{min-width:0;overflow-wrap:anywhere}
+.tutor-composer [aria-pressed="true"]{box-shadow:inset 0 0 0 1px rgba(190,210,245,.16)}
+@media(min-width:1024px){.tutor-sidebar{transition:width .2s ease,transform .2s ease}}
+@media(max-width:640px){.tutor-composer{padding:.55rem !important}.tutor-composer textarea{padding-inline:.65rem}.tutor-message-stack>article{max-width:100%}}

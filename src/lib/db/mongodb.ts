@@ -45,6 +45,9 @@ export async function appendConversationMessage(id:string,title:string,message:C
     { upsert: true }
   );
 }
+export async function deleteConversation(id:string){
+  return (await conversationsCollection()).deleteOne({id});
+}
 export async function listConversations(limit=40){
   return (await conversationsCollection()).find({}, {projection:{id:1,title:1,createdAt:1,updatedAt:1}}).sort({updatedAt:-1}).limit(limit).toArray();
 }

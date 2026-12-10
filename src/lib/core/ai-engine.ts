@@ -55,7 +55,7 @@ async function availableGeminiModels(apiKey:string):Promise<string[]>{
 
 /** Discover models at runtime and interleave providers so a provider outage
  * can fail over to the other brain without cycling every model of one provider. */
-export async function getAIEngineCandidates():Promise<TutorModelCandidate[]>{
+export async function getAIEngineCandidates(thinking=true):Promise<TutorModelCandidate[]>{
   const groqApiKey=env.groqApiKey;
   const geminiApiKey=env.geminiApiKey;
   const groqPreferred=Array.from(new Set([env.groqModel,...GROQ_CHAT_FALLBACKS].filter(Boolean)));
@@ -69,6 +69,7 @@ export async function getAIEngineCandidates():Promise<TutorModelCandidate[]>{
   ]);
   if(groqApiKey){
     const compatible=availableGroq.filter(model=>!/(whisper|guard|embedding|speech|tts|audio|transcribe)/i.test(model));
+    if(!thinking)compatible.sort((a,b)=>Number(/qwen3/i.test(b))-Number(/qwen3/i.test(a)));
     groqModels=compatible.length
       ?[...groqPreferred.filter(model=>compatible.includes(model)),...compatible.filter(model=>!groqPreferred.includes(model))]
       :groqPreferred;
@@ -81,11 +82,11 @@ export async function getAIEngineCandidates():Promise<TutorModelCandidate[]>{
   }
 
   const groqCandidates:TutorModelCandidate[]=groqModels.map(model=>({
-    model:new ChatGroq({apiKey:groqApiKey,model,temperature:0.35,maxTokens:4096,timeout:12000,maxRetries:0}),
+    model:new ChatGroq({apiKey:groqApiKey,model,temperature:0.35,maxTokens:4096,timeout:12000,maxRetries:0,...(/qwen3/i.test(model)?{reasoningEffort:thinking?"low":"none",reasoningFormat:"hidden" as const}:/gpt-oss|muse-spark/i.test(model)?{...(thinking?{reasoningEffort:"low" as const}:{}),reasoningFormat:"hidden" as const}:{})}),
     provider:"Groq",modelId:model
   }));
   const geminiCandidates:TutorModelCandidate[]=geminiModels.map(model=>({
-    model:new ChatGoogle({apiKey:geminiApiKey,model,temperature:0.35,maxOutputTokens:4096,maxRetries:0}),
+    model:new ChatGoogle({apiKey:geminiApiKey,model,temperature:0.35,maxOutputTokens:4096,maxRetries:0,...(/gemini-3/i.test(model)?{thinkingLevel:thinking?"LOW":"MINIMAL"}:/gemini-2\.5/i.test(model)?{thinkingBudget:thinking?512:0}:{})}),
     provider:"Gemini",modelId:model
   }));
 
