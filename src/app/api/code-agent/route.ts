@@ -14,7 +14,7 @@ export const maxDuration=300;
 const MAX_FILES=1500,MAX_FILE_CHARS=240_000,MAX_CHANGED_CHARS=1_500_000,MAX_OPERATIONS=100;
 const OMIT_DIRS=new Set([".git","node_modules",".next","dist","build","out","coverage",".turbo",".vercel",".cache","vendor","venv",".venv","__pycache__"]);
 const OMIT_FILES=[/(^|\/)\.env(?:$|\.)/i,/\.pem$/i,/\.key$/i,/id_rsa/i,/id_ed25519/i,/(^|\/)\.npmrc$/i,/(?:secret|credentials|service[-_]?account|private[-_]?key)/i,/\.(?:p12|pfx|keystore|jks|sqlite|db)$/i];
-type Operation={type:"write";path:string;content:string;created:boolean}|{type:"delete";path:string}|{type:"mkdir";path:string};
+type Operation={type:"write";path:string;content:string;created:boolean}|{type:"delete";path:string}|{type:"mkdir";path:string;saved?:boolean};
 function explicitlyRequestsWebResearch(task:string){
  const patterns=[
   /\b(?:search|browse|look\s*up|find|research|check|verify|read|crawl|scrape|fetch)\b[\s\S]{0,90}\b(?:web|internet|online|website|websites|site|sites|url|webpage|web\s*page|docs?|documentation|sources?)\b/i,
