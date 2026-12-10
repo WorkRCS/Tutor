@@ -16,7 +16,7 @@ export async function POST(request:Request){
     if(!(audio instanceof File)||audio.size===0)return NextResponse.json({error:"Record some speech before transcribing."},{status:400});
     if(audio.size>MAX_AUDIO_BYTES)return NextResponse.json({error:"Audio recording is too large. Keep recordings under 25 MB."},{status:413});
     const allowed=["audio/webm","audio/ogg","audio/wav","audio/mp4","audio/mpeg","audio/mp3","audio/x-m4a"];
-    if(!allowed.some(type=>audio.type.startsWith(type)))return NextResponse.json({error:"This audio format is not supported by the transcription service."},{status:415});
+    if(!allowed.some(type=>audio.type.startsWith(type)))return NextResponse.json({error:"This audio format is not supported by Tutor."},{status:415});
 
     const client=new Groq({apiKey,timeout:25000,maxRetries:0});
     let candidates=TRANSCRIPTION_MODELS;
@@ -41,7 +41,6 @@ export async function POST(request:Request){
         return NextResponse.json({
           text,
           language:"language" in result?String(result.language??"auto"):"auto",
-          model
         });
       }catch(error){
         lastError=error;
@@ -50,8 +49,7 @@ export async function POST(request:Request){
       }
     }
     throw lastError??new Error("No transcription model is currently available.");
-  }catch(error){
-    const message=error instanceof Error?error.message:"Voice transcription failed.";
-    return NextResponse.json({error:message},{status:503});
+  }catch{
+    return NextResponse.json({error:"Tutor could not transcribe this recording. Check the connection and try again."},{status:503});
   }
 }
