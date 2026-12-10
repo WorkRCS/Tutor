@@ -1,6 +1,6 @@
 "use client";
 
-import {useCallback,useEffect,useRef,useState,type CSSProperties} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import TutorMarkdown from "@/components/tutor-markdown";
 import Image from "next/image";
 import {AudioLines,Check,FileText,Mic,MicOff,MonitorUp,Paperclip,Phone,PhoneOff,ShieldCheck,X} from "lucide-react";
@@ -573,6 +573,7 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
           }
 
           const server=message.serverContent;
+          if(server?.modelTurn?.parts?.length||server?.outputTranscription?.text)modelTurnActiveRef.current=!server?.turnComplete;
           if(server?.inputTranscription?.text){
             if(!inputBufferRef.current.trim()){webSearchResultRef.current=null;webSearchPromiseRef.current=null;}
             inputBufferRef.current+=server.inputTranscription.text;
@@ -583,7 +584,6 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
             }
           }
           if(server?.outputTranscription?.text){
-            modelTurnActiveRef.current=true;
             outputBufferRef.current+=server.outputTranscription.text;
             setInterimOutput(outputBufferRef.current);
             if(server.outputTranscription.finished){
@@ -609,7 +609,6 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
             playbackSourcesRef.current.clear();playAtRef.current=0;
           }
           if(server?.modelTurn?.parts){
-            modelTurnActiveRef.current=true;
             for(const part of server.modelTurn.parts){
               if(part.inlineData?.data&&part.inlineData.mimeType?.startsWith("audio/pcm"))playPcm(part.inlineData.data);
             }
