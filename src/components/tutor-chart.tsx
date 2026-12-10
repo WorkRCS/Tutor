@@ -3,7 +3,9 @@
 import {useMemo} from "react";
 
 type Series={name?:string;values:number[]};
-type ChartSpec={type?:"bar"|"line"|"area"|"pie";title?:string;description?:string;labels:string[];series:Series[];xLabel?:string;yLabel?:string};
+type FlowNode={id:string;label:string};
+type FlowEdge={from:string;to:string;label?:string};
+type ChartSpec={type?:"bar"|"line"|"area"|"pie"|"flow";title?:string;description?:string;labels?:string[];series?:Series[];nodes?:FlowNode[];edges?:FlowEdge[];xLabel?:string;yLabel?:string};
 
 const palette=["#91b7ff","#a99aea","#7dd8c5","#f4c77a","#f29aab","#83c8ed"];
 
@@ -22,6 +24,19 @@ export default function TutorChart({spec}:{spec:ChartSpec}){
     })):[];
     return {labels:safeLabels,series};
   },[spec]);
+  if(spec.type==="flow"&&spec.nodes?.length){
+    const nodes=spec.nodes.slice(0,9),height=nodes.length*78+30;
+    const positions=new Map(nodes.map((node,index)=>[node.id,{x:380,y:28+index*78}]));
+    const edges=spec.edges?.length?spec.edges:nodes.slice(1).map((node,index)=>({from:nodes[index].id,to:node.id}));
+    return <figure className="tutor-chart my-5 overflow-hidden rounded-2xl border border-white/10 bg-[#141a23] p-3.5 sm:p-5">
+      {spec.title&&<figcaption className="mb-3 text-sm font-semibold text-neutral-100">{spec.title}</figcaption>}
+      {spec.description&&<p className="mb-3 text-xs text-neutral-400">{spec.description}</p>}
+      <svg viewBox={`0 0 760 ${height}`} className="w-full min-w-[420px]" role="img" aria-label={spec.title||"Process diagram"}>
+        {edges.map((edge,index)=>{const from=positions.get(edge.from),to=positions.get(edge.to);if(!from||!to)return null;const startY=from.y+52,endY=to.y;return <g key={edge.from+"-"+edge.to+"-"+index}><path d={`M ${from.x} ${startY} L ${to.x} ${endY-7}`} stroke="#9ab7ed" strokeWidth="2" fill="none"/><path d={`M ${to.x-5} ${endY-14} L ${to.x} ${endY-6} L ${to.x+5} ${endY-14}`} stroke="#9ab7ed" strokeWidth="2" fill="none"/>{edge.label&&<text x={from.x+15} y={(startY+endY)/2} fill="#9ca9bc" fontSize="10">{edge.label}</text>}</g>;})}
+        {nodes.map((node,index)=>{const point=positions.get(node.id)!;return <g key={node.id}><rect x="175" y={point.y} width="410" height="52" rx="13" fill="#202b3b" stroke="#7f9fcc" strokeOpacity=".5"/><circle cx="198" cy={point.y+26} r="12" fill="#8eaddd" fillOpacity=".2"/><text x="198" y={point.y+30} textAnchor="middle" fill="#d9e7ff" fontSize="11">{index+1}</text><text x="380" y={point.y+31} textAnchor="middle" fill="#edf3ff" fontSize="13">{node.label.length>48?node.label.slice(0,45)+"…":node.label}</text></g>;})}
+      </svg>
+    </figure>;
+  }
   if(!data.labels.length||!data.series.length)return <pre className="message-chart-error">Chart needs labels and at least one data series.</pre>;
   const allValues=data.series.flatMap(item=>item.values).filter(Number.isFinite);
   const minimum=Math.min(0,...allValues),maximum=Math.max(1,...allValues);
