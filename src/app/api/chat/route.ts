@@ -1,5 +1,5 @@
 import {NextResponse} from "next/server";
-import {HumanMessage,SystemMessage} from "@langchain/core/messages";
+import {AIMessage,HumanMessage,SystemMessage,type BaseMessage} from "@langchain/core/messages";
 import {tool} from "@langchain/core/tools";
 import {z} from "zod";
 import {getAIEngine} from "@/lib/core/ai-engine";
@@ -10,6 +10,11 @@ import {appendConversationMessage,loadConversation} from "@/lib/db/mongodb";
 import type {ChatAttachment,ChatMessage,ChatSource} from "@/lib/types";
 export const runtime="nodejs";
 export const maxDuration=60;
+function textOf(content:unknown):string{
+  if(typeof content==="string")return content;
+  if(Array.isArray(content))return content.map(part=>typeof part==="string"?part:part&&typeof part==="object"&&"text" in part?String((part as {text:unknown}).text):"").join("");
+  return "";
+}
 export async function POST(request:Request){
   const form=await request.formData();
   const message=String(form.get("message")??"").trim();
@@ -88,7 +93,8 @@ export async function POST(request:Request){
           );
           send({type:"status",status:"responding",label:"Preparing your answer"});
           const finalMessage=result.messages[result.messages.length-1];
-          if(!finalMessage)throw new Error("The assistant did not return a final answer.");
+          const answer=textOf(finalMessage?.content);
+          if(!answer)throw new Error("The assistant did not return a final answer.");
           const assistantMessage:ChatMessage={
             id:crypto.randomUUID(),role:"assistant",content:answer,createdAt:new Date().toISOString(),sources
           };
