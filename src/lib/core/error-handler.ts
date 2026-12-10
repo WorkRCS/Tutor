@@ -9,7 +9,7 @@ function rawMessage(error: unknown): string {
 
 function redact(value: string): string {
   let safe = value;
-  const secrets = [env.groqApiKey, env.tavilyApiKey, env.geminiApiKey, env.mongodbUri, env.upstashToken]
+  const secrets = [env.groqApiKey, env.tavilyApiKey, env.geminiApiKey, env.mongodbUri, env.upstashToken, env.cloudflareApiToken]
     .filter((item) => item.length >= 8);
   for (const secret of secrets) safe = safe.split(secret).join("[REDACTED]");
   return safe.replace(/(authorization\s*[:=]\s*bearer\s+)[^\s,]+/gi, "$1[REDACTED]")
