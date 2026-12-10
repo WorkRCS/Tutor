@@ -2,6 +2,7 @@
 
 import {useCallback,useEffect,useRef,useState,type CSSProperties} from "react";
 import {GoogleGenAI,Modality,Type} from "@google/genai";
+import Image from "next/image";
 import {AudioLines,Check,ChevronDown,FileText,Mic,MicOff,MonitorUp,Paperclip,Phone,PhoneOff,Play,ShieldCheck,Volume2,X} from "lucide-react";
 import type {ChatAttachment,ChatRole} from "@/lib/types";
 
@@ -46,6 +47,7 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
   const [analysing,setAnalysing]=useState(false);
   const [selectedAttachment,setSelectedAttachment]=useState<File|null>(null);
   const [attachmentPreview,setAttachmentPreview]=useState("");
+  const attachmentPreviewRef=useRef("");
   const [interimInput,setInterimInput]=useState("");
   const [interimOutput,setInterimOutput]=useState("");
   const [lines,setLines]=useState<TranscriptLine[]>([]);
@@ -58,7 +60,7 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
   const [voiceName,setVoiceName]=useState("Kore");
   const [previewingVoice,setPreviewingVoice]=useState(false);
   const [voiceMenuOpen,setVoiceMenuOpen]=useState(false);
-  useEffect(()=>{if(!selectedAttachment){setAttachmentPreview("");return;}const url=URL.createObjectURL(selectedAttachment);setAttachmentPreview(url);return()=>URL.revokeObjectURL(url);},[selectedAttachment]);
+
   const conversationIdRef=useRef<string>(crypto.randomUUID());
   const sessionRef=useRef<LiveSession|null>(null);
   const mediaRef=useRef<MediaStream|null>(null);
@@ -82,7 +84,11 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
   const previewSessionRef=useRef<LiveSession|null>(null);
   const previewContextRef=useRef<AudioContext|null>(null);
   const previewTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
-  useEffect(()=>{try{const saved=localStorage.getItem("tutor:live-voice");if(saved&&VOICES.some(([name])=>name===saved))setVoiceName(saved);}catch{}},[]);
+  useEffect(()=>{
+    let active=true;
+    queueMicrotask(()=>{if(!active)return;try{const saved=localStorage.getItem("tutor:live-voice");if(saved&&VOICES.some(([name])=>name===saved))setVoiceName(saved);}catch{}});
+    return()=>{active=false;};
+  },[]);
 
   const saveVoiceChoice=(next:string)=>{setVoiceName(next);setVoiceMenuOpen(false);try{localStorage.setItem("tutor:live-voice",next);}catch{}};
   const previewVoice=useCallback(async()=>{
@@ -323,7 +329,7 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
   },[flushPendingTranscripts,handleToolCall,persistTranscript,playPcm,voiceName]);
 
   const toggleMute=()=>{mutedRef.current=!mutedRef.current;setMuted(mutedRef.current);};
-  useEffect(()=>()=>{if(previewTimerRef.current)clearTimeout(previewTimerRef.current);previewSessionRef.current?.close();void previewContextRef.current?.close();},[]);
+  useEffect(()=>()=>{if(previewTimerRef.current)clearTimeout(previewTimerRef.current);previewSessionRef.current?.close();void previewContextRef.current?.close();if(attachmentPreviewRef.current)URL.revokeObjectURL(attachmentPreviewRef.current);},[]);
 
   const startScreenShare=useCallback(async()=>{
     try{
@@ -424,7 +430,7 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
         </div>
 
         {selectedAttachment&&<div className="mt-3 flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3">
-          {attachmentPreview?<img src={attachmentPreview} alt={selectedAttachment.name} className="h-14 w-14 shrink-0 rounded-xl object-cover"/>:<div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-white/[0.07]"><FileText size={22}/></div>}
+          {attachmentPreview?<Image src={attachmentPreview} alt={selectedAttachment.name} width={56} height={56} unoptimized className="h-14 w-14 shrink-0 rounded-xl object-cover"/>:<div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-white/[0.07]"><FileText size={22}/></div>}
           <div className="min-w-0 flex-1"><p className="truncate text-xs font-medium text-white/85">{selectedAttachment.name}</p><p className="mt-1 text-[10px] text-white/45">{analysing?"Uploading and analysing…":"Attached to this live conversation"}</p></div>
           {analysing&&<span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-white/25 border-t-white"/>}
         </div>}
@@ -451,7 +457,7 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
       </div>
 
       <footer className="relative z-10 border-t border-white/10 bg-black/10 px-4 py-4 sm:px-6">
-        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,application/pdf,.docx,.txt,.md,.csv" className="hidden" onChange={event=>{const file=event.target.files?.[0];if(file){setSelectedAttachment(file);void analyseFile(file);}event.target.value="";}}/>
+        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,application/pdf,.docx,.txt,.md,.csv" className="hidden" onChange={event=>{const file=event.target.files?.[0];if(file){if(attachmentPreviewRef.current)URL.revokeObjectURL(attachmentPreviewRef.current);const preview=file.type.startsWith("image/")?URL.createObjectURL(file):"";attachmentPreviewRef.current=preview;setAttachmentPreview(preview);setSelectedAttachment(file);void analyseFile(file);}event.target.value="";}}/>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <button disabled={!connected||analysing} onClick={()=>fileRef.current?.click()} className="live-control-button flex items-center gap-2 rounded-full px-3.5 py-2.5 text-xs disabled:opacity-40"><Paperclip size={15}/><span>Vision files</span></button>
