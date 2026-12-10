@@ -120,7 +120,7 @@ export default function TutorChat(){
       <div className="flex h-16 items-center justify-between px-4">
         <button onClick={newChat} className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-left hover:bg-white/[0.05]"><span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white text-black"><span className="text-lg font-semibold">T</span></span><span className="text-[17px] font-semibold tracking-tight">Tutor</span></button>
         <button onClick={()=>setSidebarOpen(false)} className="rounded-lg p-2 text-neutral-500 hover:bg-white/[0.06] md:hidden" aria-label="Close sidebar"><X size={17}/></button>
-        <button onClick={newChat} className="hidden rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06] md:block" aria-label="New chat"><PanelLeftClose size={18}/></button>
+        <button onClick={newChat} className="hidden rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06] md:block" aria-label="New chat"><MessageSquarePlus size={18}/></button>
       </div>
       <div className="px-3 pt-3"><button onClick={newChat} className="flex w-full items-center gap-3 rounded-xl bg-white/[0.06] px-3 py-3 text-sm font-medium transition hover:bg-white/[0.1]"><MessageSquarePlus size={17}/> New chat <span className="ml-auto text-[10px] text-neutral-500">⌘ K</span></button></div>
       <div className="mt-5 px-3">
@@ -150,7 +150,7 @@ export default function TutorChat(){
           </div>:<div className="space-y-8">
             {messages.map(item=><article key={item.id} className={item.role==="user"?"flex justify-end":"flex justify-start"}>
               <div className={"min-w-0 "+(item.role==="user"?"max-w-[88%] rounded-3xl bg-[#242424] px-4 py-3.5 sm:max-w-[82%]":"w-full max-w-full")}>
-                {item.attachments?.length>0&&<div className="mb-3 flex flex-wrap gap-2">{item.attachments.map(file=><div key={file.name} className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs"><FileText size={15}/><span className="max-w-40 truncate">{file.name}</span></div>)}</div>}
+                {item.attachments&&item.attachments.length>0&&<div className="mb-3 flex flex-wrap gap-2">{item.attachments.map(file=><div key={file.name} className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs"><FileText size={15}/><span className="max-w-40 truncate">{file.name}</span></div>)}</div>}
                 {item.content&&<div className={"message-content text-sm leading-7 "+(item.role==="user"?"whitespace-pre-wrap text-neutral-100":"text-neutral-200")}>{item.role==="assistant"?<ReactMarkdown remarkPlugins={[remarkGfm]}>{item.content}</ReactMarkdown>:item.content}</div>}
                 {item.role==="assistant"&&item.sources&&<SourceList sources={item.sources}/>}
                 {item.pending&&!item.content&&<div className="flex items-center gap-2 py-2 text-xs text-neutral-500"><span className="h-2 w-2 animate-pulse rounded-full bg-neutral-400"/> Tutor is thinking…</div>}
