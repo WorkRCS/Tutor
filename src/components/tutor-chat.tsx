@@ -2,7 +2,7 @@
 import {useCallback,useEffect,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import {ArrowUp,AudioLines,Check,ChevronDown,ChevronRight,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,Plus,Settings2,Sparkles,X,LoaderCircle,Copy,CheckCheck} from "lucide-react";
+import {ArrowUp,AudioLines,Check,ChevronDown,ChevronRight,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,Plus,Settings2,Sparkles,X,LoaderCircle,Copy} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import type {ChatMessage,ChatSource} from "@/lib/types";
 type HistoryItem={id:string;title:string;updatedAt?:string};
@@ -134,7 +134,7 @@ export default function TutorChat(){
     <aside className={"tutor-sidebar fixed inset-y-0 left-0 z-40 flex w-[min(86vw,320px)] flex-col border-r border-white/[0.07] bg-[#151515] transition-transform lg:static lg:w-[278px] lg:translate-x-0 "+(sidebarOpen?"translate-x-0":"-translate-x-full")}>
       <div className="flex h-16 items-center justify-between px-4">
         <button onClick={newChat} className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-left hover:bg-white/[0.05]"><span className="flex h-8 w-8 items-center justify-center rounded-xl tutor-brand-mark bg-white text-black"><span className="text-lg font-semibold">T</span></span><span className="text-[17px] font-semibold tracking-tight">Tutor</span></button>
-        <button onClick={()=>setSidebarOpen(false)} className="rounded-lg p-2 text-neutral-500 hover:bg-white/[0.06] md:hidden" aria-label="Close sidebar"><X size={17}/></button>
+        <button onClick={()=>setSidebarOpen(false)} className="rounded-lg p-2 text-neutral-500 hover:bg-white/[0.06] lg:hidden" aria-label="Close sidebar"><X size={17}/></button>
         <button onClick={newChat} className="hidden rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06] lg:block" aria-label="New chat"><MessageSquarePlus size={18}/></button>
       </div>
       <div className="px-3 pt-3"><button onClick={newChat} className="flex w-full items-center gap-3 rounded-xl bg-white/[0.06] px-3 py-3 text-sm font-medium transition hover:bg-white/[0.1]"><MessageSquarePlus size={17}/> New chat <span className="ml-auto text-[10px] text-neutral-500">⌘ K</span></button></div>
@@ -164,7 +164,7 @@ export default function TutorChat(){
             <div className="grid gap-2 sm:grid-cols-3">{suggestions.map(item=><button key={item.title} onClick={()=>void sendMessage(item.prompt)} className="tutor-suggestion rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 text-left transition hover:border-white/20 hover:bg-white/[0.05]"><Sparkles size={17} className="mb-4 text-neutral-400"/><p className="text-xs font-medium text-neutral-200">{item.title}</p><p className="mt-1.5 text-[11px] leading-5 text-neutral-500">{item.prompt}</p></button>)}</div>
           </div>:<div className="tutor-message-stack flex flex-col">
             {messages.map(item=><article key={item.id} className={item.role==="user"?"flex justify-end":"flex justify-start"}>
-              <div className={"min-w-0 "+(item.role==="user"?"max-w-[88%] rounded-3xl bg-[#242424] px-4 py-3.5 sm:max-w-[82%]":"w-full max-w-full")}>
+              <div className={"min-w-0 "+(item.role==="user"?"tutor-user-bubble max-w-[88%] rounded-3xl bg-[#242424] px-4 py-3.5 sm:max-w-[82%]":"w-full max-w-full")}>
                 {item.attachments&&item.attachments.length>0&&<div className="mb-3 flex flex-wrap gap-2">{item.attachments.map(file=><div key={file.name} className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs"><FileText size={15}/><span className="max-w-40 truncate">{file.name}</span></div>)}</div>}
                 {item.content&&<div className={"message-content text-sm leading-7 "+(item.role==="user"?"whitespace-pre-wrap text-neutral-100":"text-neutral-200")}>{item.role==="assistant"?<ReactMarkdown remarkPlugins={[remarkGfm]}>{item.content}</ReactMarkdown>:item.content}</div>}
                 {item.role==="assistant"&&item.sources&&<SourceList sources={item.sources}/>{item.role==="assistant"&&item.content&&!item.pending&&<div className="mt-3 flex items-center gap-2"><button onClick={()=>void copyMessage(item.content)} className="tutor-icon-button inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] text-neutral-500 hover:bg-white/[0.06] hover:text-neutral-200"><Copy size={13}/> Copy</button></div>}}
@@ -190,6 +190,26 @@ export default function TutorChat(){
         </div>
       </div>
     </section>
+    {settingsOpen&&<div className="tutor-dialog-backdrop fixed inset-0 z-[60] flex items-center justify-center p-4" onClick={()=>setSettingsOpen(false)}>
+      <section role="dialog" aria-modal="true" aria-labelledby="tutor-settings-title" className="tutor-dialog w-full max-w-md rounded-3xl p-5 sm:p-6" onClick={event=>event.stopPropagation()}>
+        <div className="mb-5 flex items-start justify-between">
+          <div><h2 id="tutor-settings-title" className="text-lg font-semibold tracking-tight">Appearance & settings</h2><p className="mt-1 text-xs text-neutral-500">Tune the chat interface for your device.</p></div>
+          <button onClick={()=>setSettingsOpen(false)} className="rounded-xl p-2 text-neutral-400 hover:bg-white/[0.07]" aria-label="Close settings"><X size={18}/></button>
+        </div>
+        <div className="space-y-2.5">
+          <button className="tutor-setting-row w-full text-left" onClick={toggleCompact}>
+            <span><span className="block text-sm font-medium text-neutral-200">Compact chat</span><span className="mt-1 block text-xs text-neutral-500">Reduce message spacing and padding.</span></span>
+            <span className="tutor-switch shrink-0" data-active={compactMode}><span/></span>
+          </button>
+          <button className="tutor-setting-row w-full text-left" onClick={toggleReduceMotion}>
+            <span><span className="block text-sm font-medium text-neutral-200">Reduce motion</span><span className="mt-1 block text-xs text-neutral-500">Minimize transitions and animated effects.</span></span>
+            <span className="tutor-switch shrink-0" data-active={reduceMotion}><span/></span>
+          </button>
+        </div>
+        <p className="mt-4 text-[11px] leading-5 text-neutral-600">Preferences are saved in this browser. Tutor keeps its dark, low-distraction workspace.</p>
+        <button onClick={()=>setSettingsOpen(false)} className="mt-5 w-full rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-neutral-200">Done</button>
+      </section>
+    </div>}
     {liveOpen&&<LiveVoice onClose={()=>setLiveOpen(false)}/>}
   </main>;
 }
