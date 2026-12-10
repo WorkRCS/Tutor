@@ -105,7 +105,7 @@ export async function storeGeneratedImage(image:GeneratedImage,conversationId:st
     upload.end(buffer);
   });
   try{
-    const {dataUrl:_dataUrl,...stored}=image;
+    const stored=Object.fromEntries(Object.entries(image).filter(([key])=>key!=="dataUrl")) as GeneratedImage;
     await (await generatedImagesCollection()).insertOne({...stored,conversationId,fileId:upload.id as ObjectId});
     return stored;
   }catch(error){
@@ -119,7 +119,8 @@ export async function loadGeneratedImage(id:string):Promise<{image:GeneratedImag
   const chunks:Buffer[]=[];
   const stream=generatedImagesBucket(await getDatabase()).openDownloadStream(record.fileId);
   for await(const chunk of stream)chunks.push(Buffer.isBuffer(chunk)?chunk:Buffer.from(chunk));
-  const {fileId:_fileId,conversationId,...image}=record;
+  const {conversationId}=record;
+  const image=Object.fromEntries(Object.entries(record).filter(([key])=>key!=="fileId"&&key!=="conversationId"&&key!=="_id")) as GeneratedImage;
   return {image,buffer:Buffer.concat(chunks),conversationId};
 }
 export async function deleteGeneratedImagesForConversation(conversationId:string){

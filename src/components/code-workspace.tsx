@@ -29,12 +29,8 @@ type LocalTestResult={script:string;ok:boolean;exitCode:number;output:string};
 type TaskHistoryItem={id:string;title:string;projectRoot:string;status:string;updatedAt?:string;changeCount:number};
 function FileGlyph({path}:{path:string}){const ext=path.split(".").at(-1)?.toLowerCase()??"";if(["json","jsonc"].includes(ext))return <FileJson size={14} className="shrink-0 text-amber-300"/>;if(["md","mdx","txt","rst"].includes(ext))return <FileText size={14} className="shrink-0 text-sky-300"/>;if(["png","jpg","jpeg","webp","svg","gif"].includes(ext))return <FileImage size={14} className="shrink-0 text-fuchsia-300"/>;return <FileCode2 size={14} className="shrink-0 text-emerald-300"/>;}
 function WorkspaceAttachment({file,onRemove}:{file:File;onRemove:()=>void}){
- const [preview,setPreview]=useState("");
- useEffect(()=>{
-  if(!file.type.startsWith("image/"))return;
-  const url=URL.createObjectURL(file);setPreview(url);
-  return()=>URL.revokeObjectURL(url);
- },[file]);
+ const [preview]=useState(()=>file.type.startsWith("image/")?URL.createObjectURL(file):"");
+ useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview);},[preview]);
  return <div className="code-upload-preview">
   {preview?<Image src={preview} alt={file.name} width={48} height={48} unoptimized className="code-upload-thumb"/>:<span className="code-upload-fileicon"><FileGlyph path={file.name}/></span>}
   <span className="min-w-0 flex-1"><span className="block truncate text-[11px] font-medium">{file.name}</span><span className="mt-0.5 block text-[10px] text-[var(--code-muted)]">{sizeText(file.size)} · Ready to attach</span></span>
