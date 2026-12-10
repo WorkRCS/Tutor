@@ -1002,3 +1002,15 @@ html[data-theme="light"] .tutor-code-block .message-code-frame{background:transp
 .tutor-token-comment{color:#697b91;font-style:italic}
 html[data-theme="light"] .tutor-code-line:before{color:#718198}
 .tutor-code-line:hover{background:rgba(148,163,184,.055)}
+
+.tutor-image-skeleton{position:relative;background:#151d2b;min-height:180px}
+.tutor-image-skeleton-shimmer{background:linear-gradient(105deg,#141d2c 20%,#24334a 38%,#141d2c 56%);background-size:220% 100%;animation:tutor-image-shimmer 1.8s ease-in-out infinite}
+@keyframes tutor-image-shimmer{0%{background-position:100% 0}100%{background-position:-100% 0}}
+html[data-theme="light"] .tutor-image-skeleton{background:#e7edf6}
+html[data-theme="light"] .tutor-image-skeleton-shimmer{background:linear-gradient(105deg,#e5ebf4 20%,#f8fbff 38%,#e5ebf4 56%);background-size:220% 100%}
+.tutor-token-function{color:#82aaff}
+.tutor-token-keyword{color:#c792ea}
+.tutor-token-string{color:#c3e88d}
+.tutor-token-number{color:#f78c6c}
+.tutor-token-comment{color:#697b91;font-style:italic}
+@media(prefers-reduced-motion:reduce){.tutor-image-skeleton-shimmer{animation:none;background:#202b3d}}

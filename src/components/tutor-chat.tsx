@@ -122,6 +122,9 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const [installPlatform,setInstallPlatform]=useState<"ios"|"android"|"desktop">("desktop");
   const [exportingId,setExportingId]=useState("");
   const [imageMode,setImageMode]=useState(false);
+  const [imageGenerating,setImageGenerating]=useState(false);
+  const [imageAspect,setImageAspect]=useState("1 / 1");
+  const [imageReference,setImageReference]=useState<string|undefined>(undefined);
   const [recording,setRecording]=useState(false);
   const [transcribing,setTranscribing]=useState(false);
   const toggleActivityOpen=useCallback(()=>setActivityOpen(value=>!value),[]);
@@ -478,25 +481,29 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const generateImageFromPrompt=async(prompt:string)=>{
     const user:UiMessage={id:crypto.randomUUID(),role:"user",content:"🎨 "+prompt,createdAt:new Date().toISOString()};
     const assistant:UiMessage={id:crypto.randomUUID(),role:"assistant",content:"",createdAt:new Date().toISOString(),pending:true};
-    const imageConversationId=conversationId||crypto.randomUUID();setConversationId(imageConversationId);if(!incognito)syncConversationUrl(imageConversationId);setMessages(current=>[...current,user,assistant]);setInput("");setImageMode(false);setBusy(true);setNotice("");
+    const imageConversationId=conversationId||crypto.randomUUID();setConversationId(imageConversationId);if(!incognito)syncConversationUrl(imageConversationId);setMessages(current=>[...current,user,assistant]);setInput("");setImageMode(false);setImageGenerating(true);setBusy(true);setNotice("");
+    const promptLower=prompt.toLowerCase();setImageAspect(/poster|পোস্টার|portrait|পোর্ট্রেট|cover/.test(promptLower)?"2 / 3":/thumbnail|থাম্বনেইল|youtube|banner|ব্যানার|landscape/.test(promptLower)?"16 / 9":/story|reel|9:16|vertical/.test(promptLower)?"4 / 7":/4:5|instagram post/.test(promptLower)?"4 / 5":"1 / 1");
     setActivity({label:"Preparing image",status:"active",kind:"preparing",detail:"Sizing the canvas and preparing the request"});
     setActivitySteps([{id:"image-prepare",label:"Preparing image",status:"complete",kind:"preparing"},{id:"image-render",label:"Generating image",status:"active",kind:"analysing",detail:"Cloudflare is rendering the image; the model does not expose live percentage telemetry."}]);
     shouldStickToBottom.current=true;
     try{
-      const response=await fetch("/api/images/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,conversationId:imageConversationId,incognito})});
+      const response=await fetch("/api/images/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,conversationId:imageConversationId,incognito,referenceImage:imageReference})});
       const data=await response.json();
       if(!response.ok)throw new Error(data.error||"Image generation failed.");
       const generated=data.image as {id:string;prompt:string;model:string;mimeType:string;width:number;height:number;createdAt:string;url:string};
       const message:UiMessage={...assistant,pending:false,images:[generated]};
       setMessages(current=>current.map(item=>item.id===assistant.id?message:item));
       if(!incognito)await refreshHistory();
-      setNotice("Image generated and saved to this conversation.");
+      setImageReference(undefined);setNotice(incognito?"Private image generated; it is not saved to history.":"Image generated and saved to this conversation.");
     }catch(error){
       const message=error instanceof Error?error.message:"Image generation failed.";
-      setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:message,pending:false}:item));
+      setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:message,pending:false}:item));setImageReference(undefined);
     }finally{
-      setBusy(false);setActivity(null);setActivitySteps([]);
+      setBusy(false);setImageGenerating(false);setActivity(null);setActivitySteps([]);
     }
+  };
+  const editGeneratedImage=async(image:{url:string})=>{
+    try{const response=await fetch(image.url);if(!response.ok)throw new Error("Image could not be loaded for editing.");const blob=await response.blob();const reader=new FileReader();const data=await new Promise<string>((resolve,reject)=>{reader.onload=()=>resolve(String(reader.result));reader.onerror=reject;reader.readAsDataURL(blob);});setImageReference(data);setImageMode(true);setInput("Edit this image: ");textareaRef.current?.focus();setNotice("Describe the changes you want to make.");}catch(error){setNotice(error instanceof Error?error.message:"Could not prepare the image for editing.");}
   };
   const downloadGeneratedImage=async(image:{url:string;prompt:string;mimeType:string})=>{
     try{
@@ -653,11 +660,12 @@ export default function TutorChat({initialConversationId}:{initialConversationId
               <div className={"min-w-0 "+(item.role==="user"?"tutor-user-bubble max-w-[88%] rounded-3xl bg-[#242424] px-4 py-3.5 sm:max-w-[82%]":"w-full max-w-full")}>
                 {item.attachments&&item.attachments.length>0&&<div className="mb-3 flex flex-wrap gap-2">{item.attachments.map(file=><div key={file.name} className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs"><FileText size={15}/><span className="max-w-40 truncate">{file.name}</span></div>)}</div>}
                 {item.role==="assistant"?<div id={"message-export-"+item.id} className="tutor-export-surface">
-                  {item.pending&&<WorkFeed activity={activity} steps={activitySteps} open={activityOpen} onToggle={toggleActivityOpen} compact={!!item.content}/>}
+                  {item.pending&&imageGenerating&&<div className="tutor-image-skeleton my-4 overflow-hidden rounded-2xl border border-white/10" style={{aspectRatio:imageAspect}} role="status" aria-label="Generating image"><div className="tutor-image-skeleton-shimmer h-full w-full"/><div className="flex items-center justify-between border-t border-white/10 px-3 py-2.5 text-xs text-neutral-400"><span className="inline-flex items-center gap-2"><LoaderCircle size={14} className="animate-spin"/> Generating image…</span><span>Cloudflare FLUX</span></div></div>}
+                  {item.pending&&!imageGenerating&&<WorkFeed activity={activity} steps={activitySteps} open={activityOpen} onToggle={toggleActivityOpen} compact={!!item.content}/>}
                   {item.content&&<div className="message-content text-sm leading-7 text-neutral-200"><TutorMarkdown content={item.content} isStreaming={!!item.pending}/></div>}
                   {item.images?.map(image=><div key={image.id} className="tutor-generated-image my-4 max-w-3xl overflow-hidden rounded-2xl border border-white/10">
                     <div className="relative"><Image src={image.url} alt={image.prompt} width={image.width} height={image.height} unoptimized className="block h-auto w-full"/><span className="tutor-image-watermark pointer-events-none absolute bottom-3 right-3 rounded-md bg-black/30 px-2 py-1 text-[11px] font-semibold tracking-wide text-white/85">Tutor</span></div>
-                    <div className="flex items-center justify-between gap-3 border-t border-white/10 px-3 py-2.5"><span className="min-w-0 truncate text-[11px] text-neutral-400">{image.width} × {image.height} · {image.model.split("/").at(-1)}</span><button onClick={()=>void downloadGeneratedImage(image)} className="inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs text-neutral-300 hover:bg-white/10"><Download size={14}/> Download</button></div>
+                    <div className="flex items-center justify-between gap-3 border-t border-white/10 px-3 py-2.5"><span className="min-w-0 truncate text-[11px] text-neutral-400">{image.width} × {image.height} · {image.model.split("/").at(-1)}</span><div className="flex shrink-0 items-center gap-1"><button onClick={()=>void editGeneratedImage(image)} className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-neutral-300 hover:bg-white/10"><PenLine size={14}/> Edit</button><button onClick={()=>void downloadGeneratedImage(image)} className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-neutral-300 hover:bg-white/10"><Download size={14}/> Download</button></div></div>
                   </div>)}
                   {item.sources&&<SourceList sources={item.sources}/>}
                 </div>:<>{item.content&&<div className="message-content whitespace-pre-wrap text-sm leading-7 text-neutral-100">{item.content}</div>}</>}

@@ -18,11 +18,11 @@ function VisualizationPending({label}:{label:string}){
 }
 
 function highlightLine(line:string){
-  const pattern=/(\/\/.*|#.*$)|("(?:\\\\.|[^"\\\\])*"|'(?:\\\\.|[^'\\\\])*'|`(?:\\\\.|[^`\\\\])*`)|\\b(const|let|var|function|return|if|else|for|while|class|new|import|from|export|default|async|await|try|catch|throw|true|false|null|undefined|def|print|public|private|static|void|int|string|boolean|interface|type|extends|implements|package|using|namespace|SELECT|FROM|WHERE|INSERT|UPDATE|DELETE|CREATE|TABLE)\\b|\\b\\d+(?:\\.\\d+)?\\b|\\b[A-Za-z_$][\\w$]*(?=\\s*\\()/gi;
+  const pattern=/(\/\/.*|#.*$)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|\b(const|let|var|function|return|if|else|for|while|class|new|import|from|export|default|async|await|try|catch|throw|true|false|null|undefined|def|print|public|private|static|void|int|string|boolean|interface|type|extends|implements|package|using|namespace|SELECT|FROM|WHERE|INSERT|UPDATE|DELETE|CREATE|TABLE)\b|\b\d+(?:\.\d+)?\b|\b[A-Za-z_$][\w$]*(?=\s*\()/gi;
   const output:ReactNode[]=[];let last=0;let match:RegExpExecArray|null;
   while((match=pattern.exec(line))!==null){
     if(match.index>last)output.push(line.slice(last,match.index));
-    const token=match[0];const kind=match[1]?"comment":match[2]?"string":/^(true|false|null|undefined|\\d)/i.test(token)?"number":/^(SELECT|FROM|WHERE|INSERT|UPDATE|DELETE|CREATE|TABLE)$/i.test(token)?"keyword":"keyword";
+    const token=match[0];const kind=match[1]?"comment":match[2]?"string":/^(true|false|null|undefined|\d)/i.test(token)?"number":"keyword";
     output.push(<span key={match.index} className={"tutor-token-"+kind}>{token}</span>);last=pattern.lastIndex;
   }
   if(last<line.length)output.push(line.slice(last));
