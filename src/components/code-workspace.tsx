@@ -200,6 +200,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
    }
    return true;
   }catch(error){
+   if(!notify)setAutoSave(false);
    setNotice(error instanceof Error?"Could not save "+path+": "+error.message:"Could not save this file.");
    return false;
   }finally{setFileSaving(false);}
@@ -208,7 +209,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
   if(!autoSave||!editingFile||!activePath||!dirtyPaths.has(activePath)||fileSaving||!root.current)return;
   const timeout=window.setTimeout(()=>{void saveWorkspaceFile(activePath,editor,false);},750);
   return()=>window.clearTimeout(timeout);
- },[autoSave,editingFile,activePath,editor,dirtyPaths,fileSaving,folder]);
+ },[autoSave,editingFile,activePath,editor,dirtyPaths,fileSaving,folder,saveWorkspaceFile]);
 
  const apply=async()=>{
   const handle=root.current;if(!handle||!ops.length)return;setApplying(true);setNotice("");
