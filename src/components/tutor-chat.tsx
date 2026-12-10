@@ -580,8 +580,9 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     const selectedImageFiles=[...files];setFiles([]);setImageProgress(4);
     const promptLower=prompt.toLowerCase();
     setImageAspect(/poster|পোস্টার|portrait|পোর্ট্রেট|cover/.test(promptLower)?"2 / 3":/thumbnail|থাম্বনেইল|youtube|banner|ব্যানার|landscape/.test(promptLower)?"16 / 9":/story|reel|9:16|vertical/.test(promptLower)?"4 / 7":/4:5|instagram post/.test(promptLower)?"4 / 5":"1 / 1");
-    setActivity({label:"Preparing image",status:"active",kind:"preparing",detail:"Sizing the canvas and preparing the request"});
-    setActivitySteps([{id:"image-prepare",label:"Preparing image",status:"active",kind:"preparing"}]);
+    setActivity({label:"Preparing image",status:"active",kind:"preparing",detail:"Checking Cloudflare Workers AI models and preparing the requested format"});
+    setActivitySteps([{id:"image-prepare",label:"Preparing image",status:"active",kind:"preparing",detail:"Checking Cloudflare Workers AI models and preparing the requested format"}]);
+    setActivityOpen(true);
     shouldStickToBottom.current=true;
     const imageController=new AbortController();abortControllerRef.current=imageController;
     try{
@@ -597,12 +598,14 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       const processFrame=(frame:string)=>{
         for(const line of frame.split(/\r?\n/).filter(item=>item.startsWith("data:"))){
           const raw=line.slice(5).trim();if(!raw)continue;
-          const event=JSON.parse(raw) as {type:string;progress?:{percent:number;stage:string;detail?:string;width?:number;height?:number;aspectRatio?:string};image?:Record<string,unknown>;message?:string;content?:string};
+          const event=JSON.parse(raw) as {type:string;progress?:{percent:number;stage:string;detail?:string;width?:number;height?:number;aspectRatio?:string;model?:string;provider?:string;attempt?:number;attempts?:number;failedModel?:string};image?:Record<string,unknown>;message?:string;content?:string};
           if(event.type==="progress"&&event.progress){
             const item=event.progress;const percent=Math.max(0,Math.min(100,Number(item.percent)||0));setImageProgress(percent);if(item.width&&item.height)setImageAspect(item.width+" / "+item.height);
-            setActivity({label:item.stage,status:"active",kind:"analysing",detail:(item.detail||"Creating your image")+" · "+percent+"%"});
+            const modelInfo=item.model?[item.provider||"Cloudflare Workers AI",item.model,item.attempt?"model "+item.attempt+"/"+(item.attempts??"?"):""].filter(Boolean).join(" · "):"";
+            const progressDetail=[item.detail,modelInfo].filter(Boolean).join(" · ");
+            setActivity({label:item.stage,status:"active",kind:"analysing",detail:(progressDetail||"Creating your image")+" · "+percent+"%"});
             setActivitySteps(current=>{
-              const next={id:"image-stage-"+percent,label:item.stage,status:"active",kind:"analysing",detail:(item.detail||"Preparing the visual composition")+" · "+percent+"%"};
+              const next={id:"image-stage-"+(item.attempt??0)+"-"+percent,label:item.stage,status:"active",kind:"analysing",detail:(progressDetail||"Preparing the visual composition")+" · "+percent+"%"};
               const last=current.at(-1);
               if(last&&last.label===next.label)return current.map((step,index)=>index===current.length-1?{...step,...next}:step);
               return [...current.map(step=>({...step,status:"complete"})),next].slice(-8);
@@ -719,6 +722,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
             const kind=String(event.status??"preparing");
             const next={id:crypto.randomUUID(),label:String(event.label??"Working"),status:"active",kind,detail:typeof event.detail==="string"?event.detail:""};
             setActivity(next);
+            setActivityOpen(true);
             setActivitySteps(current=>{
               const last=current.at(-1);
               if(last&&last.label===next.label&&last.kind===next.kind){
