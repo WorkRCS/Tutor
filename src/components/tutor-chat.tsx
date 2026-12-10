@@ -76,7 +76,7 @@ export default function TutorChat(){
     })();
     return ()=>{active=false;};
   },[]);
-  useEffect(()=>{const element=scrollRef.current;if(element&&shouldStickToBottom.current)element.scrollTop=element.scrollHeight;},[messages,activities]);
+  useEffect(()=>{const element=scrollRef.current;if(element&&shouldStickToBottom.current)element.scrollTop=element.scrollHeight;},[messages,activity]);
   useEffect(()=>{
     const handler=(event:KeyboardEvent)=>{
       if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="k"){event.preventDefault();textareaRef.current?.focus();}
@@ -128,7 +128,7 @@ export default function TutorChat(){
       const form=new FormData();form.append("message",text);form.append("conversationId",id);selected.forEach(file=>form.append("files",file));
       const response=await fetch("/api/chat",{method:"POST",body:form,signal:abortController.signal});
       if(!response.ok||!response.body){const data=await response.json().catch(()=>({}));throw new Error(data.error||"Request failed.");}
-      const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="";
+      const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="";let writingStarted=false;
       while(true){
         const part=await reader.read();if(part.done)break;
         buffer+=decoder.decode(part.value,{stream:true});
@@ -139,7 +139,7 @@ export default function TutorChat(){
           const event=JSON.parse(line.slice(6));
           if(event.type==="status")setActivity({label:String(event.label??"Working"),status:String(event.status??"active")});
           else if(event.type==="sources")setMessages(current=>current.map(item=>item.id===assistant.id?{...item,sources:event.sources}:item));
-          else if(event.type==="token"){setActivity({label:"Writing response",status:"writing"});setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:item.content+event.token}:item));}
+          else if(event.type==="token"){if(!writingStarted){writingStarted=true;setActivity({label:"Writing response",status:"writing"});}setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:item.content+event.token}:item));}
           else if(event.type==="warning")setNotice(event.message);
           else if(event.type==="error")throw new Error(event.message);
         }
@@ -152,7 +152,7 @@ export default function TutorChat(){
         setMessages(current=>current.map(item=>item.id===assistant.id?{...item,pending:false,stopped:true}:item));
       }else{
         const message=error instanceof Error?error.message:"Something went wrong.";
-        setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:item.content?item.content+"\\n\\n"+message:message,pending:false}:item));
+        setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:item.content?item.content+"\n\n"+message:message,pending:false}:item));
       }
     }finally{
       if(abortControllerRef.current===abortController)abortControllerRef.current=null;
