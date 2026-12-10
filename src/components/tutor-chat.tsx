@@ -457,7 +457,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     if(busy)return;
     setIncognito(privateMode);
     syncConversationUrl(null);
-    setMessages([]);setConversationId("");setInput("");setFiles([]);setImageReference(undefined);setImageMode(false);setActivity(null);setActivitySteps([]);setNotice("");keepSidebarForViewport();setActivityOpen(false);textareaRef.current?.focus();
+    setMessages([]);setConversationId("");setInput("");setFiles([]);setImageReference(undefined);setImageMode(false);setWebSearchEnabled(false);setActivity(null);setActivitySteps([]);setNotice("");keepSidebarForViewport();setActivityOpen(false);textareaRef.current?.focus();
   };
   const toggleIncognito=()=>newChat(!incognito);
   const openConversation=async(id:string)=>{
@@ -465,7 +465,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     try{
       const response=await fetch("/api/conversations/"+id);
       if(!response.ok)throw new Error("Unable to open conversation");
-      const data=await response.json();syncConversationUrl(id);shouldStickToBottom.current=true;setIncognito(false);setConversationId(id);setMessages(data.messages??[]);setActivity(null);setActivitySteps([]);setActivityOpen(false);keepSidebarForViewport();
+      const data=await response.json();syncConversationUrl(id);shouldStickToBottom.current=true;setIncognito(false);setWebSearchEnabled(false);setConversationId(id);setMessages(data.messages??[]);setActivity(null);setActivitySteps([]);setActivityOpen(false);keepSidebarForViewport();
     }catch{setNotice("Conversation couldn't be opened. Check the database connection.");}
   };
   const deleteConversation=(item:HistoryItem)=>{
@@ -714,7 +714,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
                 {item.role==="assistant"?<div id={"message-export-"+item.id} className="tutor-export-surface">
                   {item.pending&&imageGenerating&&<div className="tutor-image-skeleton my-4 overflow-hidden rounded-2xl border border-white/10" style={{aspectRatio:imageAspect}} role="status" aria-label="Creating your image"><div className="tutor-image-skeleton-shimmer absolute inset-0"/><span className="absolute right-3 top-3 rounded-lg border border-white/15 bg-black/50 px-2 py-1 text-xs font-semibold tabular-nums text-white">{imageProgress}%</span><div className="tutor-image-skeleton-meta absolute inset-x-0 bottom-0 flex flex-col gap-3 px-3 pb-3 pt-10 text-xs text-neutral-200"><span className="inline-flex items-center gap-2"><LoaderCircle size={14} className="animate-spin"/> {activity?.label||"Creating your image…"}</span><span className="block h-1.5 overflow-hidden rounded-full bg-white/15"><span className="block h-full rounded-full bg-sky-300 transition-[width] duration-300" style={{width:imageProgress+"%"}}/></span></div></div>}
                   {item.pending&&!imageGenerating&&<WorkFeed activity={activity} steps={activitySteps} open={activityOpen} onToggle={toggleActivityOpen} compact={!!item.content}/>}
-                  {item.content&&<div className="message-content text-sm leading-7 text-neutral-200"><TutorMarkdown content={item.content} isStreaming={!!item.pending}/></div>}
+                  {item.content&&<div className="tutor-assistant-response message-content text-sm leading-7"><TutorMarkdown content={item.content} isStreaming={!!item.pending}/></div>}
                   {item.images?.map(image=><div key={image.id} className="tutor-generated-image my-4 w-full min-w-0 max-w-3xl overflow-hidden rounded-2xl border border-white/10">
                     <div className="relative"><Image src={image.url||image.dataUrl||""} alt={image.prompt} width={image.width} height={image.height} sizes="(max-width: 768px) 100vw, 768px" loading={item.id===messages[messages.length-1]?.id?"eager":"lazy"} unoptimized className="block h-auto max-h-[72svh] w-full object-contain"/></div>
                     <div className="flex items-center justify-between gap-3 border-t border-white/10 px-3 py-2.5"><span className="min-w-0 truncate text-[11px] text-neutral-400">{image.width} × {image.height}</span><div className="flex shrink-0 items-center gap-1"><button onClick={()=>void editGeneratedImage(image)} className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-neutral-300 hover:bg-white/10"><PenLine size={14}/> Edit</button><button onClick={()=>void downloadGeneratedImage(image)} className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-neutral-300 hover:bg-white/10"><Download size={14}/> Download</button></div></div>
