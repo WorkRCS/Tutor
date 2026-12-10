@@ -63,10 +63,11 @@ export async function POST(request:Request){
       workspace.set(path,(result.analysis??"No readable text could be extracted from this attachment.").slice(0,24_000));readOnly.add(path);
      }
      const initialPaths=new Set(workspace.keys()),operations=new Map<string,Operation>();
-     let changedChars=0,toolCalls=0,searchResult:string|null=null;
+     const readFiles=new Set<string>(),reviewedWrites=new Set<string>();
+     let changedChars=0,toolCalls=0,searchResult:string|null=null,workspaceListed=false,completionApproved=false;
      const ensureBudget=()=>{request.signal.throwIfAborted();toolCalls++;if(toolCalls>160)throw new Error("This task exceeded the safe 160-tool execution budget. Continue from the saved task history.");};
      const listFiles=tool(async({path,filter})=>{
-      ensureBudget();status("tool","Listing project files",path||"Project root");
+      ensureBudget();workspaceListed=true;status("tool","Listing project files",path||"Project root");
       const prefix=path?safePath(path):"";
       if(path&&!prefix)throw new Error("Invalid folder path.");
       const needle=(filter??"").toLowerCase();
@@ -75,12 +76,14 @@ export async function POST(request:Request){
       for(const file of matches){const parts=file.split("/");for(let index=1;index<parts.length;index++)directories.add(parts.slice(0,index).join("/"));}
       return JSON.stringify({directories:[...directories].slice(0,250),files:matches.slice(0,500),totalFiles:matches.length});
      },{name:"list_workspace_files",description:"List files and folders inside the user-selected project. Use before inspecting an unfamiliar project. Never request files outside this workspace.",schema:z.object({path:z.string().optional(),filter:z.string().optional()})});
-     const readFile=tool(async({path})=>{
+     const readFile=tool(async({path,full})=>{
       ensureBudget();const safe=safePath(path);if(!safe)throw new Error("This path is protected or outside the selected workspace.");
       const content=workspace.get(safe);if(content===undefined)throw new Error("File not found: "+safe);
-      status("tool","Reading "+safe,content.length+" characters");
-      return content.length>18_000?content.slice(0,18_000)+"\n\n[Truncated. Use search_files to locate a focused section.]":content;
-     },{name:"read_file",description:"Read a relevant text file from the project. Protected secrets and dependency/generated folders are unavailable. Avoid reading unrelated files.",schema:z.object({path:z.string().min(1).max(500)})});
+      readFiles.add(safe);
+      if(full&&operations.get(safe)?.type==="write")reviewedWrites.add(safe);
+      status("tool","Reading "+safe,content.length+" characters"+(full?" · full file":""));
+      return !full&&content.length>18_000?content.slice(0,18_000)+"\n\n[Truncated. Call read_file again with full=true to inspect the complete file.]":content;
+     },{name:"read_file",description:"Read a relevant text file from the project. Use full=true to read the entire file, especially after editing it for final verification. Protected secrets and dependency/generated folders are unavailable.",schema:z.object({path:z.string().min(1).max(500),full:z.boolean().optional()})});
      const searchFiles=tool(async({query,path})=>{
       ensureBudget();const needle=query.toLowerCase();if(!needle.trim())throw new Error("Enter a search term.");
       const prefix=path?safePath(path):"";if(path&&!prefix)throw new Error("Invalid search folder.");
@@ -102,10 +105,11 @@ export async function POST(request:Request){
       if(readOnly.has(safe))throw new Error("Uploaded reference attachments are read-only.");
       if(content.length>MAX_FILE_CHARS)throw new Error("This text file exceeds the 240 KB editing limit.");
       const previous=operations.get(safe);
-      if(!previous&&operations.size>=MAX_OPERATIONS)throw new Error("The task reached the 45-operation limit.");
+      if(!previous&&operations.size>=MAX_OPERATIONS)throw new Error("The task reached the safe "+MAX_OPERATIONS+" staged-operation limit.");
       const previousSize=previous?.type==="write"?previous.content.length:0,nextSize=changedChars-previousSize+content.length;
       if(nextSize>MAX_CHANGED_CHARS)throw new Error("Staged changes exceed the 850 KB safety limit.");
       changedChars=nextSize;
+      completionApproved=false;reviewedWrites.delete(safe);
       const created=!initialPaths.has(safe);workspace.set(safe,content);operations.set(safe,{type:"write",path:safe,content,created});
       status("tool",created?"Creating "+safe:"Updating "+safe,content.length+" characters staged");
       return JSON.stringify({ok:true,path:safe,action:created?"created":"updated",characters:content.length,staged:true});
@@ -114,18 +118,41 @@ export async function POST(request:Request){
       ensureBudget();const safe=safePath(path);if(!safe)throw new Error("Refusing to delete a protected or out-of-workspace path.");
       if(readOnly.has(safe))throw new Error("Uploaded attachments cannot be deleted.");
       if(!workspace.has(safe))throw new Error("File does not exist: "+safe);
-      workspace.delete(safe);
+      if(!readFiles.has(safe))throw new Error("Read this file before deleting it so the change is deliberate.");
+      const previous=operations.get(safe);if(previous?.type==="write")changedChars=Math.max(0,changedChars-previous.content.length);
+      completionApproved=false;reviewedWrites.delete(safe);workspace.delete(safe);
       if(!initialPaths.has(safe))operations.delete(safe);else operations.set(safe,{type:"delete",path:safe});
       status("tool","Staging deletion: "+safe,"This file is only removed if you approve the staged changes");
       return JSON.stringify({ok:true,path:safe,staged:true,requiresUserApproval:true});
      },{name:"delete_file",description:"Stage deletion of one file in the selected project. Never delete directories recursively. User approval is required before disk changes.",schema:z.object({path:z.string().min(1).max(500)})});
      const createDirectory=tool(async({path})=>{
       ensureBudget();const safe=safePath(path);if(!safe)throw new Error("Refusing to create a protected or invalid folder.");
-      if(!operations.has("dir:"+safe)&&operations.size>=MAX_OPERATIONS)throw new Error("The task reached the 45-operation limit.");
-      operations.set("dir:"+safe,{type:"mkdir",path:safe});status("tool","Creating folder: "+safe,"Folder staged for review");
+      if(!operations.has("dir:"+safe)&&operations.size>=MAX_OPERATIONS)throw new Error("The task reached the safe "+MAX_OPERATIONS+" staged-operation limit.");
+      completionApproved=false;operations.set("dir:"+safe,{type:"mkdir",path:safe});status("tool","Creating folder: "+safe,"Folder staged for review");
       return JSON.stringify({ok:true,path:safe,staged:true});
      },{name:"create_directory",description:"Stage a folder inside the selected project. It is created only when the user applies the reviewed changes.",schema:z.object({path:z.string().min(1).max(500)})});
-     const tools:StructuredTool[]=[listFiles,readFile,searchFiles,writeFile,deleteFile,createDirectory];
+     const finishTask=tool(async({criteria,remaining})=>{
+      ensureBudget();
+      const issues:string[]=[];
+      if(!workspaceListed)issues.push("List the selected workspace before finishing.");
+      if(!criteria.length)issues.push("Provide an acceptance checklist derived from the user's request.");
+      const incomplete=criteria.filter(item=>!item.complete);
+      if(incomplete.length)issues.push("Incomplete criteria: "+incomplete.map(item=>item.criterion).join("; "));
+      if(remaining.length)issues.push("Remaining work: "+remaining.join("; "));
+      const unreviewed=[...operations.values()].filter((item):item is Extract<Operation,{type:"write"}>=>item.type==="write"&&!reviewedWrites.has(item.path));
+      if(unreviewed.length)issues.push("Read the full contents after the last edit for: "+unreviewed.map(item=>item.path).join(", "));
+      const unreadDeletes=[...operations.values()].filter(item=>item.type==="delete"&&!readFiles.has(item.path));
+      if(unreadDeletes.length)issues.push("Inspect before deleting: "+unreadDeletes.map(item=>item.path).join(", "));
+      if(issues.length){
+       completionApproved=false;
+       status("review","More work is required",issues.join(" · "));
+       return JSON.stringify({accepted:false,continueWorking:true,issues});
+      }
+      completionApproved=true;
+      status("review","Acceptance checklist passed","The agent reviewed its staged files and reported all requested criteria complete.");
+      return JSON.stringify({accepted:true,criteriaReviewed:criteria.length,stagedOperations:operations.size,note:"Implementation review passed. Local terminal checks, when available, are reported separately by the client."});
+     },{name:"finish_task",description:"Mandatory final completion gate. Call only after implementing the user's entire request, listing the workspace, and rereading every changed file with read_file(full=true). Provide a checklist for every user requirement with evidence; leave remaining empty only when all are actually complete. The tool rejects incomplete work and tells you what to do next. This tool does not claim terminal tests ran.",schema:z.object({criteria:z.array(z.object({criterion:z.string().min(3).max(500),complete:z.boolean(),evidence:z.string().min(8).max(1200)})).min(1).max(30),remaining:z.array(z.string().min(1).max(500)).max(30)})});
+     const tools:StructuredTool[]=[listFiles,readFile,searchFiles,writeFile,deleteFile,createDirectory,finishTask];
      const sources:ChatSource[]=[];
      if(webSearchEnabled){
       const searchTool=tool(async({query})=>{
@@ -146,19 +173,22 @@ export async function POST(request:Request){
       "Tools available in this agent request: list files, read file, search file contents, create/update a text file, delete one file, create a directory, and optionally one web lookup. The browser-connected local runner is a separate device capability; do not claim to run shell commands unless the client actually runs them and returns the output. Never invent terminal, browser, build, or test results.",
       "All paths must be relative to the selected workspace root. Never use absolute paths or parent traversal. Do not access .env, credentials, private keys, dependency folders, Git metadata or generated files. Uploaded attachments are read-only.",
       "Do not delete directories recursively. Preserve unrelated user changes. Keep edits focused and stage operations for the user to review and apply.",
-      "Treat the user request as an acceptance checklist. Do not stop after a plan or partial implementation. Work through every requirement that can be completed with available tools, inspect final changed files for consistency, and keep going through tool rounds until all feasible acceptance criteria are implemented. If a requirement cannot be tested because no terminal is connected, state that clearly rather than claiming success. Finish with a formatted Markdown summary in the user's language: changes, files touched, verification and remaining blockers. Never claim changes are already on disk.",
+      "Treat the user request as a strict acceptance checklist. Do not stop after a plan or partial implementation. The graph will reject a final answer until you call finish_task and its checks pass. Use list_workspace_files first, inspect relevant files, implement every feasible requirement, then reread every changed file with read_file(full=true). Call finish_task with every user requirement, evidence for each completed criterion, and an empty remaining list. If finish_task rejects the checklist, continue editing and verifying; do not repeat a summary. If a requirement is genuinely blocked by missing device access or unsupported files, explain the exact blocker in the checklist rather than pretending it is done. Finish with a formatted Markdown summary in the user's language: changes, files touched, actual verification and remaining blockers. Never claim changes are already on disk.",
       "Workspace paths (names only; use tools to read contents):\n"+pathList.slice(0,500).join("\n")
      ].join("\n\n");
      const candidates=await getAIEngineCandidates(effort);
      status("thinking","Connecting the configured coding brain",effort.toUpperCase()+" effort · "+candidates.length+" model candidates");
-     const agent=createTutorAgent(candidates,tools,token=>send({type:"token",token}),(label,kind="thinking",detail)=>status(kind,label,detail),()=>send({type:"reset"}));
+     const agent=createTutorAgent(candidates,tools,token=>send({type:"token",token}),(label,kind="thinking",detail)=>status(kind,label,detail),()=>send({type:"reset"}),()=>completionApproved);
      await agent.invoke({messages:[new SystemMessage(system),new HumanMessage(task)]},{recursionLimit:120,signal:request.signal});
      request.signal.throwIfAborted();
+     if(!completionApproved)throw new Error("The coding agent stopped before passing its acceptance checklist.");
      const staged=[...operations.values()];
      if(staged.length)send({type:"changes",operations:staged});
      send({type:"done",changedFiles:staged.length,sources});
     }catch(error){
      if(request.signal.aborted||(error instanceof Error&&error.name==="AbortError"))return;
+     const partialChanges=[...operations.values()];
+     if(partialChanges.length)send({type:"changes",operations:partialChanges});
      logTutorError(diagnosticId,"coding agent",error);
      send({type:"error",message:safeTutorError(error,"coding agent",diagnosticId),diagnosticId});
     }finally{clearInterval(heartbeat);try{controller.close();}catch{}}
