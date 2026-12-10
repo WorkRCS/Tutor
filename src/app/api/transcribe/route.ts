@@ -1,6 +1,7 @@
 import {NextResponse} from "next/server";
 import Groq from "groq-sdk";
 import {env,requireEnv} from "@/lib/config/env";
+import {logTutorError} from "@/lib/core/error-handler";
 
 export const runtime="nodejs";
 export const maxDuration=30;
@@ -24,6 +25,7 @@ async function getTranscriptionModels(client:Groq):Promise<string[]>{
 }
 
 export async function POST(request:Request){
+  const diagnosticId=crypto.randomUUID().slice(0,8);
   try{
     const apiKey=requireEnv(env.groqApiKey,"GROQ_API_KEY");
     const form=await request.formData();
@@ -54,7 +56,8 @@ export async function POST(request:Request){
       }
     }
     throw lastError??new Error("No compatible speech model is available.");
-  }catch{
-    return NextResponse.json({error:"Tutor could not transcribe this recording. Check the connection and try again."},{status:503});
+  }catch(error){
+    logTutorError(diagnosticId,"audio transcription",error);
+    return NextResponse.json({error:"Tutor could not transcribe this recording. Check the connection and try again.",diagnosticId},{status:503});
   }
 }
