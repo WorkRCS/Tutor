@@ -478,12 +478,12 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const generateImageFromPrompt=async(prompt:string)=>{
     const user:UiMessage={id:crypto.randomUUID(),role:"user",content:"🎨 "+prompt,createdAt:new Date().toISOString()};
     const assistant:UiMessage={id:crypto.randomUUID(),role:"assistant",content:"",createdAt:new Date().toISOString(),pending:true};
-    setMessages(current=>[...current,user,assistant]);setInput("");setImageMode(false);setBusy(true);setNotice("");
+    const imageConversationId=conversationId||crypto.randomUUID();setConversationId(imageConversationId);if(!incognito)syncConversationUrl(imageConversationId);setMessages(current=>[...current,user,assistant]);setInput("");setImageMode(false);setBusy(true);setNotice("");
     setActivity({label:"Preparing image",status:"active",kind:"preparing",detail:"Choosing the canvas size from your prompt"});
     setActivitySteps([{id:"image-prepare",label:"Preparing image",status:"active",kind:"preparing"}]);
     shouldStickToBottom.current=true;
     try{
-      const response=await fetch("/api/images/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,conversationId,incognito})});
+      const response=await fetch("/api/images/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,conversationId:imageConversationId,incognito})});
       const data=await response.json();
       if(!response.ok)throw new Error(data.error||"Image generation failed.");
       const generated=data.image as {id:string;prompt:string;model:string;mimeType:string;width:number;height:number;createdAt:string;url:string};
@@ -788,7 +788,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
         <div className="tutor-settings-section mt-5 border-t border-white/[0.07] pt-4">
           <div className="flex items-center justify-between gap-3">
             <div><p className="flex items-center gap-2 text-sm font-medium text-neutral-200"><Settings2 size={16}/> Service connections</p><p className="mt-1 text-[11px] text-neutral-500">Check the credentials and backend services used by Tutor.</p></div>
-            <button disabled={healthLoading} onClick={()=>void checkServices()} className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-white/10 px-3 py-2 text-xs text-neutral-200 transition hover:bg-white/[0.07] disabled:opacity-50">{healthLoading?<LoaderCircle size={14} className="animate-spin"/>:<RefreshCw size={14}/ >}{healthLoading?"Checking…":"Check now"}</button>
+            <button disabled={healthLoading} onClick={()=>void checkServices()} className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-white/10 px-3 py-2 text-xs text-neutral-200 transition hover:bg-white/[0.07] disabled:opacity-50">{healthLoading?<LoaderCircle size={14} className="animate-spin"/>:<RefreshCw size={14}/>}{healthLoading?"Checking…":"Check now"}</button>
           </div>
           {healthChecks.length>0&&<div className="mt-3 space-y-2">
             {healthChecks.map(item=><div key={item.id} className="flex items-start gap-2 rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2.5">
