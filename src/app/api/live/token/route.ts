@@ -6,6 +6,7 @@ import {logTutorError,safeTutorError} from "@/lib/core/error-handler";
 export const runtime="nodejs";
 
 type GeminiModelInfo={name?:string;supportedGenerationMethods?:string[]};
+const LIVE_VOICES=["Zephyr","Puck","Charon","Kore","Fenrir","Leda","Orus","Aoede","Callirrhoe","Autonoe","Enceladus","Iapetus","Umbriel","Algieba","Despina","Erinome","Algenib","Rasalgethi","Laomedeia","Achernar","Alnilam","Schedar","Gacrux","Pulcherrima","Achird","Zubenelgenubi","Vindemiatrix","Sadachbia","Sadaltager","Sulafat"];
 let cachedLiveModels:{expiresAt:number;models:string[]}|null=null;
 
 async function listLiveModels(apiKey:string):Promise<string[]>{
@@ -37,7 +38,8 @@ export async function POST(request:Request){
   const diagnosticId=crypto.randomUUID().slice(0,8);
   try{
     const apiKey=requireEnv(env.geminiApiKey,"GEMINI_API_KEY");
-    const body=await request.json().catch(()=>({})) as {excludeModels?:unknown};
+    const body=await request.json().catch(()=>({})) as {excludeModels?:unknown;voiceName?:unknown};
+    const voiceName=typeof body.voiceName==="string"&&LIVE_VOICES.includes(body.voiceName)?body.voiceName:"Kore";
     const excluded=new Set(Array.isArray(body.excludeModels)?body.excludeModels.filter((item):item is string=>typeof item==="string"):[]);
     const preferred=[env.geminiLiveModel,"gemini-4-live","gemini-3.8-live"];
     const available=await listLiveModels(apiKey);
@@ -62,6 +64,7 @@ export async function POST(request:Request){
               config:{
                 inputAudioTranscription:{},
                 outputAudioTranscription:{},
+                speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName}}},
                 systemInstruction:"You are Tutor, a warm, accurate real-time voice assistant. Answer in the user's language. Use web_search only when recent facts or external verification are needed.",
                 tools:[{functionDeclarations:[{
                   name:"web_search",
@@ -73,7 +76,7 @@ export async function POST(request:Request){
           }
         });
         cachedLiveModels={expiresAt:Date.now()+45_000,models:[model,...fallbackCandidates.filter(item=>item!==model)]};
-        return NextResponse.json({token:token.name,model,fallback:index>0});
+        return NextResponse.json({token:token.name,model,fallback:index>0,voiceName});
       }catch(error){
         lastError=error;
         logTutorError(diagnosticId,"Live voice model "+model,error);
