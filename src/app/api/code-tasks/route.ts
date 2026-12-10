@@ -24,7 +24,7 @@ function parseTask(body:unknown):Omit<CodeTaskDocument,"createdAt"|"updatedAt"|"
     if(item.type==="write"&&typeof item.content==="string"&&item.content.length<=240000){
       operationBytes+=Buffer.byteLength(item.content,"utf8");
       if(operationBytes>1_500_000)break;
-      operations.push({type:"write",path,content:item.content,created:item.created===true});
+      operations.push({type:"write",path,content:item.content,created:item.created===true,...(item.saved===true?{saved:true}:{})});
     }else if(item.type==="delete")operations.push({type:"delete",path});
     else if(item.type==="mkdir")operations.push({type:"mkdir",path});
   }

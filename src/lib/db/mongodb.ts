@@ -143,7 +143,7 @@ export async function listConversations(limit=40){
 
 export type CodeTaskMessage={id:string;role:"user"|"assistant";content:string;createdAt?:string};
 export type CodeTaskStep={id:string;label:string;detail?:string;kind:string;status:"active"|"complete"|"error"};
-export type CodeTaskOperation={type:"write";path:string;content:string;created:boolean}|{type:"delete";path:string}|{type:"mkdir";path:string};
+export type CodeTaskOperation={type:"write";path:string;content:string;created:boolean;saved?:boolean}|{type:"delete";path:string}|{type:"mkdir";path:string};
 export type CodeTaskSnapshotFile={path:string;content:string;size:number};
 export interface CodeTaskDocument extends Document {
   id:string;
