@@ -1,5 +1,7 @@
 "use client";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import {ArrowLeft,ArrowUp,AudioLines,BrainCircuit,Check,ChevronDown,ChevronRight,CircleAlert,Code2,FileCode2,Folder,FolderOpen,FolderPlus,Globe2,LoaderCircle,Mic,MicOff,Paperclip,RefreshCw,Search,ShieldCheck,Sparkles,TerminalSquare,Trash2,X} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import type {ChatSource} from "@/lib/types";
@@ -10,6 +12,9 @@ type AgentStep={id:string;label:string;detail?:string;kind:string;status:"active
 type FileLike={kind:"file";name:string;getFile:()=>Promise<File>;createWritable:()=>Promise<{write:(value:string)=>Promise<void>;close:()=>Promise<void>}>};
 type DirectoryLike={kind:"directory";name:string;entries:()=>AsyncIterable<[string,DirectoryLike|FileLike]>;getDirectoryHandle:(name:string,options?:{create?:boolean})=>Promise<DirectoryLike>;getFileHandle:(name:string,options?:{create?:boolean})=>Promise<FileLike>;removeEntry:(name:string,options?:{recursive?:boolean})=>Promise<void>};
 type Props={onExit:()=>void;theme:"system"|"light"|"dark";onOpenLive:()=>void;liveOpen:boolean;onCloseLive:()=>void;webSearchEnabled:boolean;thinkingEnabled:boolean};
+type LocalTestResult={script:string;ok:boolean;exitCode:number;output:string};
+const LOCAL_RUNNER_URL="http://127.0.0.1:43178";
+async function localRunnerRequest(path:string,body?:Record<string,unknown>){const response=await fetch(LOCAL_RUNNER_URL+path,{method:body?"POST":"GET",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined,cache:"no-store"});const data=await response.json().catch(()=>({error:"The local runner returned an unreadable response."})) as Record<string,unknown>;if(!response.ok)throw new Error(String(data.error??"Could not reach the local runner."));return data;}
 const OMIT_DIRS=new Set([".git","node_modules",".next","dist","build","out","coverage",".turbo",".vercel",".cache","vendor","venv",".venv","__pycache__"]);
 const OMIT_FILES=[/(^|\/)\.env(?:$|\.)/i,/\.pem$/i,/\.key$/i,/id_rsa/i,/id_ed25519/i,/(^|\/)\.npmrc$/i,/(?:secret|credentials|service[-_]?account|private[-_]?key)/i,/\.(?:p12|pfx|keystore|jks|sqlite|db)$/i];
 const TEXT_EXTS=new Set(["txt","md","mdx","json","jsonc","yaml","yml","toml","xml","html","htm","css","scss","sass","less","js","jsx","mjs","cjs","ts","tsx","mts","cts","vue","svelte","astro","php","py","pyi","rb","go","rs","java","kt","kts","scala","cs","fs","fsx","vb","cpp","cc","c","h","hpp","hh","sql","sh","bash","zsh","ps1","bat","cmd","graphql","gql","proto","swift","dart","ex","exs","erl","hs","lua","r","jl","pl","clj","elm","sol","tf","hcl","ini","cfg","conf","properties","gradle","lock","gitignore","gitattributes","editorconfig","prettierrc","eslintrc","babelrc"]);
@@ -20,12 +25,13 @@ function virtualChanges(files:WorkspaceFile[],ops:Operation[]){const map=new Map
 function sizeText(size:number){return size<1024?size+" B":size<1048576?(size/1024).toFixed(1)+" KB":(size/1048576).toFixed(1)+" MB";}
 
 export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseLive,webSearchEnabled,thinkingEnabled}:Props){
- const root=useRef<DirectoryLike|null>(null),recorder=useRef<MediaRecorder|null>(null),media=useRef<MediaStream|null>(null),chunks=useRef<Blob[]>([]),uploadRef=useRef<HTMLInputElement>(null);
+ const root=useRef<DirectoryLike|null>(null),recorder=useRef<MediaRecorder|null>(null),media=useRef<MediaStream|null>(null),chunks=useRef<Blob[]>([]),uploadRef=useRef<HTMLInputElement>(null),previewFrame=useRef<HTMLIFrameElement|null>(null);
  const [folder,setFolder]=useState(""),[files,setFiles]=useState<WorkspaceFile[]>([]),[activePath,setActivePath]=useState(""),[editor,setEditor]=useState(""),[ops,setOps]=useState<Operation[]>([]);
  const [filter,setFilter]=useState(""),[task,setTask]=useState(""),[effort,setEffort]=useState<"low"|"medium"|"high">("medium"),[search,setSearch]=useState(webSearchEnabled);
  const [messages,setMessages]=useState<AgentMessage[]>([]),[steps,setSteps]=useState<AgentStep[]>([]),[sources,setSources]=useState<ChatSource[]>([]),[attachments,setAttachments]=useState<File[]>([]);
  const [busy,setBusy]=useState(false),[scanning,setScanning]=useState(false),[applying,setApplying]=useState(false),[recording,setRecording]=useState(false),[transcribing,setTranscribing]=useState(false),[notice,setNotice]=useState("");
  const [expanded,setExpanded]=useState(true),[reviewOpen,setReviewOpen]=useState(true),[sideTab,setSideTab]=useState<"files"|"changes">("files"),[mobileTab,setMobileTab]=useState<"files"|"editor"|"agent">("editor");
+ const [rightTab,setRightTab]=useState<"agent"|"browser"|"terminal">("agent"),[runnerConnected,setRunnerConnected]=useState(false),[runnerSession,setRunnerSession]=useState(""),[runnerBusy,setRunnerBusy]=useState(false),[runnerInstalled,setRunnerInstalled]=useState(false),[previewUrl,setPreviewUrl]=useState(""),[runnerLogs,setRunnerLogs]=useState<string[]>([]),[testResults,setTestResults]=useState<LocalTestResult[]>([]),[runnerNotice,setRunnerNotice]=useState("");
  const changedPaths=useMemo(()=>new Set(ops.map(op=>op.path)),[ops]);
  const summary=useMemo(()=>ops.reduce((acc,op)=>{acc[op.type]=(acc[op.type]??0)+1;return acc;},{} as Record<string,number>),[ops]);
 
@@ -55,6 +61,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
   }catch(error){if(error instanceof Error&&error.name==="AbortError")return;setNotice(error instanceof Error?error.message:"Folder access was not granted.");}
  },[scan]);
  useEffect(()=>()=>{try{recorder.current?.stop();}catch{}media.current?.getTracks().forEach(track=>track.stop());},[]);
+ useEffect(()=>{const receive=(event:MessageEvent)=>{const data=event.data as {source?:string;type?:string;detail?:Record<string,unknown>}|null;if(!data||data.source!=="tutorx-local-preview")return;const detail=data.detail??{};const line=data.type==="autofill-result"?"Auto-filled "+String(detail.filled??0)+" field(s); skipped "+String(detail.skipped??0)+".":data.type==="preview-ready"?"Browser preview ready: "+String(detail.title??detail.url??"loaded"):String(data.type??"browser event")+": "+String(detail.message??detail.url??"");if(line)setRunnerLogs(current=>[...current.slice(-80),line]);};window.addEventListener("message",receive);return()=>window.removeEventListener("message",receive);},[]);
 
  const refresh=async()=>{if(root.current)await scan(root.current);};
  const apply=async()=>{
@@ -70,31 +77,103 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
   }catch(error){setNotice(error instanceof Error?error.message:"Some changes could not be applied. Your staged changes are still available.");}
   finally{setApplying(false);}
  };
+ const syncRunnerWorkspace=async(snapshot:WorkspaceFile[])=>{
+  const result=await localRunnerRequest("/workspace",{rootLabel:folder,files:snapshot.map(file=>({path:file.path,content:file.content}))});
+  const sessionId=String(result.sessionId??"");if(!sessionId)throw new Error("The local runner did not create a test workspace.");
+  setRunnerSession(sessionId);setRunnerConnected(true);setRunnerInstalled(false);
+  return sessionId;
+ };
+ const runWorkspaceChecks=async(snapshot:WorkspaceFile[]):Promise<LocalTestResult[]>=>{
+  setRunnerBusy(true);setRunnerNotice("Syncing selected project to the local test sandbox…");setRightTab("terminal");setMobileTab("agent");
+  setRunnerLogs(current=>[...current,"--- Syncing workspace snapshot ---"]);
+  try{
+   const sessionId=await syncRunnerWorkspace(snapshot);
+   setRunnerNotice("Installing project dependencies in the temporary sandbox…");
+   const install=await localRunnerRequest("/install",{sessionId});
+   const installOutput=String(install.output??"");
+   setRunnerLogs(current=>[...current,"$ npm install --ignore-scripts",installOutput||"Dependency install finished."]);
+   if(install.ok!==true){setRunnerInstalled(false);setRunnerNotice("Dependency installation failed. See terminal output.");return [{script:"install",ok:false,exitCode:Number(install.exitCode??1),output:installOutput}];}
+   setRunnerInstalled(true);
+   let manifest:{scripts?:Record<string,string>}={};
+   try{const pkg=snapshot.find(file=>file.path==="package.json");if(pkg)manifest=JSON.parse(pkg.content) as {scripts?:Record<string,string>};}catch{}
+   const preferred=["typecheck","lint","test","test:e2e","build"];
+   const scripts=preferred.filter(name=>typeof manifest.scripts?.[name]==="string");
+   if(!scripts.length){setRunnerNotice("Dependencies installed. No standard typecheck, lint, test or build scripts were declared in package.json.");return [];}
+   const results:LocalTestResult[]=[];
+   for(const script of scripts){
+    setRunnerNotice("Running npm run "+script+" …");
+    setRunnerLogs(current=>[...current,"","$ npm run "+script]);
+    const result=await localRunnerRequest("/run",{sessionId,script});
+    const item:LocalTestResult={script,ok:result.ok===true,exitCode:Number(result.exitCode??1),output:String(result.output??"")};
+    results.push(item);setRunnerLogs(current=>[...current,item.output||("Exit code "+item.exitCode)]);
+   }
+   setTestResults(results);
+   const passed=results.filter(item=>item.ok).length,failed=results.length-passed;
+   setRunnerNotice(failed?passed+" check(s) passed; "+failed+" failed. Tutor X will send the failure output into an automatic repair pass.":passed+" project check(s) passed.");
+   return results;
+  }catch(error){const message=error instanceof Error?error.message:"Local terminal checks failed.";setRunnerNotice(message);setRunnerLogs(current=>[...current,message]);return [{script:"local runner",ok:false,exitCode:1,output:message}];}
+  finally{setRunnerBusy(false);}
+ };
+ const startPreview=async()=>{
+  if(runnerBusy)return;setRunnerBusy(true);setRunnerNotice("Preparing a local preview from the selected project…");
+  try{
+   let sessionId=runnerSession;
+   if(!runnerConnected||!sessionId)sessionId=await syncRunnerWorkspace(virtualChanges(files,ops));
+   if(!runnerInstalled){setRunnerNotice("Installing dependencies in the temporary sandbox…");const install=await localRunnerRequest("/install",{sessionId});setRunnerLogs(current=>[...current,String(install.output??"")]);if(install.ok!==true)throw new Error("Dependency installation failed. See Terminal tab.");setRunnerInstalled(true);}
+   const result=await localRunnerRequest("/preview/start",{sessionId});
+   if(result.ok!==true)throw new Error(String(result.error??"The preview server did not start."));
+   const url=String(result.url??"");setPreviewUrl(url);setRightTab("browser");setRunnerNotice("Preview is running from the isolated local test copy.");setRunnerConnected(true);
+  }catch(error){setRunnerNotice(error instanceof Error?error.message:"Could not start local preview.");setRunnerLogs(current=>[...current,error instanceof Error?error.message:"Preview failed."]);}
+  finally{setRunnerBusy(false);}
+ };
+ const connectRunner=async()=>{
+  setRunnerBusy(true);setRunnerNotice("Connecting to the local device runner…");
+  try{const result=await localRunnerRequest("/health");if(result.ok!==true)throw new Error("Local runner health check failed.");setRunnerConnected(true);setRunnerNotice("Connected to the local runner on this device. Test and preview jobs use temporary project copies.");setRightTab("terminal");}
+  catch(error){const message=error instanceof Error?error.message:"Could not connect to the local runner.";setRunnerConnected(false);setRunnerNotice(message+" Start npm run tutorx:bridge on this device; for a hosted Tutor page, allow its exact origin in TUTORX_ALLOWED_ORIGIN.");}
+  finally{setRunnerBusy(false);}
+ };
+ const runAgentPass=async(prompt:string,snapshot:WorkspaceFile[],assistantId:string,filesToAttach:File[]=[]):Promise<Operation[]>=>{
+  const form=new FormData();form.set("task",prompt);form.set("effort",effort);form.set("webSearch",String(search));form.set("workspace",JSON.stringify(snapshot.map(file=>({path:file.path,content:file.content}))));filesToAttach.forEach(file=>form.append("attachments",file));
+  const response=await fetch("/api/code-agent",{method:"POST",body:form});
+  if(!response.ok||!response.body){const data=await response.json().catch(()=>({}));throw new Error(String(data.error??"The coding agent could not start."));}
+  const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="",taskOperations:Operation[]=[];
+  const process=(raw:string)=>{
+   const line=raw.split(/\r?\n/).find(value=>value.startsWith("data:"));if(!line)return;
+   let event:Record<string,unknown>;try{event=JSON.parse(line.slice(5).trim()) as Record<string,unknown>;}catch{return;}
+   if(event.type==="status"){const step:AgentStep={id:crypto.randomUUID(),label:String(event.label??"Working"),detail:typeof event.detail==="string"?event.detail:undefined,kind:String(event.kind??"tool"),status:"active"};setSteps(current=>[...current.map(item=>item.status==="active"?{...item,status:"complete" as const}:item),step]);}
+   else if(event.type==="token")setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:item.content+String(event.token??"")}:item));
+   else if(event.type==="reset")setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:""}:item));
+   else if(event.type==="sources")setSources(Array.isArray(event.sources)?event.sources as ChatSource[]:[]);
+   else if(event.type==="changes"){const incoming=Array.isArray(event.operations)?event.operations as Operation[]:[];taskOperations=mergeOps(taskOperations,incoming);setOps(current=>mergeOps(current,incoming));setFiles(current=>virtualChanges(current,incoming));if(incoming.length)setNotice(incoming.length+" staged operation(s). Review before applying to disk.");}
+   else if(event.type==="error")throw new Error(String(event.message??"The coding agent failed."));
+   else if(event.type==="done")setSteps(current=>current.map(item=>item.status==="active"?{...item,status:"complete"}:item));
+  };
+  while(true){const {done,value}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});const frames=buffer.split(/\r?\n\r?\n/);buffer=frames.pop()??"";for(const frame of frames)process(frame);}
+  if(buffer.trim())process(buffer);
+  return taskOperations;
+ };
  const send=async()=>{
   const prompt=task.trim();if(!prompt||busy)return;if(!root.current){setNotice("Open a project folder first so the agent has a clearly scoped workspace.");return;}
   setBusy(true);setNotice("");setSources([]);
-  const userId=crypto.randomUUID(),assistantId=crypto.randomUUID();
+  const userId=crypto.randomUUID(),assistantId=crypto.randomUUID(),initialSnapshot=virtualChanges(files,ops),initialOps=[...ops];
   setMessages(current=>[...current,{id:userId,role:"user",content:prompt},{id:assistantId,role:"assistant",content:""}]);
   setTask("");setSteps([{id:crypto.randomUUID(),label:"Preparing workspace context",detail:files.length+" files · "+folder,kind:"preparing",status:"active"}]);setExpanded(true);
   try{
-   const form=new FormData();form.set("task",prompt);form.set("effort",effort);form.set("webSearch",String(search));form.set("workspace",JSON.stringify(files.map(file=>({path:file.path,content:file.content}))));attachments.forEach(file=>form.append("attachments",file));
-   const response=await fetch("/api/code-agent",{method:"POST",body:form});
-   if(!response.ok||!response.body){const data=await response.json().catch(()=>({}));throw new Error(data.error||"The coding agent could not start.");}
-   const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="";
-   const process=(raw:string)=>{
-    const line=raw.split(/\r?\n/).find(value=>value.startsWith("data:"));if(!line)return;
-    let event:Record<string,unknown>;try{event=JSON.parse(line.slice(5).trim()) as Record<string,unknown>;}catch{return;}
-    if(event.type==="status"){const step:AgentStep={id:crypto.randomUUID(),label:String(event.label??"Working"),detail:typeof event.detail==="string"?event.detail:undefined,kind:String(event.kind??"tool"),status:"active"};setSteps(current=>[...current.map(item=>item.status==="active"?{...item,status:"complete" as const}:item),step]);}
-    else if(event.type==="token")setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:item.content+String(event.token??"")}:item));
-    else if(event.type==="reset")setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:""}:item));
-    else if(event.type==="sources")setSources(Array.isArray(event.sources)?event.sources as ChatSource[]:[]);
-    else if(event.type==="changes"){const incoming=Array.isArray(event.operations)?event.operations as Operation[]:[];setOps(current=>mergeOps(current,incoming));setFiles(current=>virtualChanges(current,incoming));if(incoming.length)setNotice(incoming.length+" staged operation(s). Review before applying to disk.");}
-    else if(event.type==="error")throw new Error(String(event.message??"The coding agent failed."));
-    else if(event.type==="done")setSteps(current=>current.map(item=>item.status==="active"?{...item,status:"complete"}:item));
-   };
-   while(true){const {done,value}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});const frames=buffer.split(/\r?\n\r?\n/);buffer=frames.pop()??"";for(const item of frames)process(item);}
-   if(buffer.trim())process(buffer);
-   setMessages(current=>current.map(item=>item.id===assistantId&&!item.content.trim()?{...item,content:"The task completed. Review the staged changes before applying them."}:item));
+   const firstOps=await runAgentPass(prompt,initialSnapshot,assistantId,attachments);
+   let allOps=mergeOps(initialOps,firstOps),currentSnapshot=virtualChanges(initialSnapshot,firstOps);
+   if(runnerConnected&&firstOps.length){
+    setSteps(current=>[...current,{id:crypto.randomUUID(),label:"Running real project checks on this device",detail:"Installing dependencies in a temporary copy, then running the project's declared checks.",kind:"terminal",status:"active"}]);
+    const checks=await runWorkspaceChecks(currentSnapshot),failures=checks.filter(item=>!item.ok);
+    if(failures.length){
+     const repairId=crypto.randomUUID();
+     setMessages(current=>[...current,{id:repairId,role:"assistant",content:"The local test runner found errors. I am sending the logs back to the coding agent for one automatic repair pass."}]);
+     const failureText=failures.map(item=>"\n--- "+item.script+" (exit "+item.exitCode+") ---\n"+item.output.slice(-9000)).join("\n");
+     const repairPrompt="Run an automatic repair pass for the preceding coding task. The project checks on the user's local sandbox failed. Diagnose the actual errors from these logs, inspect the relevant project files using tools, and fix the root cause. Preserve the original task requirements. Do not claim a test passed; the UI will run the checks again after your changes.\n\nOriginal task:\n"+prompt+"\n\nLocal test failures:\n"+failureText;
+     const repairOps=await runAgentPass(repairPrompt,currentSnapshot,repairId,[]);
+     if(repairOps.length){allOps=mergeOps(allOps,repairOps);currentSnapshot=virtualChanges(currentSnapshot,repairOps);setSteps(current=>[...current,{id:crypto.randomUUID(),label:"Re-running checks after automatic repair",detail:"Verifying the latest staged files.",kind:"terminal",status:"active"}]);await runWorkspaceChecks(currentSnapshot);}
+    }
+   }
+   setMessages(current=>current.map(item=>item.id===assistantId&&!item.content.trim()?{...item,content:"The task completed. Review staged changes and local test results before applying them."}:item));
    setSteps(current=>current.map(item=>item.status==="active"?{...item,status:"complete"}:item));setSideTab("changes");setReviewOpen(true);
   }catch(error){const message=error instanceof Error?error.message:"The coding task failed.";setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:item.content?item.content+"\n\n"+message:message}:item));setSteps(current=>[...current.map(item=>item.status==="active"?{...item,status:"error" as const}:item),{id:crypto.randomUUID(),label:"Task stopped",detail:message,kind:"error",status:"error"}]);}
   finally{setBusy(false);setAttachments([]);}
@@ -119,7 +198,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
 
  return <main className="code-workspace flex h-[100svh] min-h-0 w-full flex-col overflow-hidden" data-theme={theme}>
   <header className="code-topbar flex h-14 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-5">
-   <div className="flex min-w-0 items-center gap-2.5"><button onClick={onExit} className="code-icon-button" aria-label="Back to Tutor"><ArrowLeft size={18}/></button><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-violet-400/15 text-violet-200"><Code2 size={17}/></span><div className="min-w-0"><p className="text-sm font-semibold">Tutor X</p><p className="truncate text-[10px] text-[var(--code-muted)]">{folder||"Agentic code workspace"}</p></div></div>
+   <div className="flex min-w-0 items-center gap-2.5"><button onClick={onExit} className="code-icon-button" aria-label="Back to Tutor"><ArrowLeft size={18}/></button><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-violet-400/15 text-violet-200"><Code2 size={17}/></span><div className="min-w-0"><p className="text-sm font-semibold">Tutor X</p><p className="truncate text-[10px] text-[var(--code-muted)]">{folder?"Selected root: "+folder+" · relative paths only":"Agentic code workspace"}</p></div></div>
    <div className="flex shrink-0 items-center gap-1.5">
     <label className="hidden items-center gap-2 rounded-lg border border-[var(--code-border)] px-2.5 py-1.5 text-[11px] text-[var(--code-muted)] sm:flex">Effort<select value={effort} onChange={e=>setEffort(e.target.value as "low"|"medium"|"high")} className="bg-transparent text-[var(--code-text)] outline-none"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
     <button onClick={()=>setSearch(value=>!value)} aria-pressed={search} className={"code-toolbar-button "+(search?"is-active":"")} title="Use configured web search"><Globe2 size={15}/><span className="hidden sm:inline">Search</span></button>
@@ -147,19 +226,32 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
     {notice&&<div className="code-notice mx-3 mb-3 flex items-start gap-2 rounded-xl px-3 py-2.5 text-[11px] leading-5"><CircleAlert size={14} className="mt-0.5 shrink-0"/><span>{notice}</span><button onClick={()=>setNotice("")} className="ml-auto"><X size={13}/></button></div>}
    </section>
    <aside className={"code-agent-panel min-h-0 flex-col border-l "+(mobileTab==="agent"?"flex":"hidden lg:flex")}>
-    <div className="code-panel-heading flex h-11 shrink-0 items-center justify-between border-b px-3"><span className="flex items-center gap-2 text-xs font-semibold"><Sparkles size={14} className="text-violet-300"/>Agent</span><div className="flex items-center gap-1"><label className="code-effort-mobile sm:hidden">Effort<select value={effort} onChange={e=>setEffort(e.target.value as "low"|"medium"|"high")}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label><button onClick={()=>setMessages([])} disabled={busy} className="code-small-icon" title="Clear agent chat"><RefreshCw size={13}/></button></div></div>
+    <div className="code-panel-heading flex h-11 shrink-0 items-center justify-between border-b px-3"><span className="flex items-center gap-2 text-xs font-semibold"><Sparkles size={14} className="text-violet-300"/>Agent workspace</span><div className="flex items-center gap-1"><label className="code-effort-mobile sm:hidden">Effort<select value={effort} onChange={e=>setEffort(e.target.value as "low"|"medium"|"high")}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label><button onClick={()=>void connectRunner()} disabled={runnerBusy} className="code-small-icon" title="Connect device terminal"><TerminalSquare size={14}/></button><button onClick={()=>setMessages([])} disabled={busy} className="code-small-icon" title="Clear agent chat"><RefreshCw size={13}/></button></div></div>
+    <div className="code-runner-tabs"><button onClick={()=>setRightTab("agent")} aria-pressed={rightTab==="agent"}>Agent</button><button onClick={()=>setRightTab("browser")} aria-pressed={rightTab==="browser"}>Browser</button><button onClick={()=>setRightTab("terminal")} aria-pressed={rightTab==="terminal"}>Terminal {runnerConnected&&<span className="code-connected-dot"/>}</button></div>
     <div className="code-agent-feed min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
+     {rightTab==="agent"?<>{
      {!messages.length&&<div className="code-agent-welcome"><div className="mb-3 flex h-10 w-10 items-center justify-center rounded-2xl bg-violet-400/10 text-violet-200"><BrainCircuit size={20}/></div><h2 className="text-base font-semibold">What should we build?</h2><p className="mt-2 text-xs leading-5 text-[var(--code-muted)]">Tutor X can inspect your selected project, plan work, create and edit files, and stage deletions. Review changes before they are written to your folder.</p><div className="mt-4 space-y-2">{["Inspect this project and explain its architecture.","Find and fix a bug in this codebase.","Build a responsive settings page with accessible controls."].map(example=><button key={example} onClick={()=>setTask(example)} className="code-prompt-suggestion">{example}</button>)}</div></div>}
-     {messages.map(message=><div key={message.id} className={"code-agent-message "+(message.role==="user"?"is-user":"is-agent")}><div className="code-agent-avatar">{message.role==="user"?"You":<Sparkles size={13}/>}</div><div className="min-w-0 flex-1 whitespace-pre-wrap break-words text-xs leading-5">{message.content||(busy&&message.role==="assistant"?"Working through your project…":"")}</div></div>)}
+     {messages.map(message=><div key={message.id} className={"code-agent-message "+(message.role==="user"?"is-user":"is-agent")}><div className="code-agent-avatar">{message.role==="user"?"You":<Sparkles size={13}/>}</div><div className="code-agent-markdown min-w-0 flex-1 break-words text-xs leading-5">{message.content?<ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown>:busy&&message.role==="assistant"?"Working through your project…":""}</div></div>)}
      {busy&&<div className="code-agent-steps"><button onClick={()=>setExpanded(value=>!value)} className="flex w-full items-center justify-between gap-2 text-left text-xs"><span className="flex items-center gap-2"><LoaderCircle size={13} className="animate-spin text-violet-300"/>Working through the task</span><span className="text-[10px] text-[var(--code-muted)]">{steps.length} steps</span>{expanded?<ChevronDown size={13}/>:<ChevronRight size={13}/>}</button>{expanded&&<ol className="mt-3 space-y-2 border-l border-[var(--code-border)] pl-3">{steps.map(step=><li key={step.id} className="text-[11px]"><span className={step.status==="active"?"text-[var(--code-text)]":"text-[var(--code-muted)]"}>{step.kind==="tool"?<TerminalSquare size={12} className="mr-1 inline"/>:step.kind==="thinking"?<BrainCircuit size={12} className="mr-1 inline"/>:step.kind==="searching"?<Globe2 size={12} className="mr-1 inline"/>:<Sparkles size={12} className="mr-1 inline"/>}{step.label}</span>{step.detail&&<span className="mt-1 block text-[10px] leading-4 text-[var(--code-muted)]">{step.detail}</span>}</li>)}</ol>}</div>}
      {sources.length>0&&<div className="code-agent-sources"><p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--code-muted)]">Web sources</p>{sources.map(source=><a key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.domain} · {source.title}</a>)}</div>}
      {ops.length>0&&<div className="code-review-card"><div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold">Review changes</span><button onClick={()=>setReviewOpen(value=>!value)} className="text-[10px] text-violet-300">{reviewOpen?"Hide":"Preview"}</button></div><div className="mt-2 flex flex-wrap gap-2 text-[10px] text-[var(--code-muted)]">{Object.entries(summary).map(([kind,count])=><span key={kind}>{count} {kind}</span>)}</div>{reviewOpen&&<div className="mt-2 max-h-36 space-y-1 overflow-y-auto">{ops.map(op=><div key={op.type+op.path} className="truncate text-[10px] text-[var(--code-muted)]">{op.type==="delete"?"−":op.type==="mkdir"?"▸":"+"} {op.path}</div>)}</div>}<div className="mt-3 flex gap-2"><button disabled={applying||busy} onClick={()=>{setOps([]);setReviewOpen(false);void refresh();setNotice("Staged changes discarded.");}} className="code-secondary-button flex-1">Discard</button><button disabled={applying||busy||!folder} onClick={()=>void apply()} className="code-apply-button flex-1">{applying?<LoaderCircle size={13} className="animate-spin"/>:<Check size={13}/>}Apply to folder</button></div></div>}
+     </>:rightTab==="browser"?<div className="code-runner-view">
+      <div className="code-runner-toolbar"><span className="flex items-center gap-2">{previewUrl?<span className="code-connected-dot"/>:<CircleAlert size={13}/>}<span>{previewUrl?"Live local preview":"No preview running"}</span></span><div className="flex gap-1"><button onClick={()=>void startPreview()} disabled={runnerBusy||!folder} className="code-runner-action">{runnerBusy?<LoaderCircle size={13} className="animate-spin"/>:<Play size={13}/>}Start</button><button onClick={()=>{if(previewFrame.current)previewFrame.current.src=previewUrl+"?t="+Date.now();}} disabled={!previewUrl} className="code-runner-action"><RefreshCw size={13}/>Reload</button></div></div>
+      {previewUrl?<><iframe ref={previewFrame} title="Tutor X local browser preview" src={previewUrl} className="code-preview-frame" sandbox="allow-forms allow-scripts allow-same-origin allow-popups allow-modals"/><div className="code-runner-toolbar"><button onClick={()=>{try{previewFrame.current?.contentWindow?.postMessage({source:"tutorx-parent",type:"autofill"},new URL(previewUrl).origin);setRunnerNotice("Sent synthetic form auto-fill to the preview.");}catch{setRunnerNotice("Could not contact the preview page. Reload it and try again.");}}} className="code-runner-action"><Sparkles size={13}/>Auto-fill forms</button><a href={previewUrl} target="_blank" rel="noreferrer" className="code-runner-action">Open tab <ExternalLink size={12}/></a></div></>:<div className="code-runner-empty"><Globe2 size={24}/><p>Run your project in the real browser</p><span>Start preview to open the current sandbox build here. Browser logs and HTTP errors will appear in Terminal.</span><button onClick={()=>void startPreview()} disabled={runnerBusy||!folder} className="code-primary-button mt-3">Start live preview</button></div>}
+      {runnerNotice&&<p className="code-runner-status">{runnerNotice}</p>}
+     </div>:<div className="code-runner-view">
+      <div className="code-runner-connect"><div><p className="text-xs font-semibold">{runnerConnected?"Device terminal connected":"Device terminal not connected"}</p><p className="mt-1 text-[10px] text-[var(--code-muted)]">{runnerConnected?"Commands run in a temporary copy on this device.":"Start the local runner in a terminal, then connect."}</p></div><button onClick={()=>void connectRunner()} disabled={runnerBusy} className="code-runner-action">{runnerBusy?<LoaderCircle size={13} className="animate-spin"/>:<TerminalSquare size={13}/>}Connect</button></div>
+      <div className="code-runner-toolbar"><button onClick={()=>void runWorkspaceChecks(virtualChanges(files,ops))} disabled={!runnerConnected||runnerBusy||!folder} className="code-runner-action"><FlaskConical size={13}/>Run checks</button><button onClick={()=>void startPreview()} disabled={runnerBusy||!folder} className="code-runner-action"><Play size={13}/>Preview</button></div>
+      {testResults.length>0&&<div className="code-test-results">{testResults.map(result=><div key={result.script} className="flex items-center justify-between gap-2"><span>{result.script}</span><span className={result.ok?"code-test-pass":"code-test-fail"}>{result.ok?"Passed":"Failed"}</span></div>)}</div>}
+      {runnerNotice&&<p className="code-runner-status">{runnerNotice}</p>}
+      <pre className="code-terminal-output">{runnerLogs.length?runnerLogs.join("\n"):"Terminal output will appear here after the first test or preview."}</pre>
+     </div>}
     </div>
-    <div className="code-composer">
+    {rightTab==="agent"&&<div className="code-composer">
      {attachments.length>0&&<div className="mb-2 flex flex-wrap gap-1.5">{attachments.map((file,i)=><span key={file.name+i} className="code-attachment-chip">{file.name}<button onClick={()=>setAttachments(current=>current.filter((_,index)=>index!==i))}><X size={11}/></button></span>)}</div>}
      <textarea value={task} onChange={e=>setTask(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}} placeholder={folder?"Ask Tutor X to inspect or change this project…":"Open a project folder to begin…"} rows={3} className="code-task-input"/>
      <div className="mt-2 flex items-center justify-between gap-2"><div className="flex items-center gap-1"><input ref={uploadRef} type="file" multiple className="hidden" onChange={e=>{addAttachments(e.target.files);e.target.value="";}}/><button onClick={()=>uploadRef.current?.click()} className="code-composer-tool" title="Attach files"><Paperclip size={15}/></button><button onClick={()=>void voiceInput()} disabled={transcribing} className={"code-composer-tool "+(recording?"is-recording":"")} title={recording?"Stop voice input":"Voice input"}>{recording?<MicOff size={15}/>:transcribing?<LoaderCircle size={14} className="animate-spin"/>:<Mic size={15}/>}</button><span className="hidden text-[10px] text-[var(--code-muted)] sm:inline">{effort.toUpperCase()} effort</span></div><button disabled={!task.trim()||busy||!folder} onClick={()=>void send()} className="code-send-button" aria-label="Send coding task">{busy?<LoaderCircle size={16} className="animate-spin"/>:<ArrowUp size={17}/>}</button></div>
-    </div>
+    </div>}
    </aside>
   </div>
   {liveOpen&&<LiveVoice incognito={false} webSearchEnabled={search} thinkingEnabled={effort!=="low"||thinkingEnabled} onClose={onCloseLive}/>}
