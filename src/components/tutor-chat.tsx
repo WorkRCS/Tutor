@@ -1,19 +1,30 @@
 "use client";
-import {useCallback,useEffect,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from "react";
+import {Children,isValidElement,useCallback,useEffect,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import {ArrowUp,AudioLines,Check,ChevronDown,ChevronRight,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,Plus,Settings2,Sparkles,X,LoaderCircle,Copy,Square} from "lucide-react";
+import {ArrowUp,AudioLines,Check,ChevronDown,ChevronRight,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,Plus,Settings2,Sparkles,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
+import TutorChart from "@/components/tutor-chart";
 import type {ChatMessage,ChatSource} from "@/lib/types";
 type HistoryItem={id:string;title:string;updatedAt?:string};
 type UiMessage=ChatMessage&{pending?:boolean;stopped?:boolean};
 type Activity={label:string;status:string};
+type ExportFormat="png"|"pdf";
 const suggestions=[
   {title:"Explain a complex topic",prompt:"Explain a complex topic in simple terms."},
   {title:"Explore something new",prompt:"Find something interesting happening in technology today."},
   {title:"Help me build something",prompt:"Help me plan a small web application."}
 ];
 function sizeLabel(size:number){return size<1048576?Math.max(1,Math.round(size/1024))+" KB":(size/1048576).toFixed(1)+" MB";}
+function FilePreview({file,onRemove}:{file:File;onRemove:()=>void}){
+  const [preview,setPreview]=useState("");
+  useEffect(()=>{if(!file.type.startsWith("image/"))return;const url=URL.createObjectURL(file);setPreview(url);return()=>URL.revokeObjectURL(url);},[file]);
+  return <div className="tutor-file-preview group relative flex h-16 min-w-0 items-center gap-2 overflow-hidden rounded-xl border border-white/10 bg-[#20242c] p-2 text-xs text-neutral-300">
+    {preview?<img src={preview} alt={file.name} className="h-12 w-12 shrink-0 rounded-lg object-cover"/>:<div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-white/[0.06]"><FileText size={19}/></div>}
+    <div className="min-w-0 flex-1"><p className="max-w-44 truncate font-medium">{file.name}</p><p className="mt-1 text-[10px] text-neutral-500">{sizeLabel(file.size)} · Ready to upload</p></div>
+    <button onClick={onRemove} className="rounded-full p-1.5 text-neutral-500 hover:bg-white/10 hover:text-white" aria-label={"Remove "+file.name}><X size={14}/></button>
+  </div>;
+}
 function SourceList({sources}:{sources:ChatSource[]}){
   if(!sources?.length)return null;
   return <div className="tutor-source-list my-4 rounded-2xl border border-white/10 bg-white/[0.025] p-3">
@@ -34,6 +45,8 @@ export default function TutorChat(){
   const [input,setInput]=useState("");
   const [files,setFiles]=useState<File[]>([]);
   const [activity,setActivity]=useState<Activity|null>(null);
+  const [activitySteps,setActivitySteps]=useState<Activity[]>([]);
+  const [activityOpen,setActivityOpen]=useState(false);
   const [busy,setBusy]=useState(false);
   const [sidebarOpen,setSidebarOpen]=useState(false);
   const [liveOpen,setLiveOpen]=useState(false);
@@ -44,11 +57,19 @@ export default function TutorChat(){
   const [reduceMotion,setReduceMotion]=useState(false);
   const [healthLoading,setHealthLoading]=useState(false);
   const [healthChecks,setHealthChecks]=useState<Array<{id:string;label:string;status:"connected"|"missing"|"error"|"optional";message:string}>>([]);
+  const [feedback,setFeedback]=useState<Record<string,"up"|"down">>({});
+  const [exportMenu,setExportMenu]=useState("");
+  const [exportingId,setExportingId]=useState("");
+  const [recording,setRecording]=useState(false);
+  const [transcribing,setTranscribing]=useState(false);
   const scrollRef=useRef<HTMLDivElement>(null);
   const shouldStickToBottom=useRef(true);
   const textareaRef=useRef<HTMLTextAreaElement>(null);
   const fileRef=useRef<HTMLInputElement>(null);
   const abortControllerRef=useRef<AbortController|null>(null);
+  const mediaRecorderRef=useRef<MediaRecorder|null>(null);
+  const recordingStreamRef=useRef<MediaStream|null>(null);
+  const recordingChunksRef=useRef<Blob[]>([]);
   useEffect(()=>()=>{abortControllerRef.current?.abort();},[]);
   const refreshHistory=useCallback(async()=>{
     try{const response=await fetch("/api/conversations");if(response.ok)setHistory(await response.json());}catch{}
@@ -102,9 +123,73 @@ export default function TutorChat(){
     try{await navigator.clipboard.writeText(content);setNotice("Copied to clipboard.");}
     catch{setNotice("Clipboard access is unavailable in this browser.");}
   };
+  const submitFeedback=async(messageId:string,rating:"up"|"down")=>{
+    const next=feedback[messageId]===rating?undefined:rating;
+    setFeedback(current=>{const copy={...current};if(next)copy[messageId]=next;else delete copy[messageId];return copy;});
+    try{await fetch("/api/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({conversationId,messageId,rating:next??rating})});}
+    catch{setNotice("Your feedback could not be saved.");}
+  };
+  const downloadMessage=async(messageId:string,format:ExportFormat)=>{
+    const node=document.getElementById("message-export-"+messageId);
+    if(!node){setNotice("This response is not ready to export.");return;}
+    setExportingId(messageId);setExportMenu("");
+    try{
+      const {toCanvas,toPng}=await import("html-to-image");
+      const filename="Tutor-response-"+new Date().toISOString().slice(0,10);
+      if(format==="png"){
+        const image=await toPng(node,{pixelRatio:2,backgroundColor:"#111720",cacheBust:true});
+        const link=document.createElement("a");link.download=filename+".png";link.href=image;link.click();
+      }else{
+        const {jsPDF}=await import("jspdf");
+        const canvas=await toCanvas(node,{pixelRatio:2,backgroundColor:"#111720",cacheBust:true});
+        const pdf=new jsPDF({orientation:"portrait",unit:"mm",format:"a4",compress:true});
+        const pageWidth=210,pageHeight=297,pagePixels=Math.floor(canvas.width*pageHeight/pageWidth);
+        let offset=0,page=0;
+        while(offset<canvas.height){
+          const height=Math.min(pagePixels,canvas.height-offset);
+          const pageCanvas=document.createElement("canvas");pageCanvas.width=canvas.width;pageCanvas.height=height;
+          const context=pageCanvas.getContext("2d");if(!context)throw new Error("Could not prepare the PDF page.");
+          context.drawImage(canvas,0,offset,canvas.width,height,0,0,canvas.width,height);
+          if(page>0)pdf.addPage();
+          pdf.addImage(pageCanvas.toDataURL("image/png"),"PNG",0,0,pageWidth,height/canvas.width*pageWidth,undefined,"FAST");
+          offset+=height;page++;
+        }
+        pdf.save(filename+".pdf");
+      }
+    }catch(error){setNotice(error instanceof Error?error.message:"Could not export this response.");}
+    finally{setExportingId("");}
+  };
+  const startDictation=async()=>{
+    if(recording){mediaRecorderRef.current?.stop();return;}
+    if(transcribing)return;
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      recordingStreamRef.current=stream;recordingChunksRef.current=[];
+      const mimeType=["audio/webm;codecs=opus","audio/webm","audio/mp4"].find(type=>MediaRecorder.isTypeSupported(type));
+      const recorder=new MediaRecorder(stream,mimeType?{mimeType}:undefined);
+      mediaRecorderRef.current=recorder;
+      recorder.ondataavailable=event=>{if(event.data.size)recordingChunksRef.current.push(event.data);};
+      recorder.onstop=async()=>{
+        setRecording(false);stream.getTracks().forEach(track=>track.stop());recordingStreamRef.current=null;
+        const blob=new Blob(recordingChunksRef.current,{type:recorder.mimeType||"audio/webm"});recordingChunksRef.current=[];
+        if(!blob.size)return;
+        setTranscribing(true);setNotice("Transcribing your speech…");
+        try{
+          const form=new FormData();form.append("audio",blob,"voice-note."+(blob.type.includes("mp4")?"mp4":"webm"));
+          const response=await fetch("/api/transcribe",{method:"POST",body:form});
+          const data=await response.json();if(!response.ok)throw new Error(data.error||"Voice transcription failed.");
+          setInput(current=>current?(current.endsWith(" ")?"":" ")+current+data.text:data.text);
+          setNotice("Speech added to your message ("+String(data.language??"auto")+").");
+          textareaRef.current?.focus();
+        }catch(error){setNotice(error instanceof Error?error.message:"Voice transcription failed.");}
+        finally{setTranscribing(false);}
+      };
+      recorder.start();setRecording(true);setNotice("Listening… tap the microphone again to finish.");
+    }catch(error){setNotice(error instanceof Error?error.message:"Microphone permission was not granted.");}
+  };
   const newChat=()=>{
     if(busy)return;
-    setMessages([]);setConversationId("");setInput("");setFiles([]);setActivity(null);setNotice("");setSidebarOpen(false);textareaRef.current?.focus();
+    setMessages([]);setConversationId("");setInput("");setFiles([]);setActivity(null);setActivitySteps([]);setNotice("");setSidebarOpen(false);textareaRef.current?.focus();
   };
   const openConversation=async(id:string)=>{
     if(busy)return;
@@ -119,7 +204,9 @@ export default function TutorChat(){
     if((!text&&!files.length)||busy)return;
     const id=conversationId||crypto.randomUUID();shouldStickToBottom.current=true;setConversationId(id);setBusy(true);setNotice("");
     const abortController=new AbortController();abortControllerRef.current=abortController;
-    setActivity({label:files.length?"Preparing attachments":"Thinking",status:"active"});
+    setActivity({label:files.length?"Uploading and analysing attachments":"Thinking",status:"active"});
+    setActivitySteps([{label:files.length?"Uploading attachments":"Thinking",status:"active"}]);
+    setActivityOpen(false);
     const selected=[...files];
     const user:UiMessage={id:crypto.randomUUID(),role:"user",content:text,createdAt:new Date().toISOString(),attachments:selected.map(file=>({name:file.name,type:file.type,size:file.size}))};
     const assistant:UiMessage={id:crypto.randomUUID(),role:"assistant",content:"",createdAt:new Date().toISOString(),pending:true,sources:[]};
@@ -138,9 +225,12 @@ export default function TutorChat(){
           const line=frame.split("\n").find(item=>item.startsWith("data: "));
           if(!line)continue;
           const event=JSON.parse(line.slice(6));
-          if(event.type==="status")setActivity({label:String(event.label??"Working"),status:String(event.status??"active")});
+          if(event.type==="status"){
+            const next={label:String(event.label??"Working"),status:String(event.status??"active")};
+            setActivity(next);setActivitySteps(current=>current.at(-1)?.label===next.label?current:[...current,next]);
+          }
           else if(event.type==="sources")setMessages(current=>current.map(item=>item.id===assistant.id?{...item,sources:event.sources}:item));
-          else if(event.type==="token"){if(!writingStarted){writingStarted=true;setActivity({label:"Writing response",status:"writing"});}setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:item.content+event.token}:item));}
+          else if(event.type==="token"){if(!writingStarted){writingStarted=true;setActivity(null);}setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:item.content+event.token}:item));}
           else if(event.type==="warning")setNotice(event.message);
           else if(event.type==="error")throw new Error(event.message);
         }
