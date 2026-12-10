@@ -1166,3 +1166,160 @@ html[data-theme="light"] .tutor-image-skeleton-meta{background:linear-gradient(1
   }
   .tutor-composer-toolbar .tutor-composer-voice-button{padding-inline:7px!important}
 }
+
+
+/* Stable composer action rail: send/stop never changes its footprint. */
+.tutor-composer-toolbar{
+  display:flex;
+  flex-wrap:nowrap!important;
+  align-items:center;
+  min-height:44px;
+  gap:6px!important;
+}
+.tutor-composer-toolbar>div:first-child{
+  display:flex;
+  flex:1 1 auto;
+  min-width:0;
+  flex-wrap:nowrap;
+  align-items:center;
+  gap:5px!important;
+}
+.tutor-composer-toolbar>div:last-child{
+  display:flex;
+  flex:0 0 auto;
+  min-width:88px;
+  align-items:center;
+  justify-content:flex-end;
+  gap:5px!important;
+}
+.tutor-composer-toolbar .tutor-composer-voice-button{
+  width:40px!important;
+  min-width:40px!important;
+  height:40px!important;
+  min-height:40px!important;
+  flex:0 0 40px;
+  padding:0!important;
+}
+.tutor-composer-toolbar>div:last-child>button[aria-label="Send message"],
+.tutor-composer-toolbar>div:last-child>button[aria-label="Stop response"]{
+  display:flex;
+  width:42px!important;
+  min-width:42px!important;
+  height:42px!important;
+  min-height:42px!important;
+  flex:0 0 42px;
+  align-items:center;
+  justify-content:center;
+}
+.tutor-composer-toolbar>div:last-child>button[aria-label="Stop response"]>span{
+  width:34px;
+  height:34px;
+  flex:0 0 34px;
+}
+.tutor-composer-toolbar>div:last-child>button[aria-label="Stop response"]>span>svg:first-child{
+  width:32px;
+  height:32px;
+}
+@media(max-width:767px){
+  .tutor-composer-toolbar{gap:4px!important;min-height:44px}
+  .tutor-composer-toolbar>div:first-child{gap:3px!important}
+  .tutor-composer-toolbar>div:last-child{min-width:88px;gap:4px!important}
+  .tutor-composer-toolbar .tutor-composer-voice-button{width:38px!important;min-width:38px!important;flex-basis:38px;height:40px!important}
+  .tutor-composer-toolbar>div:last-child>button[aria-label="Send message"],
+  .tutor-composer-toolbar>div:last-child>button[aria-label="Stop response"]{width:42px!important;min-width:42px!important;flex-basis:42px;height:42px!important}
+}
+@media(max-width:360px){
+  .tutor-composer-toolbar{gap:2px!important}
+  .tutor-composer-toolbar>div:first-child{gap:1px!important}
+  .tutor-composer-toolbar>div:last-child{min-width:82px;gap:2px!important}
+  .tutor-composer-toolbar .tutor-composer-voice-button{width:36px!important;min-width:36px!important;flex-basis:36px}
+  .tutor-composer-toolbar>div:last-child>button[aria-label="Send message"],
+  .tutor-composer-toolbar>div:last-child>button[aria-label="Stop response"]{width:40px!important;min-width:40px!important;flex-basis:40px;height:40px!important;min-height:40px!important}
+}
+
+/* Semantic message palette: the same response surface is tuned for both themes. */
+:root{
+  --ui-message-text:#e8edf6;
+  --ui-message-muted:#b7c2d2;
+  --ui-message-link:#a9c9ff;
+  --ui-message-border:rgba(170,190,220,.18);
+  --ui-message-code-bg:#0c1119;
+  --ui-message-code-text:#e0e8f3;
+  --ui-message-inline-bg:rgba(182,202,234,.12);
+  --ui-message-table-head:rgba(182,202,234,.10);
+  --ui-message-quote-bg:rgba(182,202,234,.06);
+  --ui-user-bubble-bg:linear-gradient(145deg,#303a49,#252e3b);
+  --ui-user-bubble-text:#f0f4fa;
+}
+html[data-theme="light"]{
+  --ui-message-text:#26364e;
+  --ui-message-muted:#52647c;
+  --ui-message-link:#315f9d;
+  --ui-message-border:rgba(36,57,89,.16);
+  --ui-message-code-bg:#eef2f8;
+  --ui-message-code-text:#243650;
+  --ui-message-inline-bg:rgba(44,73,112,.08);
+  --ui-message-table-head:rgba(44,73,112,.07);
+  --ui-message-quote-bg:rgba(44,73,112,.045);
+  --ui-user-bubble-bg:linear-gradient(145deg,#eaf0f9,#dfe8f5);
+  --ui-user-bubble-text:#1c2e48;
+}
+.tutor-user-bubble{
+  background:var(--ui-user-bubble-bg)!important;
+  border-color:var(--ui-message-border)!important;
+  color:var(--ui-user-bubble-text)!important;
+}
+.tutor-assistant-response{
+  width:100%;
+  min-width:0;
+  color:var(--ui-message-text)!important;
+  overflow-wrap:anywhere;
+}
+.tutor-assistant-response p{max-width:78ch}
+.tutor-assistant-response a{color:var(--ui-message-link)!important}
+.tutor-assistant-response blockquote{
+  color:var(--ui-message-muted)!important;
+  background:var(--ui-message-quote-bg)!important;
+  border-left-color:var(--ui-message-link)!important;
+}
+.tutor-assistant-response pre,
+.tutor-assistant-response .tutor-code-block,
+.tutor-assistant-response .message-code-frame{
+  background:var(--ui-message-code-bg)!important;
+  border-color:var(--ui-message-border)!important;
+  color:var(--ui-message-code-text)!important;
+}
+.tutor-assistant-response pre code,
+.tutor-assistant-response .message-code-frame code,
+.tutor-assistant-response .tutor-code-block code.hljs{
+  background:var(--ui-message-code-bg)!important;
+  color:var(--ui-message-code-text)!important;
+}
+.tutor-assistant-response :not(pre)>code{
+  background:var(--ui-message-inline-bg)!important;
+  border-color:var(--ui-message-border)!important;
+  color:var(--ui-message-text)!important;
+}
+.tutor-assistant-response th{
+  background:var(--ui-message-table-head)!important;
+  color:var(--ui-message-text)!important;
+}
+.tutor-assistant-response th,
+.tutor-assistant-response td{
+  border-color:var(--ui-message-border)!important;
+}
+html[data-theme="light"] .tutor-assistant-response .hljs-comment,
+html[data-theme="light"] .tutor-assistant-response .hljs-quote{color:#708096!important}
+html[data-theme="light"] .tutor-assistant-response .hljs-keyword,
+html[data-theme="light"] .tutor-assistant-response .hljs-selector-tag,
+html[data-theme="light"] .tutor-assistant-response .hljs-literal{color:#8050a0!important}
+html[data-theme="light"] .tutor-assistant-response .hljs-string,
+html[data-theme="light"] .tutor-assistant-response .hljs-attr,
+html[data-theme="light"] .tutor-assistant-response .hljs-template-tag{color:#25734b!important}
+html[data-theme="light"] .tutor-assistant-response .hljs-number,
+html[data-theme="light"] .tutor-assistant-response .hljs-symbol,
+html[data-theme="light"] .tutor-assistant-response .hljs-bullet{color:#9a5a13!important}
+html[data-theme="light"] .tutor-assistant-response .hljs-title,
+html[data-theme="light"] .tutor-assistant-response .hljs-section{color:#285ea6!important}
+html[data-theme="light"] .tutor-assistant-response .hljs-type,
+html[data-theme="light"] .tutor-assistant-response .hljs-built_in{color:#9a435b!important}
