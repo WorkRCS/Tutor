@@ -75,7 +75,7 @@ async function checkGeminiCapability(preferred:string,id:string,label:string,met
   try{
     const models=await listGeminiModels();
     const available=models.filter(model=>model.name&&model.supportedGenerationMethods?.includes(method))
-      .map(model=>String(model.name).replace(/^models\\//,""));
+      .map(model=>String(model.name).replace(/^models\//,""));
     const ordered=Array.from(new Set([preferred,...(method==="bidiGenerateContent"?["gemini-4-live","gemini-3.8-live"]:["gemini-4-flash","gemini-3.8-flash"])]));
     const selected=ordered.find(model=>available.includes(model))??(method==="bidiGenerateContent"
       ?available.find(model=>/live/i.test(model)&&!/translate|transcribe/i.test(model))
