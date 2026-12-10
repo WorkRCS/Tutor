@@ -5,8 +5,23 @@ import {env,requireEnv} from "@/lib/config/env";
 export const runtime="nodejs";
 export const maxDuration=30;
 
-const TRANSCRIPTION_MODELS=["whisper-large-v3-turbo","whisper-large-v3"];
+const FALLBACK_TRANSCRIPTION_MODELS=["whisper-large-v3-turbo","whisper-large-v3"];
 const MAX_AUDIO_BYTES=25*1024*1024;
+let modelCache:{expiresAt:number;models:string[]}|null=null;
+
+async function getTranscriptionModels(client:Groq):Promise<string[]>{
+  if(modelCache&&modelCache.expiresAt>Date.now())return modelCache.models;
+  try{
+    const response=await client.models.list();
+    const active=response.data.map(model=>model.id).filter(id=>/whisper/i.test(id));
+    if(active.length){
+      const ordered=active.sort((a,b)=>Number(/turbo/i.test(b))-Number(/turbo/i.test(a)));
+      modelCache={expiresAt:Date.now()+60_000,models:ordered};
+      return ordered;
+    }
+  }catch{}
+  return FALLBACK_TRANSCRIPTION_MODELS;
+}
 
 export async function POST(request:Request){
   try{
@@ -18,37 +33,27 @@ export async function POST(request:Request){
     const allowed=["audio/webm","audio/ogg","audio/wav","audio/mp4","audio/mpeg","audio/mp3","audio/x-m4a"];
     if(!allowed.some(type=>audio.type.startsWith(type)))return NextResponse.json({error:"This audio format is not supported by Tutor."},{status:415});
 
-    const client=new Groq({apiKey,timeout:25000,maxRetries:0});
-    let candidates=TRANSCRIPTION_MODELS;
-    try{
-      const models=await client.models.list();
-      const ids=new Set(models.data.map(model=>model.id));
-      const discovered=TRANSCRIPTION_MODELS.filter(model=>ids.has(model));
-      if(discovered.length)candidates=discovered;
-    }catch{}
+    const client=new Groq({apiKey,timeout:25_000,maxRetries:0});
+    const candidates=await getTranscriptionModels(client);
     const bytes=Buffer.from(await audio.arrayBuffer());
     let lastError:unknown;
     for(const model of candidates){
       try{
         const file=new File([bytes],audio.name||"voice-note.webm",{type:audio.type});
-        const result=await client.audio.transcriptions.create({
-          file,
-          model,
-          response_format:"verbose_json"
-        });
+        const result=await client.audio.transcriptions.create({file,model,response_format:"verbose_json"});
         const text=result.text?.trim()??"";
-        if(!text)throw new Error("No speech could be detected in this recording.");
+        if(!text)return NextResponse.json({error:"Tutor could not detect speech in that recording."},{status:422});
         return NextResponse.json({
           text,
-          language:"language" in result?String(result.language??"auto"):"auto",
-        });
+          language:"language" in result?String(result.language??"auto"):"auto"
+        },{headers:{"Cache-Control":"no-store"}});
       }catch(error){
         lastError=error;
         const status=Number((error as {status?:number}|null)?.status??0);
         if(![400,404,408,409,429,500,502,503,504].includes(status))throw error;
       }
     }
-    throw lastError??new Error("No transcription model is currently available.");
+    throw lastError??new Error("No compatible speech model is available.");
   }catch{
     return NextResponse.json({error:"Tutor could not transcribe this recording. Check the connection and try again."},{status:503});
   }
