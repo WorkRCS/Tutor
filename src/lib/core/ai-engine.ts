@@ -2,7 +2,6 @@ import "server-only";
 import {ChatGroq} from "@langchain/groq";
 import {ChatGoogle} from "@langchain/google";
 import Groq from "groq-sdk";
-import {GoogleGenAI} from "@google/genai";
 import {env} from "@/lib/config/env";
 import type {BaseChatModel} from "@langchain/core/language_models/chat_models";
 
