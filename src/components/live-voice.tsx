@@ -2,7 +2,6 @@
 
 import {useCallback,useEffect,useRef,useState,type CSSProperties} from "react";
 import TutorMarkdown from "@/components/tutor-markdown";
-import {Type} from "@google/genai";
 import Image from "next/image";
 import {AudioLines,Check,FileText,Mic,MicOff,MonitorUp,Paperclip,Phone,PhoneOff,Play,ShieldCheck,Volume2,X} from "lucide-react";
 import type {ChatAttachment,ChatRole} from "@/lib/types";
