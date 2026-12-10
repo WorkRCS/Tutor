@@ -5,35 +5,113 @@ import {extractText} from "unpdf";
 import mammoth from "mammoth";
 import {env,requireEnv} from "@/lib/config/env";
 import type {ChatAttachment} from "@/lib/types";
+
 const MAX_FILE_BYTES=10*1024*1024;
 const allowedTypes=new Set([
   "image/jpeg","image/png","image/webp","application/pdf",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "text/plain","text/markdown","text/csv"
 ]);
-function getGroq(){return new Groq({apiKey:requireEnv(env.groqApiKey,"GROQ_API_KEY")});}
+const GROQ_VISION_FALLBACKS=["qwen/qwen3.8-27b","meta-models/muse-spark-open"];
+type GeminiModel={name?:string;supportedGenerationMethods?:string[]};
+let geminiGenerateCache:{expiresAt:number;models:string[]}|null=null;
+let groqVisionCache:{expiresAt:number;models:string[]}|null=null;
+
+function getGroq(){return new Groq({apiKey:requireEnv(env.groqApiKey,"GROQ_API_KEY"),timeout:12000});}
+function retryable(error:unknown){
+  const status=Number((error as {status?:number;statusCode?:number}|null)?.status
+    ??(error as {statusCode?:number}|null)?.statusCode??0);
+  const message=error instanceof Error?error.message.toLowerCase():"";
+  return status!==401&&([400,403,404,408,409,429,500,502,503,504].includes(status)
+    ||/model.*(not found|unavailable|unsupported)|overloaded|rate.?limit|resource exhausted/.test(message));
+}
+async function geminiGenerateModels(){
+  if(geminiGenerateCache&&geminiGenerateCache.expiresAt>Date.now())return geminiGenerateCache.models;
+  try{
+    const apiKey=requireEnv(env.geminiApiKey,"GEMINI_API_KEY");
+    const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",{
+      headers:{"x-goog-api-key":apiKey},cache:"no-store",signal:AbortSignal.timeout(3500)
+    });
+    if(!response.ok)return [];
+    const data=await response.json() as {models?:GeminiModel[]};
+    const models=(data.models??[])
+      .filter(model=>model.name&&model.supportedGenerationMethods?.includes("generateContent"))
+      .map(model=>String(model.name).replace(/^models\//,""))
+      .filter(name=>/flash|pro/i.test(name)&&!/embedding|live|transcribe|image|audio|tts/i.test(name));
+    geminiGenerateCache={expiresAt:Date.now()+45_000,models};
+    return models;
+  }catch{return [];}
+}
+async function groqVisionModels(){
+  if(groqVisionCache&&groqVisionCache.expiresAt>Date.now())return groqVisionCache.models;
+  try{
+    const response=await getGroq().models.list();
+    const available=new Set(response.data.map(model=>model.id));
+    const models=Array.from(new Set([env.groqVisionModel,...GROQ_VISION_FALLBACKS])).filter(model=>available.has(model));
+    groqVisionCache={expiresAt:Date.now()+45_000,models};
+    return models;
+  }catch{return Array.from(new Set([env.groqVisionModel,...GROQ_VISION_FALLBACKS]));}
+}
+async function analyseImageWithGroq(file:File,bytes:Buffer,instruction:string){
+  let lastError:unknown;
+  const models=await groqVisionModels();
+  for(const [index,model] of models.entries()){
+    try{
+      const response=await getGroq().chat.completions.create({
+        model,temperature:0.2,max_completion_tokens:1600,
+        messages:[{role:"user",content:[
+          {type:"text",text:instruction||"Describe this image accurately. Extract visible text, identify important objects, explain diagrams or charts, and mention uncertainty."},
+          {type:"image_url",image_url:{url:"data:"+file.type+";base64,"+bytes.toString("base64")}}
+        ]}]
+      });
+      const content=response.choices[0]?.message?.content;
+      if(typeof content!=="string"||!content.trim())throw new Error("The vision model returned no analysis text.");
+      return content;
+    }catch(error){
+      lastError=error;
+      if(index===models.length-1||!retryable(error))throw error;
+    }
+  }
+  throw lastError??new Error("No active Groq vision model is available.");
+}
+async function analyseImageWithGemini(bytes:Buffer,mimeType:string,instruction:string){
+  const apiKey=requireEnv(env.geminiApiKey,"GEMINI_API_KEY");
+  const ai=new GoogleGenAI({apiKey,httpOptions:{apiVersion:"v1beta"}});
+  const discovered=await geminiGenerateModels();
+  const preferred=[env.geminiDocumentModel,"gemini-4-flash","gemini-3.8-flash"];
+  const models=Array.from(new Set([...preferred.filter(model=>!discovered.length||discovered.includes(model)),...discovered]));
+  let lastError:unknown;
+  for(const [index,model] of models.entries()){
+    try{
+      const response=await ai.models.generateContent({
+        model,
+        contents:[{role:"user",parts:[
+          {text:instruction||"Analyse this image or document carefully. Extract visible text, explain diagrams, charts, tables and important details. State uncertainty."},
+          {inlineData:{mimeType,data:bytes.toString("base64")}}
+        ]}]
+      });
+      if(response.text?.trim())return response.text;
+      throw new Error("Gemini returned no vision analysis text.");
+    }catch(error){
+      lastError=error;
+      if(index===models.length-1||!retryable(error))throw error;
+    }
+  }
+  throw lastError??new Error("No active Gemini vision model is available.");
+}
 async function analyseImage(file:File,bytes:Buffer,instruction:string){
-  const response=await getGroq().chat.completions.create({
-    model:env.groqVisionModel,temperature:0.2,max_completion_tokens:1400,
-    messages:[{role:"user",content:[
-      {type:"text",text:instruction||"Describe this image accurately. Extract visible text, identify important objects, explain diagrams or charts, and mention uncertainty."},
-      {type:"image_url",image_url:{url:"data:"+file.type+";base64,"+bytes.toString("base64")}}
-    ]}]
-  });
-  const content=response.choices[0]?.message?.content;
-  return typeof content==="string"?content:"The image was received, but no analysis text was returned.";
+  try{return await analyseImageWithGroq(file,bytes,instruction);}
+  catch(groqError){
+    try{return await analyseImageWithGemini(bytes,file.type,instruction);}
+    catch(geminiError){
+      const groqMessage=groqError instanceof Error?groqError.message:"Groq vision is unavailable.";
+      const geminiMessage=geminiError instanceof Error?geminiError.message:"Gemini vision is unavailable.";
+      throw new Error("Image analysis failed on both providers. Groq: "+groqMessage+" Gemini: "+geminiMessage);
+    }
+  }
 }
 async function analyseScannedPdf(bytes:Buffer,instruction:string){
-  const ai=new GoogleGenAI({apiKey:requireEnv(env.geminiApiKey,"GEMINI_API_KEY")});
-  const model=requireEnv(env.geminiDocumentModel,"GEMINI_DOCUMENT_MODEL");
-  const response=await ai.models.generateContent({
-    model,
-    contents:[{role:"user",parts:[
-      {text:instruction||"Read and analyse this PDF. Describe its structure, details, tables, diagrams and conclusions."},
-      {inlineData:{mimeType:"application/pdf",data:bytes.toString("base64")}}
-    ]}]
-  });
-  return response.text||"The PDF was processed, but no analysis text was returned.";
+  return analyseImageWithGemini(bytes,"application/pdf",instruction||"Read and analyse this scanned PDF. Describe its structure, details, tables, diagrams and conclusions.");
 }
 export async function analyseUpload(file:File,instruction:string):Promise<ChatAttachment>{
   if(file.size>MAX_FILE_BYTES)throw new Error(file.name+" is larger than the 10 MB file limit.");
