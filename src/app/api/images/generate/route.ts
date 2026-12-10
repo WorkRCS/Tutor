@@ -1,6 +1,5 @@
 import {NextResponse} from "next/server";
 import {randomInt} from "node:crypto";
-import {GoogleGenAI} from "@google/genai";
 import sharp from "sharp";
 import {env} from "@/lib/config/env";
 import {appendConversationMessage,loadConversation,loadGeneratedImage,storeGeneratedImage} from "@/lib/db/mongodb";
@@ -15,32 +14,23 @@ type ReferenceImage={buffer:Buffer;mimeType:string;name:string};
 type ImageModel={
   id:string;
   label:string;
-  provider:"cloudflare"|"gemini";
-  api:"workers-form"|"workers-json"|"gateway"|"gemini-content"|"gemini-imagen";
+  api:"workers-form"|"workers-json";
   supportsReferences:boolean;
 };
 
+// Every fallback is a Cloudflare Workers AI model. Reference-image edits are
+// routed only to models with documented image-input support.
 const CLOUDFLARE_MODELS:ImageModel[]=[
-  {id:"@cf/black-forest-labs/flux-2-dev",label:"FLUX.2 Dev",provider:"cloudflare",api:"workers-form",supportsReferences:true},
-  {id:"@cf/black-forest-labs/flux-2-klein-9b",label:"FLUX.2 Klein 9B",provider:"cloudflare",api:"workers-form",supportsReferences:true},
-  {id:"@cf/black-forest-labs/flux-2-klein-4b",label:"FLUX.2 Klein 4B",provider:"cloudflare",api:"workers-form",supportsReferences:true},
-  {id:"@cf/black-forest-labs/flux-1-schnell",label:"FLUX.1 Schnell",provider:"cloudflare",api:"workers-json",supportsReferences:false},
-  {id:"@cf/leonardo/lucid-origin",label:"Lucid Origin",provider:"cloudflare",api:"workers-json",supportsReferences:false},
-  {id:"@cf/stabilityai/stable-diffusion-xl-base-1.0",label:"SDXL Base",provider:"cloudflare",api:"workers-json",supportsReferences:false},
-  {id:"black-forest-labs/flux-2-max",label:"FLUX.2 Max",provider:"cloudflare",api:"gateway",supportsReferences:true},
-  {id:"black-forest-labs/flux-2-pro-preview",label:"FLUX.2 Pro",provider:"cloudflare",api:"gateway",supportsReferences:true}
-];
-
-const GEMINI_IMAGE_FALLBACKS=[
-  "gemini-3.8-flash-image",
-  "gemini-2.5-flash-image",
-  "gemini-2.0-flash-exp-image-generation",
-  "imagen-4.0-generate-001",
-  "imagen-3.0-generate-002"
+  {id:"@cf/black-forest-labs/flux-2-dev",label:"FLUX.2 Dev",api:"workers-form",supportsReferences:true},
+  {id:"@cf/black-forest-labs/flux-2-klein-9b",label:"FLUX.2 Klein 9B",api:"workers-form",supportsReferences:true},
+  {id:"@cf/black-forest-labs/flux-2-klein-4b",label:"FLUX.2 Klein 4B",api:"workers-form",supportsReferences:true},
+  {id:"@cf/leonardo/phoenix-1.0",label:"Leonardo Phoenix 1.0",api:"workers-json",supportsReferences:false},
+  {id:"@cf/leonardo/lucid-origin",label:"Leonardo Lucid Origin",api:"workers-json",supportsReferences:false},
+  {id:"@cf/stabilityai/stable-diffusion-xl-base-1.0",label:"Stable Diffusion XL",api:"workers-json",supportsReferences:false},
+  {id:"@cf/black-forest-labs/flux-1-schnell",label:"FLUX.1 Schnell",api:"workers-json",supportsReferences:false}
 ];
 
 const modelCooldowns=new Map<string,number>();
-let geminiImageModelsCache:{expiresAt:number;models:ImageModel[]}|null=null;
 
 function isModelCooledDown(id:string){
   const until=modelCooldowns.get(id);
@@ -140,7 +130,9 @@ async function imageFromCloudflareResponse(response:Response,signal:AbortSignal)
   try{payload=JSON.parse(text);}catch{throw new Error("Cloudflare returned an unsupported image response.");}
   if(!payload||typeof payload!=="object")throw new Error("Cloudflare returned an empty image response.");
   const body=payload as {success?:boolean;errors?:Array<{message?:string}>;result?:{image?:unknown;output?:unknown;url?:unknown};image?:unknown;output?:unknown;url?:unknown;state?:string};
-  if(body.success===false)throw new Error(body.errors?.[0]?.message||"Cloudflare could not complete the image request.");
+  if(body.success===false){
+    throw Object.assign(new Error(body.errors?.[0]?.message||"Cloudflare could not complete the image request."),{status:response.status});
+  }
   if(body.state&&body.state.toLowerCase()!=="completed")throw new Error("The image model did not return a completed result.");
   const result=body.result??body;
   const image=(result.image??result.output??result.url);
@@ -170,26 +162,18 @@ async function runCloudflareModel(
   signal:AbortSignal
 ){
   let response:Response;
-  if(model.api==="gateway"){
-    const input:Record<string,unknown>={
-      prompt,
-      width:size.width,
-      height:size.height,
-      output_format:"png",
-      seed,
-      ...(references.length?{input_images:references.slice(0,8).map(reference=>"data:"+reference.mimeType+";base64,"+reference.buffer.toString("base64"))}:{})
-    };
-    response=await fetch("https://api.cloudflare.com/client/v4/accounts/"+encodeURIComponent(accountId)+"/ai/run",{
-      method:"POST",
-      headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},
-      body:JSON.stringify({model:model.id,input}),
-      signal
-    });
-  }else if(model.api==="workers-json"){
+  if(model.api==="workers-json"){
+    const input=model.id==="@cf/black-forest-labs/flux-1-schnell"
+      ?{prompt,steps:4}
+      :{
+        prompt,width:size.width,height:size.height,seed,
+        guidance:model.id==="@cf/leonardo/phoenix-1.0"?2:4.5,
+        num_steps:25
+      };
     response=await fetch("https://api.cloudflare.com/client/v4/accounts/"+encodeURIComponent(accountId)+"/ai/run/"+model.id,{
       method:"POST",
       headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},
-      body:JSON.stringify({prompt,width:size.width,height:size.height,seed}),
+      body:JSON.stringify(input),
       signal
     });
   }else{
@@ -212,47 +196,6 @@ async function runCloudflareModel(
     });
   }
   return imageFromCloudflareResponse(response,signal);
-}
-
-async function runGeminiImageModel(
-  model:ImageModel,
-  prompt:string,
-  size:ImageSize,
-  references:ReferenceImage[],
-  apiKey:string
-):Promise<{buffer:Buffer;mimeType:string}>{
-  const ai=new GoogleGenAI({apiKey,httpOptions:{apiVersion:"v1beta"}});
-  if(model.api==="gemini-imagen"){
-    const response=await ai.models.generateImages({
-      model:model.id,
-      prompt,
-      config:{
-        numberOfImages:1,
-        outputMimeType:"image/png",
-        aspectRatio:size.aspectRatio==="3:1"?"16:9":size.aspectRatio
-      }
-    });
-    const bytes=response.generatedImages?.[0]?.image?.imageBytes;
-    if(!bytes)throw new Error("Gemini Imagen returned no image bytes.");
-    return {buffer:Buffer.from(bytes,"base64"),mimeType:"image/png"};
-  }
-  const parts:Array<{text:string}|{inlineData:{mimeType:string;data:string}}>=[
-    {text:prompt},
-    ...references.slice(0,4).map(ref=>({inlineData:{mimeType:ref.mimeType,data:ref.buffer.toString("base64")}}))
-  ];
-  const response=await ai.models.generateContent({
-    model:model.id,
-    contents:[{role:"user",parts}],
-    config:{responseModalities:["IMAGE","TEXT"]}
-  });
-  for(const candidate of response.candidates??[]){
-    for(const part of candidate.content?.parts??[]){
-      if(part.inlineData?.data&&part.inlineData.mimeType?.startsWith("image/")){
-        return {buffer:Buffer.from(part.inlineData.data,"base64"),mimeType:part.inlineData.mimeType};
-      }
-    }
-  }
-  throw new Error("Gemini returned no image output.");
 }
 
 async function applyTutorWatermark(input:Buffer):Promise<Buffer>{
@@ -320,9 +263,8 @@ export async function POST(request:Request){
         try{
           request.signal.throwIfAborted();
           const hasCloudflare=Boolean(env.cloudflareAccountId&&env.cloudflareApiToken);
-          const hasGemini=Boolean(env.geminiApiKey);
-          if(!hasCloudflare&&!hasGemini){
-            throw new Error("Missing required environment variable: CLOUDFLARE_ACCOUNT_ID");
+          if(!hasCloudflare){
+            throw new Error("Cloudflare image generation needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN.");
           }
           sendProgress(4,"Preparing your image",{detail:"Checking the requested format and quality"});
           const references:ReferenceImage[]=[];
@@ -363,46 +305,42 @@ export async function POST(request:Request){
             }
           }
 
-          const rawCandidates:ImageModel[]=[];
-          if(hasCloudflare)rawCandidates.push(...CLOUDFLARE_MODELS);
-          if(hasGemini)rawCandidates.push(...await discoverGeminiImageModels(env.geminiApiKey));
           const compatible=references.length
-            ?rawCandidates.filter(model=>model.supportsReferences)
-            :rawCandidates;
-          const models=[
-            ...compatible.filter(model=>!isModelCooledDown(model.id)),
-            ...compatible.filter(model=>isModelCooledDown(model.id))
-          ];
+            ?CLOUDFLARE_MODELS.filter(model=>model.supportsReferences)
+            :CLOUDFLARE_MODELS;
+          const models=compatible.filter(model=>!isModelCooledDown(model.id));
+          if(!models.length){
+            throw new Error("All compatible Cloudflare image models are temporarily unavailable or rate limited. Please retry shortly.");
+          }
           const seed=randomInt(1,2_147_483_647);
           let generated:{buffer:Buffer;mimeType:string}|null=null;
           let selectedModel="";
           for(let index=0;index<models.length;index++){
             const model=models[index];
             request.signal.throwIfAborted();
-            stage="generating with "+model.label;
+            stage="generating with Cloudflare "+model.label;
             const percent=Math.min(48,14+index*5);
             sendProgress(percent,references.length?"Preparing your image edit":"Creating your image",{
-              attempt:index+1,attempts:models.length,
-              detail:references.length?"Using your reference image(s)":"Building the requested composition"
+              model:model.label,provider:"Cloudflare Workers AI",attempt:index+1,attempts:models.length,
+              detail:(references.length?"Using your reference image(s)":"Building the requested composition")+" · Cloudflare Workers AI · "+model.label+" · model "+(index+1)+" of "+models.length
             });
             try{
-              generated=model.provider==="cloudflare"
-                ?await runCloudflareModel(model,prompt,size,references,seed,env.cloudflareAccountId,env.cloudflareApiToken,request.signal)
-                :await runGeminiImageModel(model,prompt,size,references,env.geminiApiKey);
-              selectedModel=model.label;
+              generated=await runCloudflareModel(model,prompt,size,references,seed,env.cloudflareAccountId,env.cloudflareApiToken,request.signal);
+              selectedModel="Cloudflare Workers AI · "+model.label;
               break;
             }catch(error){
               if(request.signal.aborted||(error instanceof Error&&error.name==="AbortError"))throw error;
               markModelCooldown(model.id,error);
-              logTutorError(diagnosticId,(model.provider==="cloudflare"?"Cloudflare":"Gemini")+" image model "+model.label,error);
+              logTutorError(diagnosticId,"Cloudflare Workers AI image model "+model.label,error);
               if(index<models.length-1){
-                sendProgress(Math.min(54,18+index*5),"Switching to another image engine",{
-                  attempt:index+1,attempts:models.length
+                sendProgress(Math.min(54,18+index*5),"Switching to another Cloudflare model",{
+                  failedModel:model.label,attempt:index+1,attempts:models.length,
+                  detail:model.label+" is unavailable. Trying the next Cloudflare Workers AI model."
                 });
               }
             }
           }
-          if(!generated)throw new Error("Tutor could not generate this image right now. Please try again in a moment.");
+          if(!generated)throw new Error("Every compatible Cloudflare Workers AI image model failed or was rate limited. Please retry shortly.");
           request.signal.throwIfAborted();
 
           stage="applying Tutor watermark";
