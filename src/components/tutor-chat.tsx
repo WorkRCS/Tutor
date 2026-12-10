@@ -32,7 +32,7 @@ function ActivityGlyph({kind,complete=false}:{kind?:string;complete?:boolean}){
     default:return <Sparkles {...props}/>;
   }
 }
-function WorkFeed({activity,steps,open,onToggle,compact=false}:{activity:Activity|null;steps:Activity[];open:boolean;onToggle:()=>void;compact?:boolean}){
+const WorkFeed=memo(function WorkFeed({activity,steps,open,onToggle,compact=false}:{activity:Activity|null;steps:Activity[];open:boolean;onToggle:()=>void;compact?:boolean}){
   const current=activity??steps.at(-1)??null;
   if(!current)return null;
   if(compact)return <div className="tutor-workfeed-compact my-2 flex items-center gap-2 text-[11px] text-neutral-500" role="status" aria-live="polite"><LoaderCircle size={13} className="animate-spin text-sky-300"/><span>{current.label||"Writing response"}</span></div>;
@@ -57,7 +57,7 @@ function WorkFeed({activity,steps,open,onToggle,compact=false}:{activity:Activit
       </li>)}
     </ol>}
   </div>;
-}
+});
 const FilePreview=memo(function FilePreview({file,onRemove,uploading}:{file:File;onRemove:()=>void;uploading:boolean}){
   const [preview,setPreview]=useState("");
   useEffect(()=>{
