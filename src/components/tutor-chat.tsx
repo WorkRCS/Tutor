@@ -770,7 +770,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
                   {item.attachments&&item.attachments.length>0&&<div className="mb-3 flex flex-wrap gap-2">{item.attachments.map(file=><div key={file.name} className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs"><FileText size={15}/><span className="max-w-40 truncate">{file.name}</span></div>)}</div>}
                   {item.content&&<div className="message-content whitespace-pre-wrap text-sm leading-7 text-neutral-100">{item.content}</div>}
                 </div>}
-                {item.role==="user"&&item.content&&!item.pending&&<div className="mt-1 flex items-center justify-end gap-1 opacity-80 transition sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+                {item.role==="user"&&item.content&&!item.pending&&<div className="mt-1 flex items-center justify-end gap-1 opacity-80 transition">
                   <button type="button" onClick={()=>void copyMessage(item.content)} className="tutor-icon-button inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[10px] text-neutral-500 transition hover:bg-white/[0.06] hover:text-neutral-200" aria-label="Copy your message" title="Copy message"><Copy size={12}/> Copy</button>
                   {!item.attachments?.length&&!isImageGenerationPrompt(item.content)&&<button type="button" onClick={()=>editUserMessage(item)} className="tutor-icon-button inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[10px] text-neutral-500 transition hover:bg-white/[0.06] hover:text-neutral-200" aria-label="Edit your message" title="Edit message"><PenLine size={12}/> Edit</button>}
                 </div>}
