@@ -3,17 +3,15 @@
 import {useEffect,useId,useState} from "react";
 import {LoaderCircle} from "lucide-react";
 
+type RenderedDiagram={source:string;svg:string;failed:boolean};
 type Props={source:string};
 
 export default function TutorDiagram({source}:Props){
   const id="tutor-diagram-"+useId().replace(/[^a-zA-Z0-9_-]/g,"");
-  const [svg,setSvg]=useState("");
-  const [failed,setFailed]=useState(false);
+  const [rendered,setRendered]=useState<RenderedDiagram>({source:"",svg:"",failed:false});
 
   useEffect(()=>{
     let cancelled=false;
-    setSvg("");
-    setFailed(false);
     void import("mermaid").then(async({default:mermaid})=>{
       mermaid.initialize({
         startOnLoad:false,
@@ -35,14 +33,17 @@ export default function TutorDiagram({source}:Props){
         }
       });
       const result=await mermaid.render(id,source);
-      if(!cancelled)setSvg(result.svg);
-    }).catch(()=>{if(!cancelled)setFailed(true);});
+      if(!cancelled)setRendered({source,svg:result.svg,failed:false});
+    }).catch(()=>{
+      if(!cancelled)setRendered({source,svg:"",failed:true});
+    });
     return()=>{cancelled=true;};
   },[id,source]);
 
-  if(failed)return <pre className="message-code-frame"><code>{source}</code></pre>;
+  const current=rendered.source===source?rendered:null;
+  if(current?.failed)return <pre className="message-code-frame"><code>{source}</code></pre>;
   return <figure className="tutor-diagram my-4 min-w-0 overflow-x-auto rounded-2xl border border-white/10 bg-[#111720] p-3 sm:p-4">
-    {!svg&&<div className="flex items-center gap-2 py-4 text-xs text-neutral-400"><LoaderCircle size={14} className="animate-spin"/> Preparing diagram…</div>}
-    {svg&&<div className="mx-auto w-full [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full" dangerouslySetInnerHTML={{__html:svg}}/>}
+    {!current?.svg&&<div className="flex items-center gap-2 py-4 text-xs text-neutral-400"><LoaderCircle size={14} className="animate-spin"/> Preparing diagram…</div>}
+    {current?.svg&&<div className="mx-auto w-full [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full" dangerouslySetInnerHTML={{__html:current.svg}}/>}
   </figure>;
 }
