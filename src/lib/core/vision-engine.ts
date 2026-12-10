@@ -47,7 +47,8 @@ async function groqVisionModels(){
   try{
     const response=await getGroq().models.list();
     const available=new Set(response.data.map(model=>model.id));
-    const models=Array.from(new Set([env.groqVisionModel,...GROQ_VISION_FALLBACKS].filter(Boolean))).filter(model=>available.has(model));
+    const discoveredVision=Array.from(available).filter(model=>/^qwen\/qwen3\.\d+-\d+b$/i.test(model)||/muse-spark|vision|llava|pixtral/i.test(model));
+    const models=Array.from(new Set([env.groqVisionModel,...GROQ_VISION_FALLBACKS,...discoveredVision].filter(Boolean))).filter(model=>available.has(model));
     groqVisionCache={expiresAt:Date.now()+45_000,models};
     return models;
   }catch{return Array.from(new Set([env.groqVisionModel,...GROQ_VISION_FALLBACKS].filter(Boolean)));}
