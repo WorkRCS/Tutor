@@ -14,7 +14,7 @@ const allowedTypes=new Set([
 function getGroq(){return new Groq({apiKey:requireEnv(env.groqApiKey,"GROQ_API_KEY")});}
 async function analyseImage(file:File,bytes:Buffer,instruction:string){
   const response=await getGroq().chat.completions.create({
-    model:env.groqVisionModel,temperature:0.2,max_tokens:1400,
+    model:env.groqVisionModel,temperature:0.2,max_completion_tokens:1400,
     messages:[{role:"user",content:[
       {type:"text",text:instruction||"Describe this image accurately. Extract visible text, identify important objects, explain diagrams or charts, and mention uncertainty."},
       {type:"image_url",image_url:{url:"data:"+file.type+";base64,"+bytes.toString("base64")}}
