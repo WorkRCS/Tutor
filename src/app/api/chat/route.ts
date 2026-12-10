@@ -37,7 +37,7 @@ export async function POST(request:Request){
           const title=previous?.title||(message||files[0]?.name||"New chat").slice(0,72);
           const userMessage:ChatMessage={
             id:crypto.randomUUID(),role:"user",content:message,createdAt:new Date().toISOString(),
-            attachments:attachments.map(({name,type,size})=>({name,type,size}))
+            attachments
           };
           await appendConversationMessage(conversationId,title,userMessage);
           const history=(previous?.messages??[]).slice(-12);
@@ -45,11 +45,12 @@ export async function POST(request:Request){
             "You are Tutor, a helpful, accurate and thoughtful AI assistant.",
             "Answer in the same language as the user's latest message.",
             "Use uploaded file analysis as source material. Be explicit when a file is unclear or incomplete.",
+            "For current, recent, time-sensitive or niche questions, use the web_search tool before answering.",
             "When web sources are provided, cite them with Markdown links and distinguish sourced facts from your own explanation.",
             "Never claim that you searched or opened a source unless the search tool actually returned it.",
             "Do not reveal internal provider, SDK, API or infrastructure details."
           ].join("\n");
-          const historyMessages:BaseMessage[]=history.map(item=>item.role==="assistant"?new AIMessage(item.content):new HumanMessage(item.content));
+          const historyMessages:BaseMessage[]=history.map(item=>item.role==="assistant"?new AIMessage(item.content):new HumanMessage([item.content,attachmentPrompt(item.attachments??[])].filter(Boolean).join("\\n\\n")));
           const prompt=[message||"Please analyse the attached file(s).",attachmentPrompt(attachments)].filter(Boolean).join("\n\n");
           let sources:ChatSource[]=[];
           const searchTool=tool(async({query})=>{
