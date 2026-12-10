@@ -11,6 +11,8 @@ A lightweight, ChatGPT-style AI chat application built with Next.js. The applica
 - Gemini Live one-to-one voice sessions using short-lived ephemeral tokens and the Live API v1beta protocol.
 - MongoDB conversation history and Upstash Redis search caching.
 - Responsive mobile, tablet and desktop chat UI with compact-density and reduced-motion preferences.
+- In-app connection diagnostics for Groq, Tavily, Gemini, MongoDB and Upstash Redis.
+- Database history persistence is best-effort: transient MongoDB outages do not block an AI response.
 - LangGraph `StateGraph` + `ToolNode` loop with a bounded recursion limit and streamed model output.
 
 ## Requirements
@@ -34,7 +36,7 @@ npm run dev
 
 Open http://localhost:3000.
 
-Fill in the values in `.env.local`. Never commit that file. Provider keys are only read by server-side modules; do not add `NEXT_PUBLIC_` to secret names.
+Fill in the values in `.env.local`. Use `gemini-3.8-live` for Live voice and `gemini-3.8-flash` for scanned-document fallback. Never commit that file. Provider keys are only read by server-side modules; do not add `NEXT_PUBLIC_` to secret names.
 
 ## Environment
 
