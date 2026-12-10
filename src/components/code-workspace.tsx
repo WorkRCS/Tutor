@@ -1,6 +1,7 @@
 "use client";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import TutorMarkdown from "@/components/tutor-markdown";
+import Image from "next/image";
 import {ArrowLeft,ArrowUp,AudioLines,BrainCircuit,Check,ChevronDown,ChevronRight,CircleAlert,Code2,ExternalLink,Eye,FileCode2,FileImage,FileJson,FileText,FlaskConical,Folder,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Mic,MicOff,Paperclip,Play,RefreshCw,Search,ShieldCheck,Sparkles,TerminalSquare,Trash2,X} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import type {ChatSource} from "@/lib/types";
@@ -27,6 +28,19 @@ type LocalTestResult={script:string;ok:boolean;exitCode:number;output:string};
 
 type TaskHistoryItem={id:string;title:string;projectRoot:string;status:string;updatedAt?:string;changeCount:number};
 function FileGlyph({path}:{path:string}){const ext=path.split(".").at(-1)?.toLowerCase()??"";if(["json","jsonc"].includes(ext))return <FileJson size={14} className="shrink-0 text-amber-300"/>;if(["md","mdx","txt","rst"].includes(ext))return <FileText size={14} className="shrink-0 text-sky-300"/>;if(["png","jpg","jpeg","webp","svg","gif"].includes(ext))return <FileImage size={14} className="shrink-0 text-fuchsia-300"/>;return <FileCode2 size={14} className="shrink-0 text-emerald-300"/>;}
+function WorkspaceAttachment({file,onRemove}:{file:File;onRemove:()=>void}){
+ const [preview,setPreview]=useState("");
+ useEffect(()=>{
+  if(!file.type.startsWith("image/"))return;
+  const url=URL.createObjectURL(file);setPreview(url);
+  return()=>URL.revokeObjectURL(url);
+ },[file]);
+ return <div className="code-upload-preview">
+  {preview?<Image src={preview} alt={file.name} width={48} height={48} unoptimized className="code-upload-thumb"/>:<span className="code-upload-fileicon"><FileGlyph path={file.name}/></span>}
+  <span className="min-w-0 flex-1"><span className="block truncate text-[11px] font-medium">{file.name}</span><span className="mt-0.5 block text-[10px] text-[var(--code-muted)]">{sizeText(file.size)} · Ready to attach</span></span>
+  <button type="button" onClick={onRemove} aria-label={"Remove "+file.name} className="code-small-icon"><X size={13}/></button>
+ </div>;
+}
 function codeLanguage(path:string){const ext=path.split(".").at(-1)?.toLowerCase()??"";const map:Record<string,string>={js:"javascript",jsx:"jsx",mjs:"javascript",cjs:"javascript",ts:"typescript",tsx:"tsx",html:"xml",htm:"xml",css:"css",scss:"scss",json:"json",jsonc:"json",md:"markdown",mdx:"markdown",py:"python",rb:"ruby",go:"go",rs:"rust",java:"java",kt:"kotlin",sql:"sql",sh:"bash",bash:"bash",yml:"yaml",yaml:"yaml",xml:"xml",php:"php",vue:"xml",svelte:"html",c:"c",cpp:"cpp",h:"c",hpp:"cpp",graphql:"graphql",gql:"graphql",toml:"ini",dockerfile:"dockerfile"};return map[ext]??"plaintext";}
 const LOCAL_RUNNER_URL="http://127.0.0.1:43178";
 async function localRunnerRequest(path:string,body?:Record<string,unknown>){const response=await fetch(LOCAL_RUNNER_URL+path,{method:body?"POST":"GET",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined,cache:"no-store"});const data=await response.json().catch(()=>({error:"The local runner returned an unreadable response."})) as Record<string,unknown>;if(!response.ok)throw new Error(String(data.error??"Could not reach the local runner."));return data;}
@@ -328,7 +342,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
      </div>}
     </div>
     {rightTab==="agent"&&<div className="code-composer">
-     {attachments.length>0&&<div className="mb-2 flex flex-wrap gap-1.5">{attachments.map((file,i)=><span key={file.name+i} className="code-attachment-chip">{file.name}<button onClick={()=>setAttachments(current=>current.filter((_,index)=>index!==i))}><X size={11}/></button></span>)}</div>}
+     {attachments.length>0&&<div className="code-upload-previews">{attachments.map((file,i)=><WorkspaceAttachment key={file.name+i} file={file} onRemove={()=>setAttachments(current=>current.filter((_,index)=>index!==i))}/>)}</div>}
      <textarea value={task} onChange={e=>setTask(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}} placeholder={folder?"Ask Tutor X to inspect or change this project…":"Open a project folder to begin…"} rows={3} className="code-task-input"/>
      <div className="mt-2 flex items-center justify-between gap-2"><div className="flex items-center gap-1"><input ref={uploadRef} type="file" multiple className="hidden" onChange={e=>{addAttachments(e.target.files);e.target.value="";}}/><button onClick={()=>uploadRef.current?.click()} className="code-composer-tool" title="Attach files"><Paperclip size={15}/></button><button onClick={()=>void voiceInput()} disabled={transcribing} className={"code-composer-tool "+(recording?"is-recording":"")} title={recording?"Stop voice input":"Voice input"}>{recording?<MicOff size={15}/>:transcribing?<LoaderCircle size={14} className="animate-spin"/>:<Mic size={15}/>}</button><span className="hidden text-[10px] text-[var(--code-muted)] sm:inline">{effort.toUpperCase()} effort</span></div><button disabled={!task.trim()||busy||!folder} onClick={()=>void send()} className="code-send-button" aria-label="Send coding task">{busy?<LoaderCircle size={16} className="animate-spin"/>:<ArrowUp size={17}/>}</button></div>
     </div>}
