@@ -78,7 +78,6 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const [attachMenuOpen,setAttachMenuOpen]=useState(false);
   const [toolsMenuOpen,setToolsMenuOpen]=useState(false);
   const [theme,setTheme]=useState<ThemePreference>("system");
-  const [writingAnswer,setWritingAnswer]=useState(false);
   const [sidebarOpen,setSidebarOpen]=useState(true);
   const [liveOpen,setLiveOpen]=useState(false);
   const [historyOpen,setHistoryOpen]=useState(true);
@@ -124,12 +123,15 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       setInstallHelpOpen(false);
     };
     const agent=navigator.userAgent;
-    setInstallPlatform(/iphone|ipad|ipod/i.test(agent)?"ios":/android/i.test(agent)?"android":"desktop");
-    updateStandalone();
+    const initialFrame=requestAnimationFrame(()=>{
+      setInstallPlatform(/iphone|ipad|ipod/i.test(agent)?"ios":/android/i.test(agent)?"android":"desktop");
+      updateStandalone();
+    });
     displayMode.addEventListener("change",updateStandalone);
     window.addEventListener("beforeinstallprompt",onBeforeInstall as EventListener);
     window.addEventListener("appinstalled",onInstalled);
     return()=>{
+      cancelAnimationFrame(initialFrame);
       displayMode.removeEventListener("change",updateStandalone);
       window.removeEventListener("beforeinstallprompt",onBeforeInstall as EventListener);
       window.removeEventListener("appinstalled",onInstalled);
@@ -249,7 +251,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       request?.abort();
       request=null;
       abortControllerRef.current?.abort();
-      setActivity(null);setActivitySteps([]);setWritingAnswer(false);
+      setActivity(null);setActivitySteps([]);
       if(!match){
         setConversationId("");setMessages([]);setIncognito(false);setFiles([]);
         return;
@@ -401,7 +403,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     if(busy)return;
     setIncognito(privateMode);
     syncConversationUrl(null);
-    setMessages([]);setConversationId("");setInput("");setFiles([]);setActivity(null);setActivitySteps([]);setWritingAnswer(false);setNotice("");setSidebarOpen(false);setActivityOpen(false);textareaRef.current?.focus();
+    setMessages([]);setConversationId("");setInput("");setFiles([]);setActivity(null);setActivitySteps([]);setNotice("");setSidebarOpen(false);setActivityOpen(false);textareaRef.current?.focus();
   };
   const toggleIncognito=()=>newChat(!incognito);
   const openConversation=async(id:string)=>{
@@ -409,7 +411,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     try{
       const response=await fetch("/api/conversations/"+id);
       if(!response.ok)throw new Error("Unable to open conversation");
-      const data=await response.json();syncConversationUrl(id);shouldStickToBottom.current=true;setIncognito(false);setConversationId(id);setMessages(data.messages??[]);setActivity(null);setActivitySteps([]);setWritingAnswer(false);setActivityOpen(false);setSidebarOpen(false);
+      const data=await response.json();syncConversationUrl(id);shouldStickToBottom.current=true;setIncognito(false);setConversationId(id);setMessages(data.messages??[]);setActivity(null);setActivitySteps([]);setActivityOpen(false);setSidebarOpen(false);
     }catch{setNotice("Conversation couldn't be opened. Check the database connection.");}
   };
   const deleteConversation=(item:HistoryItem)=>{
@@ -448,7 +450,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const sendMessage=async(override?:string)=>{
     const text=(override??input).trim();
     if((!text&&!files.length)||busy)return;
-    const id=conversationId||crypto.randomUUID();shouldStickToBottom.current=true;setConversationId(id);if(!incognito)syncConversationUrl(id);setBusy(true);setNotice("");setWritingAnswer(false);setAttachMenuOpen(false);setToolsMenuOpen(false);
+    const id=conversationId||crypto.randomUUID();shouldStickToBottom.current=true;setConversationId(id);if(!incognito)syncConversationUrl(id);setBusy(true);setNotice("");setAttachMenuOpen(false);setToolsMenuOpen(false);
     const abortController=new AbortController();abortControllerRef.current=abortController;
     const audioFiles=files.filter(file=>file.type.startsWith("audio/"));
     const uploadFiles=files.filter(file=>!file.type.startsWith("audio/"));
@@ -480,7 +482,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       uploadFiles.forEach(file=>form.append("files",file));
       const response=await fetch("/api/chat",{method:"POST",body:form,signal:abortController.signal});
       if(!response.ok||!response.body){const data=await response.json().catch(()=>({}));throw new Error(data.error||"Request failed.");}
-      const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="";let writingStarted=false;
+      const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="";
       while(true){
         const part=await reader.read();if(part.done)break;
         buffer+=decoder.decode(part.value,{stream:true});
@@ -493,7 +495,6 @@ export default function TutorChat({initialConversationId}:{initialConversationId
             const kind=String(event.status??"preparing");
             const next={id:crypto.randomUUID(),label:String(event.label??"Working"),status:"active",kind,detail:typeof event.detail==="string"?event.detail:""};
             setActivity(next);
-            setWritingAnswer(kind==="writing");
             setActivitySteps(current=>{
               const last=current.at(-1);
               if(last&&last.label===next.label&&last.kind===next.kind){
@@ -503,7 +504,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
             });
           }
           else if(event.type==="sources")setMessages(current=>current.map(item=>item.id===assistant.id?{...item,sources:event.sources}:item));
-          else if(event.type==="token"){if(!writingStarted){writingStarted=true;setWritingAnswer(true);}setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:item.content+event.token}:item));}
+          else if(event.type==="token"){setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:item.content+event.token}:item));}
           else if(event.type==="warning")setNotice(event.message);
           else if(event.type==="error")throw new Error(event.message);
         }
@@ -521,7 +522,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     }finally{
       setTranscribing(false);
       if(abortControllerRef.current===abortController)abortControllerRef.current=null;
-      setBusy(false);setActivity(null);setActivitySteps([]);setWritingAnswer(false);setFiles([]);textareaRef.current?.focus();}
+      setBusy(false);setActivity(null);setActivitySteps([]);setFiles([]);textareaRef.current?.focus();}
   };
   const stopGeneration=()=>{abortControllerRef.current?.abort();};
   const addFiles=(incoming:FileList|null)=>{
