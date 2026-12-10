@@ -264,7 +264,7 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
               inputAudioTranscription:{},
               outputAudioTranscription:{},
               speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName}}},
-              systemInstruction:"You are Tutor. Detect the language the person is currently using and reply in that same language and writing system. Do not switch languages unless requested. Keep answers concise by default, but expand when requested. Use web_search only for current facts or external verification. If the user shares files or a screen, analyse the supplied content and state uncertainty clearly.",
+              systemInstruction:"You are Tutor. Always use the same language and writing system as the person. Be concise but complete by default and expand only when requested. Format spoken answers naturally for the same language. For mathematical or scientific content, explain formulas, symbols and units clearly; use plain spoken notation naturally rather than reading markup. Use one focused web operation only when necessary; never repeat search. Continue and complete your answer after receiving results. Do not mention hidden models, providers, tools or infrastructure. When files or a screen are shared, explain the useful details and any uncertainty.",
               tools:[{functionDeclarations:[{
                 name:"web_search",
                 description:"Search the public web for recent facts, external verification, and source-backed answers. Call only when live web information is necessary.",
@@ -304,7 +304,7 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
           if(attempt===2)throw caught;
         }
       }
-      if(!session)throw new Error("No available Gemini Live model could start this session.");
+      if(!session)throw new Error("No available Tutor voice session could be started.");
       sessionRef.current=session;
       const context=new AudioContext();await context.resume();contextRef.current=context;
       const source=context.createMediaStreamSource(media);
@@ -466,7 +466,7 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
           <div className="max-h-56 space-y-3 overflow-y-auto pr-1">
             {lines.map(line=><div key={line.id} className="flex gap-2.5">
               <div className={"mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg "+(line.role==="user"?"bg-sky-200/10 text-sky-100":"bg-violet-200/10 text-violet-100")}>{line.role==="user"?<Mic size={12}/>:<AudioLines size={12}/>}</div>
-              <div className="min-w-0 flex-1"><p className="mb-1 text-[10px] text-white/40">{line.role==="user"?"You":"Tutor"}</p><p className="whitespace-pre-wrap text-xs leading-5 text-white/85">{line.content}</p></div>
+              <div className="min-w-0 flex-1"><p className="mb-1 text-[10px] text-white/40">{line.role==="user"?"You":"Tutor"}</p><div className="message-content text-xs leading-5 text-white/85"><TutorMarkdown content={line.content}/></div></div>
               <span className="mt-1 text-white/40">{line.saved?<Check size={12}/>:<span className="block h-2 w-2 animate-pulse rounded-full bg-amber-300"/>}</span>
             </div>)}
             {interimInput&&<p className="pl-8 text-xs italic leading-5 text-sky-100/70">{interimInput}</p>}
