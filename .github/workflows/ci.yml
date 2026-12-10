@@ -31,8 +31,10 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: Check local runner syntax
-        run: node --check scripts/tutorx-bridge.mjs
+      - name: Check local runner and development launcher syntax
+        run: |
+          node --check scripts/tutorx-bridge.mjs
+          node --check scripts/tutorx-dev.mjs
       - name: Type check
         run: npm run typecheck
       - name: Lint
