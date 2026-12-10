@@ -1,6 +1,7 @@
 "use client";
 import {Children,isValidElement,useCallback,useEffect,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import ReactMarkdown from "react-markdown";
+import Image from "next/image";
 import remarkGfm from "remark-gfm";
 import {ArrowUp,AudioLines,Check,ChevronDown,ChevronRight,ChevronUp,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,Plus,Settings2,Sparkles,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
@@ -18,9 +19,17 @@ const suggestions=[
 function sizeLabel(size:number){return size<1048576?Math.max(1,Math.round(size/1024))+" KB":(size/1048576).toFixed(1)+" MB";}
 function FilePreview({file,onRemove,uploading}:{file:File;onRemove:()=>void;uploading:boolean}){
   const [preview,setPreview]=useState("");
-  useEffect(()=>{if(!file.type.startsWith("image/"))return;const url=URL.createObjectURL(file);setPreview(url);return()=>URL.revokeObjectURL(url);},[file]);
+  useEffect(()=>{
+    if(!file.type.startsWith("image/"))return;
+    const url=URL.createObjectURL(file);
+    const image=new window.Image();
+    image.onload=()=>setPreview(url);
+    image.onerror=()=>URL.revokeObjectURL(url);
+    image.src=url;
+    return()=>URL.revokeObjectURL(url);
+  },[file]);
   return <div className="tutor-file-preview group relative flex h-16 min-w-0 items-center gap-2 overflow-hidden rounded-xl border border-white/10 bg-[#20242c] p-2 text-xs text-neutral-300">
-    {preview?<img src={preview} alt={file.name} className="h-12 w-12 shrink-0 rounded-lg object-cover"/>:<div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-white/[0.06]"><FileText size={19}/></div>}
+    {preview?<Image src={preview} alt={file.name} width={48} height={48} unoptimized className="h-12 w-12 shrink-0 rounded-lg object-cover"/>:<div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-white/[0.06]"><FileText size={19}/></div>}
     <div className="min-w-0 flex-1"><p className="max-w-44 truncate font-medium">{file.name}</p><p className="mt-1 text-[10px] text-neutral-500">{sizeLabel(file.size)} · {uploading?"Uploading / analysing…":"Ready to upload"}</p></div>{uploading&&<LoaderCircle size={15} className="shrink-0 animate-spin text-sky-200"/>}
     <button onClick={onRemove} disabled={uploading} className="rounded-full p-1.5 text-neutral-500 hover:bg-white/10 hover:text-white disabled:opacity-30" aria-label={"Remove "+file.name}><X size={14}/></button>
   </div>;
@@ -325,7 +334,7 @@ export default function TutorChat(){
       <div className="shrink-0 px-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] pt-2 sm:px-6 sm:pb-5">
         <div className="mx-auto max-w-3xl">
           {notice&&<div className="mb-2 flex items-center justify-between rounded-xl border border-white/10 bg-[#1b1b1b] px-3 py-2 text-xs text-neutral-300">{notice}<button onClick={()=>setNotice("")} aria-label="Dismiss"><X size={14}/></button></div>}
-          {files.length>0&&<div className="mb-2 grid grid-cols-1 gap-2 sm:grid-cols-2">{files.map((file,index)=><FilePreview key={file.name+"-"+index} file={file} uploading={busy} onRemove={()=>setFiles(current=>current.filter((_,i)=>i!==index))}/>)}</div>}
+          {files.length>0&&<div className="mb-2 grid grid-cols-1 gap-2 sm:grid-cols-2">{files.map((file,index)=><FilePreview key={file.name+"-"+file.lastModified+"-"+index} file={file} uploading={busy} onRemove={()=>setFiles(current=>current.filter((_,i)=>i!==index))}/>)}</div>}
           {recording&&<div className="mb-2 flex items-center gap-2 rounded-xl border border-rose-300/15 bg-rose-400/10 px-3 py-2 text-xs text-rose-100"><span className="h-2 w-2 animate-pulse rounded-full bg-rose-300"/><span>Recording your voice…</span><span className="ml-auto flex h-5 items-center gap-[3px]" aria-label="Microphone audio waveform">{Array.from({length:14},(_,index)=><span key={index} className="dictation-wave" style={{animationDelay:(index*35)+"ms"}}/>)}</span><span className="ml-2 text-[10px] text-rose-100/60">Tap mic to finish</span></div>}
           {transcribing&&<div className="mb-2 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-neutral-300"><LoaderCircle size={13} className="animate-spin"/> Detecting language and transcribing speech…</div>}
           <div className="tutor-composer rounded-[26px] border border-white/[0.12] bg-[#1c1c1c] p-2.5 shadow-[0_16px_50px_rgba(0,0,0,.35)] transition focus-within:border-white/20">
