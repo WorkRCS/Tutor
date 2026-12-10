@@ -75,7 +75,7 @@ export default function ComposerActionMenus({
               <button
                 type="button"
                 onClick={closeMenu}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ui-muted)] transition hover:bg-[var(--ui-panel-hover)]"
+                className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--ui-muted)] transition hover:bg-[var(--ui-panel-hover)]"
                 aria-label="Close add menu"
               >
                 <X size={15}/>
@@ -125,7 +125,7 @@ export default function ComposerActionMenus({
                 <button
                   type="button"
                   onClick={()=>setMenu("add")}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ui-muted)] transition hover:bg-[var(--ui-panel-hover)]"
+                  className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--ui-muted)] transition hover:bg-[var(--ui-panel-hover)]"
                   aria-label="Back to add menu"
                 >
                   <ChevronRight size={15} className="rotate-180"/>
@@ -135,7 +135,7 @@ export default function ComposerActionMenus({
               <button
                 type="button"
                 onClick={closeMenu}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ui-muted)] transition hover:bg-[var(--ui-panel-hover)]"
+                className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--ui-muted)] transition hover:bg-[var(--ui-panel-hover)]"
                 aria-label="Close tools menu"
               >
                 <X size={15}/>
