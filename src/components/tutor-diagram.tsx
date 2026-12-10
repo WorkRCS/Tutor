@@ -12,7 +12,8 @@ function normalizeMermaidSource(source:string){
     .replace(/-->\s*\|([^|\r\n]+)\|\s*/g,(_match,label:string)=>{
       const safe=label.trim().replace(/\\/g,"\\\\").replace(/"/g,'\\"');
       return ' -- "'+safe+'" --> ';
-    });
+    })
+    .replace(/\s*(?:-->|==>|-\.->)\s*(?:\|[^|\r\n]*)?\s*$/gm,"");
 }
 export default function TutorDiagram({source}:Props){
   const id="tutor-diagram-"+useId().replace(/[^a-zA-Z0-9_-]/g,"");
