@@ -142,7 +142,7 @@ function virtualChanges(files:WorkspaceFile[],ops:Operation[]){const map=new Map
 function sizeText(size:number){return size<1024?size+" B":size<1048576?(size/1024).toFixed(1)+" KB":(size/1048576).toFixed(1)+" MB";}
 
 export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liveOpen,onCloseLive,thinkingEnabled}:Props){
- const root=useRef<DirectoryLike|null>(null),sessionHydrated=useRef(false),restoreStarted=useRef(false),sessionSnapshot=useRef<TutorXLocalSession|null>(null),recorder=useRef<MediaRecorder|null>(null),media=useRef<MediaStream|null>(null),chunks=useRef<Blob[]>([]),uploadRef=useRef<HTMLInputElement>(null),taskInputRef=useRef<HTMLTextAreaElement>(null),previewFrame=useRef<HTMLIFrameElement|null>(null),speechRecognition=useRef<SpeechRecognitionLike|null>(null),dictationBase=useRef("");
+ const root=useRef<DirectoryLike|null>(null),sessionHydrated=useRef(false),sessionSnapshot=useRef<TutorXLocalSession|null>(null),recorder=useRef<MediaRecorder|null>(null),media=useRef<MediaStream|null>(null),chunks=useRef<Blob[]>([]),uploadRef=useRef<HTMLInputElement>(null),taskInputRef=useRef<HTMLTextAreaElement>(null),previewFrame=useRef<HTMLIFrameElement|null>(null),speechRecognition=useRef<SpeechRecognitionLike|null>(null),dictationBase=useRef("");
  const [folder,setFolder]=useState(""),[files,setFiles]=useState<WorkspaceFile[]>([]),[activePath,setActivePath]=useState(""),[editor,setEditor]=useState(""),[ops,setOps]=useState<Operation[]>([]),[openTabs,setOpenTabs]=useState<string[]>([]),[editingFile,setEditingFile]=useState(false),[autoSave,setAutoSave]=useState(false),[dirtyPaths,setDirtyPaths]=useState<Set<string>>(()=>new Set()),[fileSaving,setFileSaving]=useState(false),[folderPermissionRequired,setFolderPermissionRequired]=useState(false),[restoringSession,setRestoringSession]=useState(true);
  const [filter,setFilter]=useState(""),[task,setTask]=useState(""),[effort,setEffort]=useState<"low"|"medium"|"high">("medium");
  const [messages,setMessages]=useState<AgentMessage[]>([]),[steps,setSteps]=useState<AgentStep[]>([]),[sources,setSources]=useState<ChatSource[]>([]),[attachments,setAttachments]=useState<File[]>([]);
@@ -291,8 +291,6 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
  },[openFolder,scan,ops,activePath,folder]);
  const onLocationClick=()=>{if(folderPermissionRequired)void restoreFolderAccess();else void openFolder();};
  useEffect(()=>{
-  if(restoreStarted.current)return;
-  restoreStarted.current=true;
   let active=true;
   void loadTutorXSession().then(async saved=>{
    if(!active)return;
@@ -628,10 +626,10 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
   <header className="code-topbar flex h-14 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-5">
    <div className="code-topbar-brand flex min-w-0 items-center gap-2.5"><button onClick={onExit} className="code-icon-button" aria-label="Back to Tutor"><ArrowLeft size={18}/></button><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-violet-400/15 text-violet-200"><Code2 size={17}/></span><div className="min-w-0"><p className="text-sm font-semibold">Tutor X</p><p className="truncate text-[10px] text-[var(--code-muted)]">Agentic code workspace</p></div></div>
    <div className="code-topbar-actions">
-    <button type="button" onClick={onLocationClick} disabled={scanning||restoringSession} className="code-location-button" title={folderPermissionRequired?"Restore access to your remembered project folder.":"Folder-relative path. Browsers do not expose the absolute device path. Click to choose another folder."} aria-label={folder?"Selected device location: "+[folder,activePath].filter(Boolean).join(" / ")+". Click to change folder.":"Choose a device folder"}>
-     {activePath?<FileGlyph path={activePath}/>:<FolderGlyph open={Boolean(folder)}/>}
-     <span className="code-location-copy"><span className="code-location-label">{folderPermissionRequired?"Access needed":activePath?"Selected file":"Device folder"}</span><span className="code-location-path">{folder?[folder,activePath].filter(Boolean).join(" / "):"Choose a device folder"}</span></span>
-     {scanning||restoringSession?<LoaderCircle size={14} className="animate-spin"/>:<ChevronDown size={14}/>}
+    <button type="button" onClick={onLocationClick} disabled={scanning||restoringSession} className="code-location-button" title={folderPermissionRequired?"Restore access to your remembered project folder.":"Project folder and current file, shown relative to the folder you selected. Browsers do not expose the drive letter or absolute device path. Click to choose another folder."} aria-label={folder?"Project folder: "+folder+(activePath?". Selected file: "+activePath:"")+". Click to change folder.":"Choose a device folder"}>
+     <FolderGlyph open={Boolean(folder)}/>
+     <span className="code-location-copy"><span className="code-location-label">{folderPermissionRequired?"Access needed":activePath?"Project folder · Selected file":"Project folder"}</span><span className="code-location-path">{folder?[folder,activePath].filter(Boolean).join(" / "):restoringSession?"Restoring saved folder…":"Choose a device folder"}</span></span>
+     <ChevronDown size={14}/>
     </button>
     <button onClick={onOpenLive} className="code-toolbar-button" title="Live voice"><AudioLines size={16}/><span className="hidden sm:inline">Live</span></button>
     <button type="button" onClick={onToggleTheme} className="code-theme-toggle" title={theme==="dark"?"Switch to light appearance":"Switch to dark appearance"} aria-label="Toggle appearance" aria-pressed={theme==="dark"}>{theme==="dark"?<Sun size={16}/>:<Moon size={16}/>}</button>
