@@ -6,7 +6,7 @@ import LiveVoice from "@/components/live-voice";
 import TutorMarkdown from "@/components/tutor-markdown";
 import type {ChatMessage,ChatSource} from "@/lib/types";
 type HistoryItem={id:string;title:string;updatedAt?:string};
-type UiMessage=ChatMessage&{pending?:boolean;stopped?:boolean};
+type UiMessage=ChatMessage&{pending?:boolean;stopped?:boolean;imageProgress?:{percent:number;stage:string;model?:string;width?:number;height?:number;aspectRatio?:string}};
 type Activity={label:string;status:string;kind?:string;detail?:string;id?:string};
 type ThemePreference="system"|"light"|"dark";
 type InstallPromptEvent=Event&{prompt:()=>Promise<void>;userChoice:Promise<{outcome:"accepted"|"dismissed"}>};
@@ -197,7 +197,13 @@ export default function TutorChat({initialConversationId}:{initialConversationId
         if(savedTheme==="system"||savedTheme==="light"||savedTheme==="dark")setTheme(savedTheme);
       }catch{}
     });
-    queueMicrotask(()=>{if(active)setSidebarOpen(!window.matchMedia("(max-width: 1023px)").matches);});
+    queueMicrotask(()=>{
+      if(!active)return;
+      const desktop=window.matchMedia("(min-width: 1024px)").matches;
+      let open=desktop;
+      if(desktop){try{const saved=localStorage.getItem("tutor:desktop-sidebar");if(saved==="closed")open=false;else if(saved==="open")open=true;}catch{}}
+      setSidebarOpen(open);
+    });
     return ()=>{active=false;};
   },[]);
   useEffect(()=>{
@@ -303,6 +309,18 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     window.addEventListener("popstate",restoreFromUrl);
     return()=>{window.removeEventListener("popstate",restoreFromUrl);request?.abort();};
   },[]);
+  const toggleSidebar=useCallback(()=>{
+    setSidebarOpen(current=>{
+      const next=!current;
+      if(window.matchMedia("(min-width: 1024px)").matches){
+        try{localStorage.setItem("tutor:desktop-sidebar",next?"open":"closed");}catch{}
+      }
+      return next;
+    });
+  },[]);
+  const keepSidebarForViewport=()=>{
+    if(!window.matchMedia("(min-width: 1024px)").matches)setSidebarOpen(false);
+  };
   const toggleCompact=()=>setCompactMode(value=>{const next=!value;try{localStorage.setItem("tutor:compact",String(next));}catch{}return next;});
   const toggleReduceMotion=()=>setReduceMotion(value=>{const next=!value;try{localStorage.setItem("tutor:reduce-motion",String(next));}catch{}return next;});
   const checkServices=async()=>{
@@ -435,7 +453,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     if(busy)return;
     setIncognito(privateMode);
     syncConversationUrl(null);
-    setMessages([]);setConversationId("");setInput("");setFiles([]);setActivity(null);setActivitySteps([]);setNotice("");setSidebarOpen(false);setActivityOpen(false);textareaRef.current?.focus();
+    setMessages([]);setConversationId("");setInput("");setFiles([]);setActivity(null);setActivitySteps([]);setNotice("");keepSidebarForViewport();setActivityOpen(false);textareaRef.current?.focus();
   };
   const toggleIncognito=()=>newChat(!incognito);
   const openConversation=async(id:string)=>{
@@ -443,7 +461,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     try{
       const response=await fetch("/api/conversations/"+id);
       if(!response.ok)throw new Error("Unable to open conversation");
-      const data=await response.json();syncConversationUrl(id);shouldStickToBottom.current=true;setIncognito(false);setConversationId(id);setMessages(data.messages??[]);setActivity(null);setActivitySteps([]);setActivityOpen(false);setSidebarOpen(false);
+      const data=await response.json();syncConversationUrl(id);shouldStickToBottom.current=true;setIncognito(false);setConversationId(id);setMessages(data.messages??[]);setActivity(null);setActivitySteps([]);setActivityOpen(false);keepSidebarForViewport();
     }catch{setNotice("Conversation couldn't be opened. Check the database connection.");}
   };
   const deleteConversation=(item:HistoryItem)=>{
@@ -652,8 +670,8 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     {sidebarOpen&&<button className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={()=>setSidebarOpen(false)} aria-label="Close menu"/>}
     <aside aria-label="Conversation sidebar" data-collapsed={!sidebarOpen} className={"tutor-sidebar tutor-sidebar-shell fixed inset-y-0 left-0 z-40 flex w-[min(86vw,320px)] shrink-0 flex-col overflow-hidden border-r border-white/[0.07] bg-[#151515] transition-[width,transform] duration-200 lg:static lg:translate-x-0 "+(sidebarOpen?"translate-x-0 lg:w-[278px] lg:translate-x-0":"-translate-x-full lg:translate-x-0 lg:w-14 lg:border-r")}>
       <div className="tutor-sidebar-top flex h-16 items-center justify-between px-3">
-        <button onClick={()=>newChat()} className="tutor-sidebar-brand flex min-w-0 items-center gap-2.5 rounded-xl px-1 py-1.5 text-left hover:bg-white/[0.05]"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl tutor-brand-mark bg-white text-black"><span className="text-lg font-semibold">T</span></span><span className="tutor-sidebar-brand-label text-[17px] font-semibold tracking-tight">Tutor</span></button>
-        <button onClick={()=>setSidebarOpen(value=>!value)} className="shrink-0 rounded-lg p-2 text-neutral-400 hover:bg-white/[0.08]" aria-label={sidebarOpen?"Collapse sidebar":"Expand sidebar"} title={sidebarOpen?"Collapse sidebar":"Expand sidebar"}>{sidebarOpen?<PanelLeftClose size={18}/>:<PanelLeftOpen size={18}/>}</button>
+        <div className="tutor-sidebar-brand flex min-w-0 items-center gap-2.5 rounded-xl px-1 py-1.5 text-left"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl tutor-brand-mark bg-white text-black"><span className="text-lg font-semibold">T</span></span><span className="tutor-sidebar-brand-label text-[17px] font-semibold tracking-tight">Tutor</span></div>
+        <button onClick={toggleSidebar} className="shrink-0 rounded-lg p-2 text-neutral-400 hover:bg-white/[0.08]" aria-label={sidebarOpen?"Collapse sidebar":"Expand sidebar"} title={sidebarOpen?"Collapse sidebar":"Expand sidebar"}>{sidebarOpen?<PanelLeftClose size={18}/>:<PanelLeftOpen size={18}/>}</button>
       </div>
       <div className="tutor-new-chat-wrap px-3 pt-3"><button onClick={()=>newChat()} className="tutor-new-chat flex w-full items-center gap-3 rounded-xl bg-white/[0.06] px-3 py-3 text-sm font-medium transition hover:bg-white/[0.1]" aria-label="New chat" title="New chat"><MessageSquarePlus size={17}/><span className="tutor-new-chat-label">New chat</span><span className="ml-auto text-[10px] text-neutral-500">⌘ K</span></button></div>
       <div className="tutor-history-panel mt-6 flex min-h-0 flex-1 flex-col px-3">

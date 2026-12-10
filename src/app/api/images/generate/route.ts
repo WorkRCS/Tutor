@@ -166,16 +166,19 @@ export async function POST(request:Request){
   if(prompt.length<3||prompt.length>2400)return NextResponse.json({error:"Add an image prompt between 3 and 2,400 characters."},{status:400});
 
   const uploads=form.getAll("files").filter((item):item is File=>item instanceof File&&item.size>0);
+  const referenceData=String(form.get("referenceImage")??"");
   if(uploads.length>4)return NextResponse.json({error:"Use up to four reference images for an edit."},{status:400});
   if(uploads.some(file=>!file.type.startsWith("image/")))return NextResponse.json({error:"Image generation and editing accepts image references only."},{status:400});
   if(uploads.some(file=>file.size>8*1024*1024))return NextResponse.json({error:"Each reference image must be 8 MB or smaller."},{status:400});
+  const inlineReference=referenceData?readBase64Image(referenceData):null;
+  if(referenceData&&!inlineReference)return NextResponse.json({error:"The selected reference image is invalid. Please select it again."},{status:400});
 
   let referenceIds:string[]=[];
   try{
     const parsed=JSON.parse(String(form.get("referenceImageIds")??"[]")) as unknown;
     if(Array.isArray(parsed))referenceIds=parsed.filter((item):item is string=>typeof item==="string").slice(0,4);
   }catch{}
-  if(uploads.length+referenceIds.length>4)return NextResponse.json({error:"Use up to four reference images in total."},{status:400});
+  if(uploads.length+referenceIds.length+(inlineReference?1:0)>4)return NextResponse.json({error:"Use up to four reference images in total."},{status:400});
 
   const size=inferImageSize(prompt);
   const diagnosticId=crypto.randomUUID().slice(0,8);
@@ -195,6 +198,7 @@ export async function POST(request:Request){
           const token=requireEnv(env.cloudflareApiToken,"CLOUDFLARE_API_TOKEN");
           sendProgress(4,"Preparing your image",{detail:"Checking the requested format and quality"});
           const references:ReferenceImage[]=[];
+          if(inlineReference)references.push({buffer:inlineReference.buffer,mimeType:inlineReference.mimeType,name:"previously-generated-image.png"});
           for(const file of uploads){
             references.push({buffer:Buffer.from(await file.arrayBuffer()),mimeType:file.type,name:file.name});
           }
@@ -258,13 +262,13 @@ export async function POST(request:Request){
           const filename=sanitizeFilename("Tutor-"+prompt.slice(0,30)+"-"+imageId.slice(0,8))+".png";
           const image:GeneratedImage={
             id:imageId,prompt,model:selectedModel,width:size.width,height:size.height,
-            aspectRatio:size.aspectRatio,mimeType:"image/png",filename,createdAt:new Date().toISOString(),url:"/api/images/"+imageId
+            aspectRatio:size.aspectRatio,mimeType:"image/png",filename,createdAt:new Date().toISOString(),url:incognito?"":"/api/images/"+imageId,url:"/api/images/"+imageId
           };
 
           if(incognito){
             const dataUrl="data:image/png;base64,"+watermarked.toString("base64");
-            sendProgress(96,"Finishing your private image",{model:selectedModel});
-            send({type:"complete",content:"Your image is ready.",image:{...image,dataUrl}});
+            sendProgress(100,"Your private image is ready",{model:selectedModel});
+            send({type:"complete",content:"Your image is ready.",image:{...image,url:dataUrl,dataUrl}});
           }else{
             stage="saving generated image";
             sendProgress(91,"Saving image to Tutor history",{model:selectedModel});
