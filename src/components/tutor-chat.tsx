@@ -8,7 +8,6 @@ import type {ChatMessage,ChatSource} from "@/lib/types";
 type HistoryItem={id:string;title:string;updatedAt?:string};
 type UiMessage=ChatMessage&{pending?:boolean;stopped?:boolean};
 type Activity={label:string;status:string;kind?:string;detail?:string;id?:string};
-type ExportFormat="png"|"pdf";
 type ThemePreference="system"|"light"|"dark";
 const suggestions=[
   {title:"Explain a complex topic",prompt:"Explain a complex topic in simple terms."},
@@ -89,7 +88,6 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const [healthLoading,setHealthLoading]=useState(false);
   const [healthChecks,setHealthChecks]=useState<Array<{id:string;label:string;status:"connected"|"missing"|"error"|"optional";message:string}>>([]);
   const [feedback,setFeedback]=useState<Record<string,"up"|"down">>({});
-  const [exportMenu,setExportMenu]=useState("");
   const [exportingId,setExportingId]=useState("");
   const [recording,setRecording]=useState(false);
   const [transcribing,setTranscribing]=useState(false);
@@ -253,32 +251,79 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     try{const response=await fetch("/api/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({conversationId,messageId,rating:next??null})});if(!response.ok)throw new Error("Feedback service unavailable");}
     catch{setNotice("Your feedback could not be saved.");}
   };
-  const downloadMessage=async(messageId:string,format:ExportFormat)=>{
+  const downloadMessage=async(messageId:string)=>{
     const node=document.getElementById("message-export-"+messageId);
     if(!node){setNotice("This response is not ready to export.");return;}
-    setExportingId(messageId);setExportMenu("");
+    setExportingId(messageId);
     try{
-      const {toCanvas,toPng}=await import("html-to-image");
-      const filename="Tutor-response-"+new Date().toISOString().slice(0,10);
-      if(format==="png"){
-        const image=await toPng(node,{pixelRatio:2,backgroundColor:"#111720",cacheBust:true});
-        const link=document.createElement("a");link.download=filename+".png";link.href=image;link.click();
-      }else{
-        const {jsPDF}=await import("jspdf");
-        const canvas=await toCanvas(node,{pixelRatio:2,backgroundColor:"#111720",cacheBust:true});
-        const pdf=new jsPDF({orientation:"portrait",unit:"mm",format:"a4",compress:true});
-        const pageWidth=210,pageHeight=297,pagePixels=Math.floor(canvas.width*pageHeight/pageWidth);
-        let offset=0,page=0;
-        while(offset<canvas.height){
-          const height=Math.min(pagePixels,canvas.height-offset);
-          const pageCanvas=document.createElement("canvas");pageCanvas.width=canvas.width;pageCanvas.height=height;
-          const context=pageCanvas.getContext("2d");if(!context)throw new Error("Could not prepare the PDF page.");
-          context.drawImage(canvas,0,offset,canvas.width,height,0,0,canvas.width,height);
-          if(page>0)pdf.addPage();
-          pdf.addImage(pageCanvas.toDataURL("image/png"),"PNG",0,0,pageWidth,height/canvas.width*pageWidth,undefined,"FAST");
-          offset+=height;page++;
-        }
-        pdf.save(filename+".pdf");
+      await document.fonts.ready;
+      const deadline=Date.now()+15000;
+      while(node.querySelector('[data-export-ready="false"]')&&Date.now()<deadline){
+        await new Promise(resolve=>window.setTimeout(resolve,100));
+      }
+      if(node.querySelector('[data-export-ready="false"]')){
+        throw new Error("The diagram is still rendering. Please try downloading the image again.");
+      }
+      await Promise.all(Array.from(node.querySelectorAll("img")).map(image=>(image as HTMLImageElement).decode().catch(()=>undefined)));
+
+      const {toPng}=await import("html-to-image");
+      const backgroundColor=getComputedStyle(document.documentElement).getPropertyValue("--tutor-bg").trim()||"#0b0d10";
+      const originalWidth=Math.ceil(node.getBoundingClientRect().width);
+      const stage=document.createElement("div");
+      stage.setAttribute("aria-hidden","true");
+      stage.style.cssText="position:fixed;left:-100000px;top:0;z-index:-1;pointer-events:none;";
+
+      const clone=node.cloneNode(true) as HTMLElement;
+      clone.style.setProperty("width",originalWidth+"px","important");
+      clone.style.setProperty("max-width","none","important");
+      clone.style.setProperty("height","auto","important");
+      clone.style.setProperty("overflow","visible","important");
+      clone.style.setProperty("background-color",backgroundColor,"important");
+
+      const originalMessage=node.querySelector<HTMLElement>(".message-content");
+      const clonedMessage=clone.querySelector<HTMLElement>(".message-content");
+      if(originalMessage&&clonedMessage){
+        clonedMessage.style.setProperty("width",Math.ceil(originalMessage.getBoundingClientRect().width)+"px","important");
+        clonedMessage.style.setProperty("max-width","none","important");
+        clonedMessage.style.setProperty("overflow","visible","important");
+      }
+
+      const expandableSelectors=[".message-code-frame",".message-content pre",".message-content table",".tutor-diagram",".tutor-chart",".tutor-chart .overflow-x-auto"];
+      for(const selector of expandableSelectors){
+        const originals=Array.from(node.querySelectorAll<HTMLElement>(selector));
+        const copies=Array.from(clone.querySelectorAll<HTMLElement>(selector));
+        copies.forEach((copy,index)=>{
+          const original=originals[index];
+          if(!original)return;
+          const width=Math.max(original.scrollWidth,Math.ceil(original.getBoundingClientRect().width));
+          copy.style.setProperty("width",width+"px","important");
+          copy.style.setProperty("max-width","none","important");
+          copy.style.setProperty("overflow","visible","important");
+        });
+      }
+
+      stage.appendChild(clone);
+      document.body.appendChild(stage);
+      try{
+        await document.fonts.ready;
+        const width=Math.max(originalWidth,clone.scrollWidth,Math.ceil(clone.getBoundingClientRect().width));
+        const height=Math.max(clone.scrollHeight,Math.ceil(clone.getBoundingClientRect().height));
+        const pixelRatio=Math.min(2.5,18000/Math.max(width,height));
+        const image=await toPng(clone,{
+          pixelRatio,
+          width,
+          height,
+          backgroundColor,
+          cacheBust:true,
+          style:{margin:"0",transform:"none"}
+        });
+        const link=document.createElement("a");
+        link.download="Tutor-response-"+new Date().toISOString().slice(0,10)+".png";
+        link.href=image;
+        link.click();
+        setNotice("Response image downloaded.");
+      }finally{
+        stage.remove();
       }
     }catch(error){setNotice(error instanceof Error?error.message:"Could not export this response.");}
     finally{setExportingId("");}
@@ -465,9 +510,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
                   <button onClick={()=>void copyMessage(item.content)} className="tutor-icon-button inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] text-neutral-500 hover:bg-white/[0.06] hover:text-neutral-200"><Copy size={13}/> Copy</button>
                   <button onClick={()=>void submitFeedback(item.id,"up")} aria-label="Like response" title="Helpful" className={"tutor-icon-button rounded-lg p-2 "+(feedback[item.id]==="up"?"bg-emerald-400/10 text-emerald-300":"text-neutral-500 hover:bg-white/[0.06] hover:text-neutral-200")}><ThumbsUp size={14}/></button>
                   <button onClick={()=>void submitFeedback(item.id,"down")} aria-label="Dislike response" title="Not helpful" className={"tutor-icon-button rounded-lg p-2 "+(feedback[item.id]==="down"?"bg-rose-400/10 text-rose-300":"text-neutral-500 hover:bg-white/[0.06] hover:text-neutral-200")}><ThumbsDown size={14}/></button>
-                  <button onClick={()=>void downloadMessage(item.id,"png")} disabled={exportingId===item.id} aria-label="Download response image" title="Download response as PNG" className="tutor-icon-button inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] text-neutral-500 hover:bg-white/[0.06] hover:text-neutral-200 disabled:opacity-50">{exportingId===item.id?<LoaderCircle size={14} className="animate-spin"/>:<Download size={14}/>} Download image</button>
-                  <button onClick={()=>setExportMenu(current=>current===item.id?"":item.id)} aria-label="More download formats" title="More export formats" className="tutor-icon-button -ml-2 rounded-lg p-1.5 text-neutral-500 hover:bg-white/[0.06] hover:text-neutral-200"><ChevronDown size={13}/></button>
-                  {exportMenu===item.id&&<div className="tutor-scroll-popup absolute left-32 top-9 z-30 max-h-44 w-44 overflow-y-auto rounded-xl border border-white/10 bg-[#1b212b] p-1.5 shadow-2xl"><button onClick={()=>void downloadMessage(item.id,"png")} className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs text-neutral-200 hover:bg-white/10"><Download size={14}/> Image (PNG)</button><button onClick={()=>void downloadMessage(item.id,"pdf")} className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs text-neutral-200 hover:bg-white/10"><FileText size={14}/> PDF document</button></div>}
+                  <button onClick={()=>void downloadMessage(item.id)} disabled={exportingId===item.id} aria-label="Download response image" title="Download complete response as PNG" className="tutor-icon-button inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] text-neutral-500 hover:bg-white/[0.06] hover:text-neutral-200 disabled:opacity-50">{exportingId===item.id?<LoaderCircle size={14} className="animate-spin"/>:<Download size={14}/>} {exportingId===item.id?"Preparing image…":"Download image"}</button>
                 </div>}
                 {item.stopped&&<p className="mt-2 text-[11px] text-neutral-500">Generation stopped.</p>}
               </div>
