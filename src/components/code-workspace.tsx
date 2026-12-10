@@ -53,24 +53,26 @@ function FolderGlyph({open=false}:{open?:boolean}){
  return <svg aria-hidden="true" className="code-file-type-icon" viewBox="0 0 32 32"><use href={"/file-icons/vscode-icons.svg#"+(open?"default-folder-opened":"default-folder")}/></svg>;
 }
 function EditorSurface({path,content,editing,onChange}:{path:string;content:string;editing:boolean;onChange:(value:string)=>void}){
- const codeRef=useRef<HTMLPreElement|null>(null),gutterRef=useRef<HTMLDivElement|null>(null);
+ const inputRef=useRef<HTMLTextAreaElement|null>(null),gutterRef=useRef<HTMLDivElement|null>(null);
  const language=codeLanguage(path);
  const highlighted=useMemo(()=>{
+  if(editing)return "";
   try{
    if(language!=="plaintext"&&hljs.getLanguage(language))return hljs.highlight(content,{language,ignoreIllegals:true}).value;
    return hljs.highlightAuto(content).value;
   }catch{return content.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");}
- },[content,language]);
+ },[content,language,editing]);
  const lines=useMemo(()=>Array.from({length:Math.max(1,content.split("\n").length)},(_,index)=>index+1),[content]);
  const syncScroll=(event:UIEvent<HTMLTextAreaElement|HTMLPreElement>)=>{
-  if(codeRef.current){codeRef.current.scrollTop=event.currentTarget.scrollTop;codeRef.current.scrollLeft=event.currentTarget.scrollLeft;}
   if(gutterRef.current)gutterRef.current.scrollTop=event.currentTarget.scrollTop;
  };
+ useEffect(()=>{if(editing)inputRef.current?.focus();},[editing,path]);
  return <div className={"code-editor-surface "+(editing?"is-editing":"")}>
   <div ref={gutterRef} className="code-editor-gutter" aria-hidden="true">{lines.map(line=><span key={line}>{line}</span>)}</div>
   <div className="code-editor-codearea">
-   <pre ref={codeRef} onScroll={syncScroll} className="code-editor-highlight"><code className="hljs" dangerouslySetInnerHTML={{__html:highlighted||" "}}/></pre>
-   {editing&&<textarea value={content} onChange={event=>onChange(event.target.value)} onScroll={syncScroll} spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off" aria-label={"Edit "+path} className="code-editor-input"/>}
+   {editing
+    ?<textarea ref={inputRef} value={content} onChange={event=>onChange(event.target.value)} onScroll={syncScroll} spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off" wrap="off" aria-label={"Edit "+path} className="code-editor-input"/>
+    :<pre onScroll={syncScroll} className="code-editor-highlight"><code className="hljs" dangerouslySetInnerHTML={{__html:highlighted||" "}}/></pre>}
   </div>
  </div>;
 }
@@ -438,7 +440,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
      </div>)}
      {!openTabs.length&&<span className="px-3 text-[10px] text-[var(--code-muted)]">Select a file to open an editor tab.</span>}
     </div>
-    {activePath?<EditorSurface path={activePath} content={editor} editing={editingFile} onChange={value=>{setEditor(value);setFiles(current=>current.map(file=>file.path===activePath?{...file,content:value,size:new Blob([value]).size}:file));setOps(current=>mergeOps(current,[{type:"write",path:activePath,content:value,created:!files.some(file=>file.path===activePath)}]));setDirtyPaths(current=>new Set(current).add(activePath));}}/>:<div className="code-empty-state m-auto max-w-xs"><Code2 size={28}/><p>{folder?"Select a file to preview it":"Your editor is ready"}</p><span>{folder?"Open several files from Explorer; each opens in its own tab. Edit using the pencil, then Save or enable Auto-save.":"Open a folder to get started."}</span></div>}
+    {activePath?<EditorSurface key={activePath} path={activePath} content={editor} editing={editingFile} onChange={value=>{setEditor(value);setFiles(current=>current.map(file=>file.path===activePath?{...file,content:value,size:new Blob([value]).size}:file));setOps(current=>mergeOps(current,[{type:"write",path:activePath,content:value,created:!files.some(file=>file.path===activePath)}]));setDirtyPaths(current=>new Set(current).add(activePath));}}/>:<div className="code-empty-state m-auto max-w-xs"><Code2 size={28}/><p>{folder?"Select a file to preview it":"Your editor is ready"}</p><span>{folder?"Open several files from Explorer; each opens in its own tab. Edit using the pencil, then Save or enable Auto-save.":"Open a folder to get started."}</span></div>}
     {notice&&<div className="code-notice mx-3 mb-3 flex items-start gap-2 rounded-xl px-3 py-2.5 text-[11px] leading-5"><CircleAlert size={14} className="mt-0.5 shrink-0"/><span>{notice}</span><button onClick={()=>setNotice("")} className="ml-auto"><X size={13}/></button></div>}
    </section>
    <aside className={"code-agent-panel min-h-0 flex-col border-l "+(mobileTab==="agent"?"flex":"hidden lg:flex")}>
