@@ -146,6 +146,7 @@ export type CodeTaskOperation={type:"write";path:string;content:string;created:b
 export type CodeTaskSnapshotFile={path:string;content:string;size:number};
 export interface CodeTaskDocument extends Document {
   id:string;
+  ownerId:string;
   title:string;
   projectRoot:string;
   status:"running"|"complete"|"error"|"applied";
@@ -168,16 +169,16 @@ export async function saveCodeTask(task:Omit<CodeTaskDocument,"createdAt"|"updat
     {upsert:true}
   );
 }
-export async function listCodeTasks(limit=40){
-  return (await codeTasksCollection()).find({},{
+export async function listCodeTasks(ownerId:string,limit=40){
+  return (await codeTasksCollection()).find({ownerId},{
     projection:{id:1,title:1,projectRoot:1,status:1,updatedAt:1,createdAt:1,operations:1}
   }).sort({updatedAt:-1}).limit(Math.max(1,Math.min(100,limit))).toArray();
 }
-export async function loadCodeTask(id:string){
-  return (await codeTasksCollection()).findOne({id});
+export async function loadCodeTask(id:string,ownerId:string){
+  return (await codeTasksCollection()).findOne({id,ownerId});
 }
-export async function deleteCodeTask(id:string){
-  return (await codeTasksCollection()).deleteOne({id});
+export async function deleteCodeTask(id:string,ownerId:string){
+  return (await codeTasksCollection()).deleteOne({id,ownerId});
 }
 
 export async function storeTutorDiagnostic(id:string,stage:string,message:string,status=0){

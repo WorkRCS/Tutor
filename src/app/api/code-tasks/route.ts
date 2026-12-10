@@ -1,10 +1,11 @@
 import {NextResponse} from "next/server";
+import {getTutorBrowserScope} from "@/lib/server/user-scope";
 import {listCodeTasks,saveCodeTask,type CodeTaskDocument,type CodeTaskMessage,type CodeTaskOperation,type CodeTaskSnapshotFile,type CodeTaskStep} from "@/lib/db/mongodb";
 import {logTutorError} from "@/lib/core/error-handler";
 export const runtime="nodejs";
 export const maxDuration=30;
 
-function parseTask(body:unknown):Omit<CodeTaskDocument,"createdAt"|"updatedAt">{
+function parseTask(body:unknown):Omit<CodeTaskDocument,"createdAt"|"updatedAt"|"ownerId">{
   if(!body||typeof body!=="object")throw new Error("Invalid task data.");
   const value=body as Record<string,unknown>;
   const id=String(value.id??"");
@@ -48,15 +49,16 @@ function parseTask(body:unknown):Omit<CodeTaskDocument,"createdAt"|"updatedAt">{
 export async function GET(){
   const diagnosticId=crypto.randomUUID().slice(0,8);
   try{
-    const tasks=await listCodeTasks(60);
+    const ownerId=await getTutorBrowserScope();
+    const tasks=await listCodeTasks(ownerId,60);
     return NextResponse.json(tasks.map(item=>({id:item.id,title:item.title,projectRoot:item.projectRoot,status:item.status,updatedAt:item.updatedAt,createdAt:item.createdAt,changeCount:item.operations?.length??0})),{headers:{"Cache-Control":"no-store"}});
   }catch(error){logTutorError(diagnosticId,"list code task history",error);return NextResponse.json({error:"Tutor X history is unavailable.",diagnosticId},{status:503});}
 }
 export async function POST(request:Request){
   const diagnosticId=crypto.randomUUID().slice(0,8);
   try{
-    const body=await request.json(),task=parseTask(body);
-    await saveCodeTask(task);
+    const body=await request.json(),task=parseTask(body),ownerId=await getTutorBrowserScope();
+    await saveCodeTask({...task,ownerId});
     return NextResponse.json({saved:true,id:task.id},{headers:{"Cache-Control":"no-store"}});
   }catch(error){logTutorError(diagnosticId,"save code task history",error);return NextResponse.json({error:error instanceof Error?error.message:"Tutor X task could not be saved.",diagnosticId},{status:503});}
 }
