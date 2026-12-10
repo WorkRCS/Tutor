@@ -19,11 +19,11 @@ export async function searchWeb(query:string,options:SearchOptions={}){
   return withOptionalCache(keyFor("search",normalized),options.cache!==false,900,async()=>{
     // Basic depth is one credit per request. Result snippets are already useful context;
     // do not launch a second extraction request unless the user explicitly asks to read a URL.
-    const result=await client().search(normalized,{searchDepth:"basic",maxResults:4,includeAnswer:false});
+    const result=await client().search(normalized,{searchDepth:"basic",maxResults:3,includeAnswer:false});
     return {results:(result.results??[]).map(item=>({
       title:item.title??"",
       url:item.url,
-      content:(item.content??"").slice(0,1100),
+      content:(item.content??"").slice(0,900),
       score:item.score
     }))};
   });
@@ -96,10 +96,10 @@ export async function researchWeb(query:string,options:SearchOptions={}){
       citation_format:"numbered"
     },15_000);
     if(!created.request_id)throw new Error("The research task could not be started.");
-    const deadline=Date.now()+48_000;
+    const deadline=Date.now()+95_000;
     let latest:{status?:string;content?:string|Record<string,unknown>;sources?:Array<{title?:string;url?:string}>;usage?:{credits?:number}}={};
     while(Date.now()<deadline){
-      await new Promise(resolve=>setTimeout(resolve,1400));
+      await new Promise(resolve=>setTimeout(resolve,5000));
       const response=await fetch("https://api.tavily.com/research/"+encodeURIComponent(created.request_id),{
         headers:{"Authorization":"Bearer "+requireEnv(env.tavilyApiKey,"TAVILY_API_KEY")},
         cache:"no-store",
