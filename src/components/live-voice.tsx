@@ -1,7 +1,7 @@
 "use client";
 
 import {useCallback,useRef,useState,type CSSProperties} from "react";
-import {GoogleGenAI,Modality} from "@google/genai";
+import {GoogleGenAI,Modality,Type} from "@google/genai";
 import {AudioLines,Check,Mic,MicOff,MonitorUp,Paperclip,Phone,PhoneOff,ShieldCheck,X} from "lucide-react";
 import type {ChatAttachment,ChatRole} from "@/lib/types";
 
@@ -188,7 +188,7 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
               tools:[{functionDeclarations:[{
                 name:"web_search",
                 description:"Search the public web for recent facts, external verification, and source-backed answers. Call only when live web information is necessary.",
-                parameters:{type:"OBJECT",properties:{query:{type:"STRING",description:"A focused web search query"}},required:["query"]}
+                parameters:{type:Type.OBJECT,properties:{query:{type:Type.STRING,description:"A focused web search query"}},required:["query"]}
               }]}]
             },
             callbacks:{
