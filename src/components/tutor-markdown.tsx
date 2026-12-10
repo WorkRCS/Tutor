@@ -1,0 +1,33 @@
+"use client";
+
+import {Children,isValidElement} from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
+import TutorChart from "@/components/tutor-chart";
+import TutorDiagram from "@/components/tutor-diagram";
+
+export default function TutorMarkdown({content}:{content:string}){
+  return <ReactMarkdown
+    remarkPlugins={[remarkGfm,remarkMath]}
+    rehypePlugins={[rehypeKatex]}
+    components={{
+      code({className,children}){
+        const language=/language-([\\w-]+)/.exec(className??"")?.[1];
+        const source=String(children).replace(/\\n$/,"");
+        if(language==="chart"){
+          try{return <TutorChart spec={JSON.parse(source)}/>;}
+          catch{return <pre className="message-code-error">This chart data could not be rendered.</pre>;}
+        }
+        if(language==="mermaid")return <TutorDiagram source={source}/>;
+        return <code className={className}>{children}</code>;
+      },
+      pre({children}){
+        const child=Children.toArray(children)[0];
+        if(isValidElement(child)&&(child.type===TutorChart||child.type===TutorDiagram))return <>{children}</>;
+        return <pre className="message-code-frame">{children}</pre>;
+      }
+    }}
+  >{content}</ReactMarkdown>;
+}
