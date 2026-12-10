@@ -36,7 +36,7 @@ type LiveCallbacks={
 type TranscriptLine={id:string;role:ChatRole;content:string;saved:boolean};
 type LiveToolCall={id?:string;name?:string;args?:Record<string,unknown>};
 
-const LIVE_VOICE="Achird" as const;
+const LIVE_VOICE="Aoede" as const;
 
 function goAwayTimeLeftMs(value?:string){
   if(!value)return 60000;
@@ -222,6 +222,8 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
   const intentionalCloseRef=useRef(false);
   const socketClosedRef=useRef(false);
   const resumptionHandleRef=useRef<string|null>(null);
+  const currentLiveModelRef=useRef("");
+  const failedLiveModelsRef=useRef<string[]>([]);
   const reconnectTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
   const transcriptFlushTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
   const reconnectInFlightRef=useRef(false);
@@ -330,6 +332,7 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
     reconnectFailuresRef.current=0;microphoneReconnectInFlightRef.current=false;
     goAwayPendingRef.current=false;modelTurnActiveRef.current=false;
     resumptionHandleRef.current=null;
+    currentLiveModelRef.current="";failedLiveModelsRef.current=[];
     activeSocketIdRef.current=0;pendingSocketIdRef.current=0;
     pendingClientPromptsRef.current=[];
     webSearchCacheRef.current=null;
@@ -412,6 +415,7 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
     const connectionId=++connectionGenerationRef.current;
     intentionalCloseRef.current=false;socketClosedRef.current=false;
     resumptionHandleRef.current=null;reconnectInFlightRef.current=false;
+    currentLiveModelRef.current="";failedLiveModelsRef.current=[];
     activeSocketIdRef.current=0;pendingSocketIdRef.current=0;
     setConnecting(true);setConnected(false);setError("");setNotice("");setActivity("Requesting microphone access");
     let media:MediaStream|null=null;
@@ -466,11 +470,18 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
       const tokenResponse=await fetch("/api/live/token",{
         method:"POST",
         headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({voiceName:LIVE_VOICE,webSearch:liveWebSearch,incognito:incognitoRef.current,resumptionHandle:resumptionHandle||undefined})
+        body:JSON.stringify({
+          voiceName:LIVE_VOICE,webSearch:liveWebSearch,incognito:incognitoRef.current,
+          resumptionHandle:resumptionHandle||undefined,
+          resumptionModel:currentLiveModelRef.current||undefined,
+          excludedModels:failedLiveModelsRef.current
+        })
       });
-      const tokenData=await tokenResponse.json();
+      const tokenData=await tokenResponse.json() as {token:string;model:string;voiceName?:string;error?:string};
       if(connectionId!==connectionGenerationRef.current||intentionalCloseRef.current)throw new Error("The conversation was manually ended.");
       if(!tokenResponse.ok)throw new Error(tokenData.error||"Could not start the live conversation.");
+      const compatibleResumptionHandle=currentLiveModelRef.current&&tokenData.model!==currentLiveModelRef.current?null:resumptionHandle;
+      if(!compatibleResumptionHandle&&resumptionHandle)resumptionHandleRef.current=null;
 
       let openedSession:LiveSession|null=null;
       const callbacks:LiveCallbacks={
@@ -565,22 +576,35 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
           if(socketId!==activeSocketIdRef.current&&socketId!==pendingSocketIdRef.current)return;
           if(openedSession&&sessionRef.current&&sessionRef.current!==openedSession)return;
           socketClosedRef.current=true;
+          const closeReason=(event.reason||"").toLowerCase();
+          const modelRejected=[1008,1011,1013].includes(event.code)||/rate.?limit|quota|resource exhausted|overload|capacity|model unavailable/.test(closeReason);
+          if(modelRejected&&currentLiveModelRef.current){
+            if(!failedLiveModelsRef.current.includes(currentLiveModelRef.current))failedLiveModelsRef.current=[...failedLiveModelsRef.current,currentLiveModelRef.current];
+            resumptionHandleRef.current=null;
+            setNotice("The current Gemini Live model is unavailable. Switching to another Gemini Live model…");
+            setActivity("Switching to another Gemini Live model");
+          }else{
+            setNotice("Connection interrupted ("+event.code+"). Reconnecting…");
+            setActivity("Reconnecting live conversation");
+          }
           setConnected(false);setConnecting(true);
-          setActivity("Reconnecting live conversation");
-          setNotice("Connection interrupted ("+event.code+"). Reconnecting…");
           scheduleReconnect("connection closed",350);
         }
       };
 
       const socketConfig={
         ...liveConfig,
-        ...(!incognitoRef.current?{sessionResumption:resumptionHandle?{handle:resumptionHandle}:{}}:{})
+        ...(!incognitoRef.current?{sessionResumption:compatibleResumptionHandle?{handle:compatibleResumptionHandle}:{}}:{})
       };
       let session:LiveSession;
       try{
         session=await connectLiveSession(tokenData.token,tokenData.model,socketConfig,callbacks);
       }catch(error){
         if(pendingSocketIdRef.current===socketId)pendingSocketIdRef.current=0;
+        if(tokenData.model&&!failedLiveModelsRef.current.includes(tokenData.model))failedLiveModelsRef.current=[...failedLiveModelsRef.current,tokenData.model];
+        resumptionHandleRef.current=null;
+        setActivity("Switching to another Gemini Live model");
+        setNotice("Gemini Live "+tokenData.model+" could not start. Tutor is trying another Gemini Live model…");
         throw error;
       }
       openedSession=session;
@@ -590,11 +614,15 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
       }
       const previous=sessionRef.current;
       sessionRef.current=session;
+      if(tokenData.model)currentLiveModelRef.current=tokenData.model;
       activeSocketIdRef.current=socketId;
       pendingSocketIdRef.current=0;
       socketClosedRef.current=false;
       if(previous&&previous!==session)previous.close();
       goAwayPendingRef.current=false;modelTurnActiveRef.current=false;
+      if(failedLiveModelsRef.current.length){
+        setNotice("Tutor Live switched to another available Gemini voice model. Continue speaking.");
+      }
       if(goAwayFallbackTimerRef.current)clearTimeout(goAwayFallbackTimerRef.current);
       if(playbackDrainTimerRef.current)clearTimeout(playbackDrainTimerRef.current);
       goAwayFallbackTimerRef.current=null;playbackDrainTimerRef.current=null;
