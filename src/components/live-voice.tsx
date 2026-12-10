@@ -303,7 +303,7 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
           });
         }catch(caught){
           excluded.push(model);
-          if(attempt===2)throw caught;
+          if(attempt===11)throw caught;
         }
       }
       if(!session)throw new Error("No available Tutor voice session could be started.");
