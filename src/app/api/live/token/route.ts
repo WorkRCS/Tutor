@@ -13,7 +13,7 @@ export async function POST(){
       uses:1,
       expireTime:new Date(Date.now()+5*60*1000).toISOString(),
       newSessionExpireTime:new Date(Date.now()+60*1000).toISOString(),
-      LiveEphemeralParameters:{
+      liveConnectConstraints:{
         model,
         config:{
           responseModalities:["AUDIO"],
