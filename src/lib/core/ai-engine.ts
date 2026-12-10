@@ -82,7 +82,7 @@ export async function getAIEngineCandidates():Promise<TutorModelCandidate[]>{
   }
 
   const groqCandidates:TutorModelCandidate[]=groqModels.map(model=>({
-    model:new ChatGroq({apiKey:groqApiKey,model,temperature:0.35,maxTokens:4096,timeout:2500,maxRetries:0}),
+    model:new ChatGroq({apiKey:groqApiKey,model,temperature:0.35,maxTokens:4096,timeout:12000,maxRetries:0}),
     provider:"Groq",modelId:model
   }));
   const geminiCandidates:TutorModelCandidate[]=geminiModels.map(model=>({
