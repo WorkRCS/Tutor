@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
 import { env, requireEnv } from "@/lib/config/env";
+import { logTutorError, safeTutorError } from "@/lib/core/error-handler";
 
 export const runtime = "nodejs";
 
@@ -28,9 +29,11 @@ export async function POST() {
       },
     });
     return NextResponse.json({ token: token.name, model });
-  } catch {
+  } catch (error) {
+    const diagnosticId = crypto.randomUUID().slice(0, 8);
+    logTutorError(diagnosticId, "Live voice", error);
     return NextResponse.json(
-      { error: "Live conversation could not start. Check Tutor voice configuration and API availability." },
+      { error: safeTutorError(error, "Live voice", diagnosticId), diagnosticId },
       { status: 503 },
     );
   }
