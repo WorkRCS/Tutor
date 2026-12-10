@@ -617,12 +617,13 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
       if(connectionId!==connectionGenerationRef.current||intentionalCloseRef.current||reconnectInFlightRef.current)return;
       reconnectInFlightRef.current=true;
       setConnecting(true);setActivity("Reconnecting live conversation");setError("");
+      setNotice(reason==="session renewal"?"Refreshing the live connection without ending your conversation…":"Restoring your live conversation…");
       const previousHandle=resumptionHandleRef.current;
-      let lastError:unknown=null;
 
       // First restore the exact Live conversation state.
       if(previousHandle){
         for(let attempt=0;attempt<3;attempt++){
+          reconnectAttemptsRef.current=attempt+1;
           try{
             const resumed=await openConnection(previousHandle);
             if(connectionId!==connectionGenerationRef.current||intentionalCloseRef.current){resumed.close();return;}
@@ -630,8 +631,7 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
             setConnected(true);setConnecting(false);setError("");setNotice("Conversation restored. You can continue speaking.");
             setActivity("Listening");
             return;
-          }catch(error){
-            lastError=error;
+          }catch{
             if(connectionId!==connectionGenerationRef.current||intentionalCloseRef.current)return;
             await new Promise(resolve=>setTimeout(resolve,650*(attempt+1)));
           }
@@ -650,8 +650,8 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
         setNotice("Your conversation has been reconnected. Continue speaking.");
         setActivity("Listening");
         return;
-      }catch(error){
-        lastError=error;
+      }catch{
+        // The explicit error below is intentionally provider-neutral.
       }
 
       reconnectInFlightRef.current=false;
