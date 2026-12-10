@@ -992,3 +992,13 @@ html[data-theme="light"] .tutor-code-block .message-code-frame{background:transp
 .tutor-generated-image img{max-height:900px;object-fit:contain;background:#111}
 .tutor-image-watermark{font-family:Inter,ui-sans-serif,system-ui,sans-serif;text-shadow:0 1px 4px rgba(0,0,0,.75)}
 @media(prefers-reduced-motion:reduce){.tutor-generated-image{scroll-behavior:auto}}
+
+.tutor-code-frame{counter-reset:tutor-code-line}
+.tutor-code-line{display:block;min-height:1.7em;padding-left:3.6rem;position:relative;white-space:pre}
+.tutor-code-line:before{counter-increment:tutor-code-line;content:counter(tutor-code-line);position:absolute;left:0;width:2.6rem;padding-right:.8rem;text-align:right;color:#64748b;user-select:none}
+.tutor-token-keyword{color:#c792ea}
+.tutor-token-string{color:#c3e88d}
+.tutor-token-number{color:#f78c6c}
+.tutor-token-comment{color:#697b91;font-style:italic}
+html[data-theme="light"] .tutor-code-line:before{color:#718198}
+.tutor-code-line:hover{background:rgba(148,163,184,.055)}

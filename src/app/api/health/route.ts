@@ -105,7 +105,8 @@ export async function GET(){
     checkGeminiCapability("live","Live voice","bidiGenerateContent"),
     checkGeminiCapability("documents","Document and image understanding","generateContent"),
     checkMongo(),
-    checkRedis()
+    checkRedis(),
+    Promise.resolve(env.cloudflareAccountId&&env.cloudflareApiToken?{id:"images",label:"Cloudflare image generation",status:"connected" as const,message:"Workers AI credentials are configured. Model availability is checked when an image is generated."}:{id:"images",label:"Cloudflare image generation",status:"missing" as const,message:"Add CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN to enable image generation."})
   ]);
   const required=services.filter(item=>item.status!=="optional");
   const ready=required.every(item=>item.status==="connected");
