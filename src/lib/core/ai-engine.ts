@@ -66,11 +66,17 @@ export async function getAIEngineCandidates():Promise<TutorModelCandidate[]>{
 
   if(groqApiKey){
     const available=await availableGroqModels(groqApiKey);
-    groqModels=available.length?groqPreferred.filter(model=>available.includes(model)):groqPreferred;
+    if(available.length){
+      const compatible=available.filter(model=>!/(whisper|guard|embedding|speech|tts|audio|transcribe)/i.test(model));
+      groqModels=[...groqPreferred.filter(model=>compatible.includes(model)),...compatible.filter(model=>!groqPreferred.includes(model))];
+    }else groqModels=groqPreferred;
   }
   if(geminiApiKey){
     const available=await availableGeminiModels(geminiApiKey);
-    geminiModels=available.length?geminiPreferred.filter(model=>available.includes(model)):geminiPreferred;
+    if(available.length){
+      const compatible=available.filter(model=>!/(embedding|image|audio|tts|live|transcribe)/i.test(model));
+      geminiModels=[...geminiPreferred.filter(model=>compatible.includes(model)),...compatible.filter(model=>!geminiPreferred.includes(model))];
+    }else geminiModels=geminiPreferred;
   }
 
   const groqCandidates:TutorModelCandidate[]=groqModels.map(model=>({
