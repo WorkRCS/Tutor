@@ -29,8 +29,8 @@ function modelUnavailable(error:unknown){
   const status=Number((error as {status?:number;statusCode?:number}|null)?.status
     ??(error as {statusCode?:number}|null)?.statusCode??0);
   const message=error instanceof Error?error.message.toLowerCase():"";
-  return status===400||status===403||status===404||status===429
-    ||/not found|not supported|not available|model.*(invalid|unsupported)|resource exhausted|rate.?limit/.test(message);
+  return [400,403,404,408,409,429,500,502,503,504].includes(status)
+    ||/not found|not supported|not available|model.*(invalid|unsupported)|resource exhausted|rate.?limit|overloaded|temporarily unavailable/.test(message);
 }
 
 export async function POST(request:Request){
