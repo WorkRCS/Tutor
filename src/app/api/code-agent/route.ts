@@ -45,7 +45,8 @@ export async function POST(request:Request){
  let form:FormData;
  try{form=await request.formData();}catch{return NextResponse.json({error:"The coding task upload could not be read."},{status:400});}
  const task=String(form.get("task")??"").trim(),rawEffort=String(form.get("effort")??"medium"),effort:TutorEffort=rawEffort==="low"||rawEffort==="high"?rawEffort:"medium";
- const webSearchEnabled=explicitlyRequestsWebResearch(task);\n const websiteCrawlEnabled=webSearchEnabled&&explicitlyRequestsWebsiteCrawl(task)&&/https?:\\/\\//i.test(task);
+ const webSearchEnabled=explicitlyRequestsWebResearch(task);
+ const websiteCrawlEnabled=webSearchEnabled&&explicitlyRequestsWebsiteCrawl(task)&&/https?:\/\//i.test(task);
  if(task.length<2||task.length>12_000)return NextResponse.json({error:"Describe a coding task between 2 and 12,000 characters."},{status:400});
  let rawWorkspace:unknown;
  try{rawWorkspace=JSON.parse(String(form.get("workspace")??"[]")) as unknown;}catch{return NextResponse.json({error:"The selected workspace could not be read."},{status:400});}
