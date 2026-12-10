@@ -1,0 +1,168 @@
+"use client";
+import {useCallback,useEffect,useMemo,useRef,useState} from "react";
+import {ArrowLeft,ArrowUp,AudioLines,BrainCircuit,Check,ChevronDown,ChevronRight,CircleAlert,Code2,FileCode2,Folder,FolderOpen,FolderPlus,Globe2,LoaderCircle,Mic,MicOff,Paperclip,RefreshCw,Save,Search,ShieldCheck,Sparkles,TerminalSquare,Trash2,X} from "lucide-react";
+import LiveVoice from "@/components/live-voice";
+import type {ChatSource} from "@/lib/types";
+type WorkspaceFile={path:string;content:string;size:number};
+type Operation={type:"write";path:string;content:string;created:boolean}|{type:"delete"|"mkdir";path:string};
+type AgentMessage={id:string;role:"user"|"assistant";content:string};
+type AgentStep={id:string;label:string;detail?:string;kind:string;status:"active"|"complete"|"error"};
+type FileLike={kind:"file";name:string;getFile:()=>Promise<File>;createWritable:()=>Promise<{write:(value:string)=>Promise<void>;close:()=>Promise<void>}>};
+type DirectoryLike={kind:"directory";name:string;entries:()=>AsyncIterable<[string,DirectoryLike|FileLike]>;getDirectoryHandle:(name:string,options?:{create?:boolean})=>Promise<DirectoryLike>;getFileHandle:(name:string,options?:{create?:boolean})=>Promise<FileLike>;removeEntry:(name:string,options?:{recursive?:boolean})=>Promise<void>};
+type Props={onExit:()=>void;theme:"system"|"light"|"dark";onOpenLive:()=>void;liveOpen:boolean;onCloseLive:()=>void;webSearchEnabled:boolean;thinkingEnabled:boolean};
+const OMIT_DIRS=new Set([".git","node_modules",".next","dist","build","out","coverage",".turbo",".vercel",".cache","vendor","venv",".venv","__pycache__"]);
+const OMIT_FILES=[/(^|\/)\.env(?:$|\.)/i,/\.pem$/i,/\.key$/i,/id_rsa/i,/id_ed25519/i,/(^|\/)\.npmrc$/i,/(?:secret|credentials|service[-_]?account|private[-_]?key)/i,/\.(?:p12|pfx|keystore|jks|sqlite|db)$/i];
+const TEXT_EXTS=new Set(["txt","md","mdx","json","jsonc","yaml","yml","toml","xml","html","htm","css","scss","sass","less","js","jsx","mjs","cjs","ts","tsx","mts","cts","vue","svelte","astro","php","py","pyi","rb","go","rs","java","kt","kts","scala","cs","fs","fsx","vb","cpp","cc","c","h","hpp","hh","sql","sh","bash","zsh","ps1","bat","cmd","graphql","gql","proto","swift","dart","ex","exs","erl","hs","lua","r","jl","pl","clj","elm","sol","tf","hcl","ini","cfg","conf","properties","gradle","lock","gitignore","gitattributes","editorconfig","prettierrc","eslintrc","babelrc"]);
+function safePath(value:string):string|null{const path=value.trim().replaceAll("\\","/").replace(/^\/+/,"");if(!path||path.length>500||path.split("/").some(part=>!part||part==="."||part===".."||part.includes("\0")))return null;if(path.split("/").some(part=>OMIT_DIRS.has(part))||OMIT_FILES.some(re=>re.test(path)))return null;return path;}
+function isText(path:string,file:File){const name=path.split("/").at(-1)??path;const ext=name.includes(".")?name.split(".").at(-1)!.toLowerCase():name.toLowerCase();return TEXT_EXTS.has(ext)||/^(dockerfile|makefile|license|readme|\.gitignore|\.gitattributes|\.editorconfig)$/i.test(name);}
+function mergeOps(old:Operation[],next:Operation[]){const map=new Map(old.map(item=>[(item.type==="mkdir"?"dir:":"file:")+item.path,item]));for(const item of next)map.set((item.type==="mkdir"?"dir:":"file:")+item.path,item);return [...map.values()];}
+function virtualChanges(files:WorkspaceFile[],ops:Operation[]){const map=new Map(files.map(file=>[file.path,file]));for(const op of ops){if(op.type==="delete")map.delete(op.path);if(op.type==="write")map.set(op.path,{path:op.path,content:op.content,size:new Blob([op.content]).size});}return [...map.values()].sort((a,b)=>a.path.localeCompare(b.path));}
+function sizeText(size:number){return size<1024?size+" B":size<1048576?(size/1024).toFixed(1)+" KB":(size/1048576).toFixed(1)+" MB";}
+
+export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseLive,webSearchEnabled,thinkingEnabled}:Props){
+ const root=useRef<DirectoryLike|null>(null),recorder=useRef<MediaRecorder|null>(null),media=useRef<MediaStream|null>(null),chunks=useRef<Blob[]>([]),uploadRef=useRef<HTMLInputElement>(null);
+ const [folder,setFolder]=useState(""),[files,setFiles]=useState<WorkspaceFile[]>([]),[activePath,setActivePath]=useState(""),[editor,setEditor]=useState(""),[ops,setOps]=useState<Operation[]>([]);
+ const [filter,setFilter]=useState(""),[task,setTask]=useState(""),[effort,setEffort]=useState<"low"|"medium"|"high">("medium"),[search,setSearch]=useState(webSearchEnabled);
+ const [messages,setMessages]=useState<AgentMessage[]>([]),[steps,setSteps]=useState<AgentStep[]>([]),[sources,setSources]=useState<ChatSource[]>([]),[attachments,setAttachments]=useState<File[]>([]);
+ const [busy,setBusy]=useState(false),[scanning,setScanning]=useState(false),[applying,setApplying]=useState(false),[recording,setRecording]=useState(false),[transcribing,setTranscribing]=useState(false),[notice,setNotice]=useState("");
+ const [expanded,setExpanded]=useState(true),[reviewOpen,setReviewOpen]=useState(true),[sideTab,setSideTab]=useState<"files"|"changes">("files"),[mobileTab,setMobileTab]=useState<"files"|"editor"|"agent">("editor");
+ const visible=useMemo(()=>{const q=filter.trim().toLowerCase();return q?files.filter(file=>file.path.toLowerCase().includes(q)):files;},[files,filter]);
+ const changedPaths=useMemo(()=>new Set(ops.map(op=>op.path)),[ops]);
+ const summary=useMemo(()=>ops.reduce((acc,op)=>{acc[op.type]=(acc[op.type]??0)+1;return acc;},{} as Record<string,number>),[ops]);
+
+ const scan=useCallback(async(handle:DirectoryLike)=>{
+  setScanning(true);
+  try{
+   const loaded:WorkspaceFile[]=[];let total=0,truncated=false;
+   const walk=async(dir:DirectoryLike,prefix=""):Promise<void>=>{
+    for await(const [name,item] of dir.entries()){
+     const path=prefix?prefix+"/"+name:name;if(!safePath(path))continue;
+     if(item.kind==="directory"){if(loaded.length<1500&&!OMIT_DIRS.has(name))await walk(item as DirectoryLike,path);continue;}
+     if(loaded.length>=1500){truncated=true;return;}
+     try{const file=await (item as FileLike).getFile();if(!isText(path,file)||file.size>240*1024||total+file.size>2*1024*1024){if(file.size>240*1024||total+file.size>2*1024*1024)truncated=true;continue;}const content=await file.text();if(content.includes("\0"))continue;loaded.push({path,content,size:file.size});total+=file.size;}catch{}
+    }
+   };
+   await walk(handle);loaded.sort((a,b)=>a.path.localeCompare(b.path));setFiles(loaded);
+   setNotice(truncated?"Loaded "+loaded.length+" text files. Large/binary files, secrets and generated folders were skipped.":"Loaded "+loaded.length+" text files. Secret files and dependency/build folders were excluded.");
+   if(!loaded.some(file=>file.path===activePath)){setActivePath("");setEditor("");}
+  }catch(error){setNotice(error instanceof Error?error.message:"Could not read the selected folder.");}
+  finally{setScanning(false);}
+ },[activePath]);
+ const openFolder=useCallback(async()=>{
+  try{
+   const picker=(window as unknown as {showDirectoryPicker?:(options:{mode:"readwrite"})=>Promise<DirectoryLike>}).showDirectoryPicker;
+   if(!picker){setNotice("Folder read/write needs Chrome or Edge with File System Access support. Individual files can still be attached.");return;}
+   const handle=await picker({mode:"readwrite"});root.current=handle;setFolder(handle.name);setOps([]);setFiles([]);setMessages([]);setActivePath("");setEditor("");await scan(handle);
+  }catch(error){if(error instanceof Error&&error.name==="AbortError")return;setNotice(error instanceof Error?error.message:"Folder access was not granted.");}
+ },[scan]);
+ useEffect(()=>()=>{try{recorder.current?.stop();}catch{}media.current?.getTracks().forEach(track=>track.stop());},[]);
+
+ const refresh=async()=>{if(root.current)await scan(root.current);};
+ const apply=async()=>{
+  const handle=root.current;if(!handle||!ops.length)return;setApplying(true);setNotice("");
+  try{
+   const parent=async(path:string)=>{const parts=path.split("/"),leaf=parts.pop()!;let dir=handle;for(const part of parts)dir=await dir.getDirectoryHandle(part,{create:true});return {dir,leaf};};
+   for(const op of ops){const path=safePath(op.path);if(!path||path!==op.path)throw new Error("Unsafe file path: "+op.path);
+    if(op.type==="mkdir"){let dir=handle;for(const part of path.split("/"))dir=await dir.getDirectoryHandle(part,{create:true});}
+    else if(op.type==="delete"){const p=await parent(path);await p.dir.removeEntry(p.leaf,{recursive:false});}
+    else{const p=await parent(path);const file=await p.dir.getFileHandle(p.leaf,{create:true});const writer=await file.createWritable();await writer.write(op.content);await writer.close();}
+   }
+   setOps([]);setReviewOpen(false);await scan(handle);setNotice("Changes applied to "+folder+".");
+  }catch(error){setNotice(error instanceof Error?error.message:"Some changes could not be applied. Your staged changes are still available.");}
+  finally{setApplying(false);}
+ };
+ const send=async()=>{
+  const prompt=task.trim();if(!prompt||busy)return;if(!root.current){setNotice("Open a project folder first so the agent has a clearly scoped workspace.");return;}
+  setBusy(true);setNotice("");setSources([]);
+  const userId=crypto.randomUUID(),assistantId=crypto.randomUUID();
+  setMessages(current=>[...current,{id:userId,role:"user",content:prompt},{id:assistantId,role:"assistant",content:""}]);
+  setTask("");setSteps([{id:crypto.randomUUID(),label:"Preparing workspace context",detail:files.length+" files · "+folder,kind:"preparing",status:"active"}]);setExpanded(true);
+  try{
+   const form=new FormData();form.set("task",prompt);form.set("effort",effort);form.set("webSearch",String(search));form.set("workspace",JSON.stringify(files.map(file=>({path:file.path,content:file.content}))));attachments.forEach(file=>form.append("attachments",file));
+   const response=await fetch("/api/code-agent",{method:"POST",body:form});
+   if(!response.ok||!response.body){const data=await response.json().catch(()=>({}));throw new Error(data.error||"The coding agent could not start.");}
+   const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="";
+   const process=(raw:string)=>{
+    const line=raw.split(/\r?\n/).find(value=>value.startsWith("data:"));if(!line)return;
+    let event:Record<string,unknown>;try{event=JSON.parse(line.slice(5).trim()) as Record<string,unknown>;}catch{return;}
+    if(event.type==="status"){const step:AgentStep={id:crypto.randomUUID(),label:String(event.label??"Working"),detail:typeof event.detail==="string"?event.detail:undefined,kind:String(event.kind??"tool"),status:"active"};setSteps(current=>[...current.map(item=>item.status==="active"?{...item,status:"complete" as const}:item),step]);}
+    else if(event.type==="token")setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:item.content+String(event.token??"")}:item));
+    else if(event.type==="reset")setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:""}:item));
+    else if(event.type==="sources")setSources(Array.isArray(event.sources)?event.sources as ChatSource[]:[]);
+    else if(event.type==="changes"){const incoming=Array.isArray(event.operations)?event.operations as Operation[]:[];setOps(current=>mergeOps(current,incoming));setFiles(current=>virtualChanges(current,incoming));if(incoming.length)setNotice(incoming.length+" staged operation(s). Review before applying to disk.");}
+    else if(event.type==="error")throw new Error(String(event.message??"The coding agent failed."));
+    else if(event.type==="done")setSteps(current=>current.map(item=>item.status==="active"?{...item,status:"complete"}:item));
+   };
+   while(true){const {done,value}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});const frames=buffer.split(/\r?\n\r?\n/);buffer=frames.pop()??"";for(const item of frames)process(item);}
+   if(buffer.trim())process(buffer);
+   setMessages(current=>current.map(item=>item.id===assistantId&&!item.content.trim()?{...item,content:"The task completed. Review the staged changes before applying them."}:item));
+   setSteps(current=>current.map(item=>item.status==="active"?{...item,status:"complete"}:item));setSideTab("changes");setReviewOpen(true);
+  }catch(error){const message=error instanceof Error?error.message:"The coding task failed.";setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:item.content?item.content+"\n\n"+message:message}:item));setSteps(current=>[...current.map(item=>item.status==="active"?{...item,status:"error" as const}:item),{id:crypto.randomUUID(),label:"Task stopped",detail:message,kind:"error",status:"error"}]);}
+  finally{setBusy(false);setAttachments([]);}
+ };
+ const voiceInput=async()=>{
+  if(recording){recorder.current?.stop();return;}if(transcribing)return;
+  try{
+   const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});media.current=stream;chunks.current=[];
+   const instance=new MediaRecorder(stream);recorder.current=instance;
+   instance.ondataavailable=event=>{if(event.data.size)chunks.current.push(event.data);};
+   instance.onstop=async()=>{
+    stream.getTracks().forEach(track=>track.stop());media.current=null;recorder.current=null;setRecording(false);
+    const blob=new Blob(chunks.current,{type:instance.mimeType||"audio/webm"});if(!blob.size)return;setTranscribing(true);
+    try{const audio=new File([blob],"tutor-x-voice.webm",{type:blob.type});const form=new FormData();form.append("audio",audio);const response=await fetch("/api/transcribe",{method:"POST",body:form});const result=await response.json() as {text?:string;error?:string};if(!response.ok)throw new Error(result.error||"Voice transcription failed.");setTask(current=>(current.trim()?current.trim()+" ":"")+String(result.text??"").trim());}
+    catch(error){setNotice(error instanceof Error?error.message:"Could not transcribe the recording.");}finally{setTranscribing(false);}
+   };
+   instance.start();setRecording(true);setNotice("Listening. Press the microphone again to turn speech into editable text.");
+  }catch(error){setNotice(error instanceof Error?error.message:"Microphone access is unavailable.");}
+ };
+ const filteredFiles=filter.trim()?files.filter(file=>file.path.toLowerCase().includes(filter.trim().toLowerCase())):files;
+ const addAttachments=(list:FileList|null)=>{if(!list)return;const next=[...attachments,...Array.from(list)];if(next.length>3||next.some(file=>file.size>10*1024*1024)){setNotice("Attach up to three files, each no larger than 10 MB.");return;}setAttachments(next);};
+
+ return <main className="code-workspace flex h-[100svh] min-h-0 w-full flex-col overflow-hidden" data-theme={theme}>
+  <header className="code-topbar flex h-14 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-5">
+   <div className="flex min-w-0 items-center gap-2.5"><button onClick={onExit} className="code-icon-button" aria-label="Back to Tutor"><ArrowLeft size={18}/></button><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-violet-400/15 text-violet-200"><Code2 size={17}/></span><div className="min-w-0"><p className="text-sm font-semibold">Tutor X</p><p className="truncate text-[10px] text-[var(--code-muted)]">{folder||"Agentic code workspace"}</p></div></div>
+   <div className="flex shrink-0 items-center gap-1.5">
+    <label className="hidden items-center gap-2 rounded-lg border border-[var(--code-border)] px-2.5 py-1.5 text-[11px] text-[var(--code-muted)] sm:flex">Effort<select value={effort} onChange={e=>setEffort(e.target.value as "low"|"medium"|"high")} className="bg-transparent text-[var(--code-text)] outline-none"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+    <button onClick={()=>setSearch(value=>!value)} aria-pressed={search} className={"code-toolbar-button "+(search?"is-active":"")} title="Use configured web search"><Globe2 size={15}/><span className="hidden sm:inline">Search</span></button>
+    <button onClick={onOpenLive} className="code-toolbar-button" title="Live voice"><AudioLines size={16}/><span className="hidden sm:inline">Live</span></button>
+    <button onClick={openFolder} disabled={scanning} className="code-primary-button">{scanning?<LoaderCircle size={14} className="animate-spin"/>:<FolderOpen size={15}/>}<span className="hidden sm:inline">{folder?"Change folder":"Open folder"}</span><span className="sm:hidden">Folder</span></button>
+   </div>
+  </header>
+  <div className="code-mobile-tabs flex shrink-0 items-center gap-1 border-b px-2 py-1.5 lg:hidden">{(["files","editor","agent"] as const).map(item=><button key={item} onClick={()=>setMobileTab(item)} aria-pressed={mobileTab===item} className="code-mobile-tab">{item==="files"?"Files":item==="editor"?"Editor":"Agent"}</button>)}</div>
+  <div className="code-layout grid min-h-0 flex-1">
+   <aside className={"code-explorer min-h-0 flex-col border-r "+(mobileTab==="files"?"flex":"hidden lg:flex")}>
+    <div className="code-panel-heading flex h-11 items-center justify-between px-3"><span className="flex items-center gap-2"><Folder size={14}/>Explorer</span><div className="flex gap-1"><button onClick={()=>{const name=window.prompt("New folder name");if(name){const path=safePath(name);if(path)setOps(current=>mergeOps(current,[{type:"mkdir",path}]));}}} disabled={!folder} className="code-small-icon" title="New folder"><FolderPlus size={14}/></button><button onClick={()=>void refresh()} disabled={!folder||scanning} className="code-small-icon" title="Refresh"><RefreshCw size={13}/></button></div></div>
+    <div className="code-explorer-switch px-2 pb-2"><div className="grid grid-cols-2 rounded-lg bg-[var(--code-panel-soft)] p-1"><button onClick={()=>setSideTab("files")} aria-pressed={sideTab==="files"}>Files</button><button onClick={()=>setSideTab("changes")} aria-pressed={sideTab==="changes"}>Changes {ops.length>0&&<span>{ops.length}</span>}</button></div></div>
+    {sideTab==="files"?<>
+     <div className="px-2 pb-2"><div className="code-filter"><Search size={13}/><input value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Filter files"/></div></div>
+     <div className="code-file-list min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+      {!folder?<div className="code-empty-state"><FolderOpen size={24}/><p>Open a project folder</p><span>Choose the folder Tutor X is allowed to change.</span><button onClick={openFolder} className="code-primary-button mt-3">Select folder</button></div>:filteredFiles.map(file=>{const depth=Math.min(file.path.split("/").length-1,5);return <button key={file.path} onClick={()=>{setActivePath(file.path);setEditor(file.content);setMobileTab("editor");}} className={"code-file-row "+(activePath===file.path?"is-selected":"")} style={{paddingLeft:10+depth*12}}><FileCode2 size={14}/><span className="min-w-0 flex-1 truncate text-left">{file.path.split("/").at(-1)}</span>{changedPaths.has(file.path)&&<span className="code-change-dot"/>}</button>;})}
+      {folder&&!filteredFiles.length&&<p className="px-2 py-5 text-xs text-[var(--code-muted)]">{filter?"No matching files.":"No supported text files found."}</p>}
+     </div>
+    </>:<div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3">{!ops.length?<p className="px-3 py-5 text-xs text-[var(--code-muted)]">No staged changes.</p>:ops.map(op=><div key={op.type+op.path} className="code-change-row">{op.type==="delete"?<Trash2 size={14} className="text-rose-300"/>:op.type==="mkdir"?<FolderPlus size={14}/>:<FileCode2 size={14} className="text-emerald-300"/>}<span className="min-w-0 flex-1 truncate">{op.path}</span><span className="code-change-kind">{op.type}</span></div>)}</div>}
+    <div className="border-t border-[var(--code-border)] p-3"><div className="flex items-center gap-2 text-[10px] text-[var(--code-muted)]"><ShieldCheck size={13}/>Folder-scoped access</div><p className="mt-1 text-[10px] leading-4 text-[var(--code-muted)]">Secrets, Git data, dependencies and generated files are excluded.</p></div>
+   </aside>
+   <section className={"code-editor-panel min-h-0 min-w-0 flex-col "+(mobileTab==="editor"?"flex":"hidden lg:flex")}>
+    <div className="code-panel-heading flex h-11 shrink-0 items-center justify-between gap-2 border-b px-3"><div className="flex min-w-0 items-center gap-2 text-xs text-[var(--code-muted)]"><FileCode2 size={14}/><span className="truncate text-[var(--code-text)]">{activePath||"Editor"}</span></div><span className="hidden text-[10px] text-[var(--code-muted)] sm:inline">{activePath?sizeText(new Blob([editor]).size):"Ready"}</span></div>
+    {activePath?<div className="code-editor-wrap relative min-h-0 flex-1"><div className="code-line-numbers" aria-hidden="true">{Array.from({length:Math.max(1,editor.split("\n").length)},(_,i)=><span key={i}>{i+1}</span>)}</div><textarea value={editor} onChange={e=>{const value=e.target.value;setEditor(value);setFiles(current=>current.map(file=>file.path===activePath?{...file,content:value,size:new Blob([value]).size}:file));setOps(current=>mergeOps(current,[{type:"write",path:activePath,content:value,created:false}]));}} spellCheck={false} autoCapitalize="off" autoCorrect="off" className="code-editor-textarea" aria-label={"Edit "+activePath}/></div>:<div className="code-empty-state m-auto max-w-xs"><Code2 size={28}/><p>{folder?"Select a file to open it":"Your editor is ready"}</p><span>{folder?"Pick a source file or ask the agent to inspect the project.":"Open a folder to get started."}</span></div>}
+    {notice&&<div className="code-notice mx-3 mb-3 flex items-start gap-2 rounded-xl px-3 py-2.5 text-[11px] leading-5"><CircleAlert size={14} className="mt-0.5 shrink-0"/><span>{notice}</span><button onClick={()=>setNotice("")} className="ml-auto"><X size={13}/></button></div>}
+   </section>
+   <aside className={"code-agent-panel min-h-0 flex-col border-l "+(mobileTab==="agent"?"flex":"hidden lg:flex")}>
+    <div className="code-panel-heading flex h-11 shrink-0 items-center justify-between border-b px-3"><span className="flex items-center gap-2 text-xs font-semibold"><Sparkles size={14} className="text-violet-300"/>Agent</span><div className="flex items-center gap-1"><label className="code-effort-mobile sm:hidden">Effort<select value={effort} onChange={e=>setEffort(e.target.value as "low"|"medium"|"high")}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label><button onClick={()=>setMessages([])} disabled={busy} className="code-small-icon" title="Clear agent chat"><RefreshCw size={13}/></button></div></div>
+    <div className="code-agent-feed min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
+     {!messages.length&&<div className="code-agent-welcome"><div className="mb-3 flex h-10 w-10 items-center justify-center rounded-2xl bg-violet-400/10 text-violet-200"><BrainCircuit size={20}/></div><h2 className="text-base font-semibold">What should we build?</h2><p className="mt-2 text-xs leading-5 text-[var(--code-muted)]">Tutor X can inspect your selected project, plan work, create and edit files, and stage deletions. Review changes before they are written to your folder.</p><div className="mt-4 space-y-2">{["Inspect this project and explain its architecture.","Find and fix a bug in this codebase.","Build a responsive settings page with accessible controls."].map(example=><button key={example} onClick={()=>setTask(example)} className="code-prompt-suggestion">{example}</button>)}</div></div>}
+     {messages.map(message=><div key={message.id} className={"code-agent-message "+(message.role==="user"?"is-user":"is-agent")}><div className="code-agent-avatar">{message.role==="user"?"You":<Sparkles size={13}/>}</div><div className="min-w-0 flex-1 whitespace-pre-wrap break-words text-xs leading-5">{message.content||(busy&&message.role==="assistant"?"Working through your project…":"")}</div></div>)}
+     {busy&&<div className="code-agent-steps"><button onClick={()=>setExpanded(value=>!value)} className="flex w-full items-center justify-between gap-2 text-left text-xs"><span className="flex items-center gap-2"><LoaderCircle size={13} className="animate-spin text-violet-300"/>Working through the task</span><span className="text-[10px] text-[var(--code-muted)]">{steps.length} steps</span>{expanded?<ChevronDown size={13}/>:<ChevronRight size={13}/>}</button>{expanded&&<ol className="mt-3 space-y-2 border-l border-[var(--code-border)] pl-3">{steps.map(step=><li key={step.id} className="text-[11px]"><span className={step.status==="active"?"text-[var(--code-text)]":"text-[var(--code-muted)]"}>{step.kind==="tool"?<TerminalSquare size={12} className="mr-1 inline"/>:step.kind==="thinking"?<BrainCircuit size={12} className="mr-1 inline"/>:step.kind==="searching"?<Globe2 size={12} className="mr-1 inline"/>:<Sparkles size={12} className="mr-1 inline"/>}{step.label}</span>{step.detail&&<span className="mt-1 block text-[10px] leading-4 text-[var(--code-muted)]">{step.detail}</span>}</li>)}</ol>}</div>}
+     {sources.length>0&&<div className="code-agent-sources"><p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--code-muted)]">Web sources</p>{sources.map(source=><a key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.domain} · {source.title}</a>)}</div>}
+     {ops.length>0&&<div className="code-review-card"><div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold">Review changes</span><button onClick={()=>setReviewOpen(value=>!value)} className="text-[10px] text-violet-300">{reviewOpen?"Hide":"Preview"}</button></div><div className="mt-2 flex flex-wrap gap-2 text-[10px] text-[var(--code-muted)]">{Object.entries(summary).map(([kind,count])=><span key={kind}>{count} {kind}</span>)}</div>{reviewOpen&&<div className="mt-2 max-h-36 space-y-1 overflow-y-auto">{ops.map(op=><div key={op.type+op.path} className="truncate text-[10px] text-[var(--code-muted)]">{op.type==="delete"?"−":op.type==="mkdir"?"▸":"+"} {op.path}</div>)}</div>}<div className="mt-3 flex gap-2"><button disabled={applying||busy} onClick={()=>{setOps([]);setReviewOpen(false);void refresh();setNotice("Staged changes discarded.");}} className="code-secondary-button flex-1">Discard</button><button disabled={applying||busy||!root.current} onClick={()=>void apply()} className="code-apply-button flex-1">{applying?<LoaderCircle size={13} className="animate-spin"/>:<Check size={13}/>}Apply to folder</button></div></div>}
+    </div>
+    <div className="code-composer">
+     {attachments.length>0&&<div className="mb-2 flex flex-wrap gap-1.5">{attachments.map((file,i)=><span key={file.name+i} className="code-attachment-chip">{file.name}<button onClick={()=>setAttachments(current=>current.filter((_,index)=>index!==i))}><X size={11}/></button></span>)}</div>}
+     <textarea value={task} onChange={e=>setTask(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}} placeholder={folder?"Ask Tutor X to inspect or change this project…":"Open a project folder to begin…"} rows={3} className="code-task-input"/>
+     <div className="mt-2 flex items-center justify-between gap-2"><div className="flex items-center gap-1"><input ref={uploadRef} type="file" multiple className="hidden" onChange={e=>{addAttachments(e.target.files);e.target.value="";}}/><button onClick={()=>uploadRef.current?.click()} className="code-composer-tool" title="Attach files"><Paperclip size={15}/></button><button onClick={()=>void voiceInput()} disabled={transcribing} className={"code-composer-tool "+(recording?"is-recording":"")} title={recording?"Stop voice input":"Voice input"}>{recording?<MicOff size={15}/>:transcribing?<LoaderCircle size={14} className="animate-spin"/>:<Mic size={15}/>}</button><span className="hidden text-[10px] text-[var(--code-muted)] sm:inline">{effort.toUpperCase()} effort</span></div><button disabled={!task.trim()||busy||!folder} onClick={()=>void send()} className="code-send-button" aria-label="Send coding task">{busy?<LoaderCircle size={16} className="animate-spin"/>:<ArrowUp size={17}/>}</button></div>
+    </div>
+   </aside>
+  </div>
+  {liveOpen&&<LiveVoice incognito={false} webSearchEnabled={search} thinkingEnabled={effort!=="low"||thinkingEnabled} onClose={onCloseLive}/>}
+ </main>;
+}

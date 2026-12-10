@@ -1,0 +1,168 @@
+import {NextResponse} from "next/server";
+import {HumanMessage,SystemMessage} from "@langchain/core/messages";
+import {tool,type StructuredTool} from "@langchain/core/tools";
+import {z} from "zod";
+import {getAIEngineCandidates,type TutorEffort} from "@/lib/core/ai-engine";
+import {createTutorAgent} from "@/lib/core/agent-graph";
+import {analyseUpload} from "@/lib/core/vision-engine";
+import {searchWeb,toSources} from "@/lib/core/search-engine";
+import {logTutorError,safeTutorError} from "@/lib/core/error-handler";
+import type {ChatSource} from "@/lib/types";
+
+export const runtime="nodejs";
+export const maxDuration=120;
+const MAX_FILES=1500,MAX_FILE_CHARS=240_000,MAX_CHANGED_CHARS=850_000,MAX_OPERATIONS=45;
+const OMIT_DIRS=new Set([".git","node_modules",".next","dist","build","out","coverage",".turbo",".vercel",".cache","vendor","venv",".venv","__pycache__"]);
+const OMIT_FILES=[/(^|\/)\.env(?:$|\.)/i,/\.pem$/i,/\.key$/i,/id_rsa/i,/id_ed25519/i,/(^|\/)\.npmrc$/i,/(?:secret|credentials|service[-_]?account|private[-_]?key)/i,/\.(?:p12|pfx|keystore|jks|sqlite|db)$/i];
+type Operation={type:"write";path:string;content:string;created:boolean}|{type:"delete"|"mkdir";path:string};
+function safePath(value:string):string|null{
+ const path=value.trim().replaceAll("\\","/").replace(/^\/+/,"");
+ if(!path||path.length>500||path.split("/").some(part=>!part||part==="."||part===".."||part.includes("\0")))return null;
+ if(path.split("/").some(part=>OMIT_DIRS.has(part))||OMIT_FILES.some(pattern=>pattern.test(path)))return null;
+ return path;
+}
+function emit(controller:ReadableStreamDefaultController<Uint8Array>,encoder:TextEncoder,signal:AbortSignal,event:Record<string,unknown>){
+ if(signal.aborted)return;
+ try{controller.enqueue(encoder.encode("data: "+JSON.stringify(event)+"\n\n"));}catch{}
+}
+export async function POST(request:Request){
+ let form:FormData;
+ try{form=await request.formData();}catch{return NextResponse.json({error:"The coding task upload could not be read."},{status:400});}
+ const task=String(form.get("task")??"").trim(),rawEffort=String(form.get("effort")??"medium"),effort:TutorEffort=rawEffort==="low"||rawEffort==="high"?rawEffort:"medium";
+ const webSearchEnabled=String(form.get("webSearch")??"false")==="true";
+ if(task.length<2||task.length>12_000)return NextResponse.json({error:"Describe a coding task between 2 and 12,000 characters."},{status:400});
+ let rawWorkspace:unknown;
+ try{rawWorkspace=JSON.parse(String(form.get("workspace")??"[]")) as unknown;}catch{return NextResponse.json({error:"The selected workspace could not be read."},{status:400});}
+ if(!Array.isArray(rawWorkspace)||rawWorkspace.length>MAX_FILES)return NextResponse.json({error:"Workspace contains too many files. Narrow the project folder and try again."},{status:413});
+ const workspace=new Map<string,string>(),readOnly=new Set<string>();
+ for(const item of rawWorkspace){
+  if(!item||typeof item!=="object")continue;
+  const row=item as {path?:unknown;content?:unknown};
+  if(typeof row.path!=="string"||typeof row.content!=="string")continue;
+  const path=safePath(row.path);if(!path||row.content.length>MAX_FILE_CHARS)continue;
+  workspace.set(path,row.content);
+ }
+ const attachments=form.getAll("attachments").filter((item):item is File=>item instanceof File&&item.size>0);
+ if(attachments.length>3)return NextResponse.json({error:"Attach up to three reference files per coding task."},{status:400});
+ if(attachments.some(file=>file.size>10*1024*1024))return NextResponse.json({error:"Each coding reference file must be 10 MB or smaller."},{status:413});
+ const stream=new ReadableStream<Uint8Array>({
+  start(controller){
+   const encoder=new TextEncoder(),diagnosticId=crypto.randomUUID().slice(0,8);
+   const send=(event:Record<string,unknown>)=>emit(controller,encoder,request.signal,event);
+   const status=(kind:string,label:string,detail?:string)=>send({type:"status",kind,label,detail});
+   void (async()=>{
+    try{
+     request.signal.throwIfAborted();
+     status("preparing","Preparing selected workspace","All file tools are scoped to the folder you opened");
+     for(const file of attachments){
+      request.signal.throwIfAborted();status("analysing","Reading attachment: "+file.name,"Extracting useful code, text, diagrams or reference details");
+      const result=await analyseUpload(file,task);
+      const safeName=file.name.replaceAll("\\","_").replaceAll("/","_").slice(0,120)||"reference";
+      const path="@attachments/"+safeName;
+      workspace.set(path,(result.analysis??"No readable text could be extracted from this attachment.").slice(0,24_000));readOnly.add(path);
+     }
+     const initialPaths=new Set(workspace.keys()),operations=new Map<string,Operation>();
+     let changedChars=0,toolCalls=0,searchResult:string|null=null;
+     const ensureBudget=()=>{request.signal.throwIfAborted();toolCalls++;if(toolCalls>55)throw new Error("The agent reached the 55-step tool limit. Continue with a smaller task.");};
+     const listFiles=tool(async({path,filter})=>{
+      ensureBudget();status("tool","Listing project files",path||"Project root");
+      const prefix=path?safePath(path):"";
+      if(path&&!prefix)throw new Error("Invalid folder path.");
+      const needle=(filter??"").toLowerCase();
+      const matches=[...workspace.keys()].filter(file=>(!prefix||file.startsWith(prefix+"/")||file===prefix)&&(!needle||file.toLowerCase().includes(needle))).sort();
+      const directories=new Set<string>();
+      for(const file of matches){const parts=file.split("/");for(let index=1;index<parts.length;index++)directories.add(parts.slice(0,index).join("/"));}
+      return JSON.stringify({directories:[...directories].slice(0,250),files:matches.slice(0,500),totalFiles:matches.length});
+     },{name:"list_workspace_files",description:"List files and folders inside the user-selected project. Use before inspecting an unfamiliar project. Never request files outside this workspace.",schema:z.object({path:z.string().optional(),filter:z.string().optional()})});
+     const readFile=tool(async({path})=>{
+      ensureBudget();const safe=safePath(path);if(!safe)throw new Error("This path is protected or outside the selected workspace.");
+      const content=workspace.get(safe);if(content===undefined)throw new Error("File not found: "+safe);
+      status("tool","Reading "+safe,content.length+" characters");
+      return content.length>18_000?content.slice(0,18_000)+"\n\n[Truncated. Use search_files to locate a focused section.]":content;
+     },{name:"read_file",description:"Read a relevant text file from the project. Protected secrets and dependency/generated folders are unavailable. Avoid reading unrelated files.",schema:z.object({path:z.string().min(1).max(500)})});
+     const searchFiles=tool(async({query,path})=>{
+      ensureBudget();const needle=query.toLowerCase();if(!needle.trim())throw new Error("Enter a search term.");
+      const prefix=path?safePath(path):"";if(path&&!prefix)throw new Error("Invalid search folder.");
+      status("tool","Searching project files",query.slice(0,100));
+      const hits:Array<{path:string;line:number;snippet:string}>=[];
+      for(const [filePath,content] of workspace){
+       if(prefix&&!filePath.startsWith(prefix+"/")&&filePath!==prefix)continue;
+       const lines=content.split("\n");
+       for(let index=0;index<lines.length;index++)if(lines[index].toLowerCase().includes(needle)){
+        hits.push({path:filePath,line:index+1,snippet:lines[index].trim().slice(0,220)});
+        if(hits.length>=35)break;
+       }
+       if(hits.length>=35)break;
+      }
+      return JSON.stringify({hits,totalReturned:hits.length,limit:35});
+     },{name:"search_files",description:"Search text inside selected project files. Returns matching lines and locations; then use read_file for context.",schema:z.object({query:z.string().min(1).max(200),path:z.string().optional()})});
+     const writeFile=tool(async({path,content})=>{
+      ensureBudget();const safe=safePath(path);if(!safe)throw new Error("Refusing to write to a protected or out-of-workspace path.");
+      if(readOnly.has(safe))throw new Error("Uploaded reference attachments are read-only.");
+      if(content.length>MAX_FILE_CHARS)throw new Error("This text file exceeds the 240 KB editing limit.");
+      const previous=operations.get(safe);
+      if(!previous&&operations.size>=MAX_OPERATIONS)throw new Error("The task reached the 45-operation limit.");
+      const previousSize=previous?.type==="write"?previous.content.length:0,nextSize=changedChars-previousSize+content.length;
+      if(nextSize>MAX_CHANGED_CHARS)throw new Error("Staged changes exceed the 850 KB safety limit.");
+      changedChars=nextSize;
+      const created=!initialPaths.has(safe);workspace.set(safe,content);operations.set(safe,{type:"write",path:safe,content,created});
+      status("tool",created?"Creating "+safe:"Updating "+safe,content.length+" characters staged");
+      return JSON.stringify({ok:true,path:safe,action:created?"created":"updated",characters:content.length,staged:true});
+     },{name:"write_file",description:"Create or replace a text file inside the selected project. Provide complete intended contents. Changes are staged and are not written to disk before user approval.",schema:z.object({path:z.string().min(1).max(500),content:z.string().max(MAX_FILE_CHARS)})});
+     const deleteFile=tool(async({path})=>{
+      ensureBudget();const safe=safePath(path);if(!safe)throw new Error("Refusing to delete a protected or out-of-workspace path.");
+      if(readOnly.has(safe))throw new Error("Uploaded attachments cannot be deleted.");
+      if(!workspace.has(safe))throw new Error("File does not exist: "+safe);
+      workspace.delete(safe);
+      if(!initialPaths.has(safe))operations.delete(safe);else operations.set(safe,{type:"delete",path:safe});
+      status("tool","Staging deletion: "+safe,"This file is only removed if you approve the staged changes");
+      return JSON.stringify({ok:true,path:safe,staged:true,requiresUserApproval:true});
+     },{name:"delete_file",description:"Stage deletion of one file in the selected project. Never delete directories recursively. User approval is required before disk changes.",schema:z.object({path:z.string().min(1).max(500)})});
+     const createDirectory=tool(async({path})=>{
+      ensureBudget();const safe=safePath(path);if(!safe)throw new Error("Refusing to create a protected or invalid folder.");
+      if(!operations.has("dir:"+safe)&&operations.size>=MAX_OPERATIONS)throw new Error("The task reached the 45-operation limit.");
+      operations.set("dir:"+safe,{type:"mkdir",path:safe});status("tool","Creating folder: "+safe,"Folder staged for review");
+      return JSON.stringify({ok:true,path:safe,staged:true});
+     },{name:"create_directory",description:"Stage a folder inside the selected project. It is created only when the user applies the reviewed changes.",schema:z.object({path:z.string().min(1).max(500)})});
+     const tools:StructuredTool[]=[listFiles,readFile,searchFiles,writeFile,deleteFile,createDirectory];
+     const sources:ChatSource[]=[];
+     if(webSearchEnabled){
+      const searchTool=tool(async({query})=>{
+       ensureBudget();if(searchResult!==null)return searchResult;
+       status("searching","Searching the web",query.slice(0,140));
+       const result=await searchWeb(query,{cache:true});sources.push(...toSources(result.results));send({type:"sources",sources});
+       searchResult=result.results.length?JSON.stringify(result.results.slice(0,6).map(item=>({title:item.title,url:item.url,content:item.content.slice(0,1200)}))).slice(0,7000):"No relevant results found. State this clearly.";
+       return searchResult;
+      },{name:"web_search",description:"Make one focused lookup using Tutor's configured web-search API only when current external documentation is necessary. One search request per coding task.",schema:z.object({query:z.string().min(3).max(500)})});
+      tools.push(searchTool);
+     }
+     status("thinking","Planning the coding task","Selecting relevant files and a minimal implementation plan");
+     const pathList=[...workspace.keys()].filter(path=>!path.startsWith("@attachments/")).sort();
+     const system=[
+      "You are Tutor X, an agentic software development assistant with access only to a user-selected local project workspace.",
+      "Use your configured Tutor brain and tools to inspect files, search source, plan a focused implementation, and stage edits. Never claim to have read or changed a file unless the corresponding tool succeeded.",
+      "Start by listing the workspace. Read only files relevant to the task. Search symbols rather than reading every source file. Inspect related call sites and existing style before editing.",
+      "Tools available: list files, read file, search file contents, create/update a text file, delete one file, create a directory, and optionally one web lookup. There is no shell, terminal, package installer, OS-level access, or unrestricted network access. Never pretend to run a build, test, or command.",
+      "All paths must be relative to the selected workspace root. Never use absolute paths or parent traversal. Do not access .env, credentials, private keys, dependency folders, Git metadata or generated files. Uploaded attachments are read-only.",
+      "Do not delete directories recursively. Preserve unrelated user changes. Keep edits focused and stage operations for the user to review and apply.",
+      "After editing, read back key files when useful. Finish with a concise summary in the user's language: what changed, files touched, any assumptions, and what verification still needs to be run. Never claim changes are already on disk.",
+      "Workspace paths (names only; use tools to read contents):\n"+pathList.slice(0,500).join("\n")
+     ].join("\n\n");
+     const candidates=await getAIEngineCandidates(effort);
+     status("thinking","Connecting the configured coding brain",effort.toUpperCase()+" effort · "+candidates.length+" model candidates");
+     const agent=createTutorAgent(candidates,tools,token=>send({type:"token",token}),(label,kind="thinking",detail)=>status(kind,label,detail),()=>send({type:"reset"}));
+     await agent.invoke({messages:[new SystemMessage(system),new HumanMessage(task)]},{recursionLimit:24,signal:request.signal});
+     request.signal.throwIfAborted();
+     const staged=[...operations.values()];
+     if(staged.length)send({type:"changes",operations:staged});
+     send({type:"done",changedFiles:staged.length,sources});
+    }catch(error){
+     if(request.signal.aborted||(error instanceof Error&&error.name==="AbortError"))return;
+     logTutorError(diagnosticId,"coding agent",error);
+     send({type:"error",message:safeTutorError(error,"coding agent",diagnosticId),diagnosticId});
+    }finally{try{controller.close();}catch{}}
+   })();
+  }
+ });
+ return new Response(stream,{headers:{"Content-Type":"text/event-stream; charset=utf-8","Cache-Control":"no-store, no-cache, no-transform","Connection":"keep-alive","X-Accel-Buffering":"no"}});
+}

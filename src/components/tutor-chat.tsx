@@ -1,8 +1,9 @@
 "use client";
 import {memo,useCallback,useEffect,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import Image from "next/image";
-import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,ChevronUp,FileSearch,FileText,Globe2,Menu,MessageSquarePlus,PenLine,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,PanelLeftClose,PanelLeftOpen,VenetianMask,AppWindow,Monitor,Sun,Moon,AlignJustify,Accessibility} from "lucide-react";
+import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,ChevronUp,FileSearch,FileText,Globe2,Menu,MessageSquarePlus,PenLine,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,PanelLeftClose,PanelLeftOpen,VenetianMask,AppWindow,Monitor,Sun,Moon,AlignJustify,Accessibility,Code2} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
+import CodeWorkspace from "@/components/code-workspace";
 import TutorMarkdown from "@/components/tutor-markdown";
 import ComposerActionMenus from "@/components/composer-action-menus";
 import ComposerActiveModes from "@/components/composer-active-modes";
@@ -165,6 +166,8 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const [thinkingEnabled,setThinkingEnabled]=useState(false);
   const [webSearchEnabled,setWebSearchEnabled]=useState(false);
   const [theme,setTheme]=useState<ThemePreference>("system");
+  const [appMode,setAppMode]=useState<"chat"|"code">("chat");
+  const [modeMenuOpen,setModeMenuOpen]=useState(false);
   const [sidebarOpen,setSidebarOpen]=useState(false);
   const [liveOpen,setLiveOpen]=useState(false);
   const [historyOpen,setHistoryOpen]=useState(true);
@@ -338,6 +341,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
         setDeleteTarget(null);
         setInstallHelpOpen(false);
         setSettingsOpen(false);
+        setModeMenuOpen(false);
       }
     };
     window.addEventListener("keydown",handler);
@@ -790,11 +794,30 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const activeTitle=conversationId?(storedConversationTitle&&storedConversationTitle!=="New chat"?storedConversationTitle:firstUserMessage?.content.trim()||storedConversationTitle||"Conversation"):"Tutor";
   const titleWords=activeTitle.split(/\s+/).filter(Boolean);
   const headerTitle=titleWords.length>3?titleWords.slice(0,3).join(" ")+"…":activeTitle;
+  if(appMode==="code")return <CodeWorkspace onExit={()=>setAppMode("chat")} theme={theme} onOpenLive={()=>setLiveOpen(true)} liveOpen={liveOpen} onCloseLive={closeLive} webSearchEnabled={webSearchEnabled} thinkingEnabled={thinkingEnabled}/>;
   return <main className="tutor-app flex h-[100svh] min-w-0 overflow-hidden bg-[#101010] text-neutral-100" data-theme={theme} data-density={compactMode?"compact":"comfortable"} data-reduced-motion={reduceMotion}>
     {sidebarOpen&&<button className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={()=>setSidebarOpen(false)} aria-label="Close menu"/>}
-    <aside aria-label="Conversation sidebar" data-collapsed={!sidebarOpen} className={"tutor-sidebar tutor-sidebar-shell fixed inset-y-0 left-0 z-40 flex w-[min(86vw,320px)] shrink-0 flex-col overflow-hidden border-r border-white/[0.07] bg-[#151515] transition-[width,transform] duration-200 lg:static lg:translate-x-0 "+(sidebarOpen?"translate-x-0 lg:w-[278px] lg:translate-x-0":"-translate-x-full lg:translate-x-0 lg:w-14 lg:border-r")}>
+    <aside aria-label="Conversation sidebar" data-collapsed={!sidebarOpen} className={"tutor-sidebar tutor-sidebar-shell fixed inset-y-0 left-0 z-40 flex w-[min(86vw,320px)] shrink-0 flex-col overflow-visible border-r border-white/[0.07] bg-[#151515] transition-[width,transform] duration-200 lg:static lg:translate-x-0 "+(sidebarOpen?"translate-x-0 lg:w-[278px] lg:translate-x-0":"-translate-x-full lg:translate-x-0 lg:w-14 lg:border-r")}>
       <div className="tutor-sidebar-top flex h-16 items-center justify-between px-3">
-        <div className="tutor-sidebar-brand flex min-w-0 items-center gap-2.5 rounded-xl px-1 py-1.5 text-left"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl tutor-brand-mark bg-white text-black"><span className="text-lg font-semibold">T</span></span><span className="tutor-sidebar-brand-label text-[17px] font-semibold tracking-tight">Tutor</span></div>
+        <div className="tutor-mode-switcher relative min-w-0">
+          <button onClick={()=>setModeMenuOpen(value=>!value)} aria-expanded={modeMenuOpen} aria-haspopup="menu" aria-label="Choose workspace" title="Choose workspace" className="tutor-sidebar-brand flex min-w-0 items-center gap-2.5 rounded-xl px-1 py-1.5 text-left transition hover:bg-white/[0.06]">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl tutor-brand-mark bg-white text-black"><span className="text-lg font-semibold">T</span></span>
+            <span className="tutor-sidebar-brand-label text-[17px] font-semibold tracking-tight">Tutor</span>
+            <ChevronDown size={14} className="ml-auto shrink-0 text-neutral-500"/>
+          </button>
+          {modeMenuOpen&&<div role="menu" aria-label="Workspace selector" className="tutor-mode-popover absolute left-0 top-[calc(100%+8px)] z-[90] w-[236px] rounded-2xl border border-white/10 p-1.5 shadow-2xl">
+            <button role="menuitem" onClick={()=>{setAppMode("chat");setModeMenuOpen(false);}} className="tutor-mode-option" aria-current="page">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-300/10 text-sky-200"><Sparkles size={16}/></span>
+              <span className="min-w-0 flex-1"><span className="block text-xs font-semibold">Tutor</span><span className="mt-0.5 block text-[10px] text-neutral-500">Chat and learning</span></span>
+              <Check size={14} className="text-sky-200"/>
+            </button>
+            <button role="menuitem" onClick={()=>{setAppMode("code");setModeMenuOpen(false);setSidebarOpen(false);}} className="tutor-mode-option">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-violet-300/10 text-violet-200"><Code2 size={16}/></span>
+              <span className="min-w-0 flex-1"><span className="block text-xs font-semibold">Tutor X</span><span className="mt-0.5 block text-[10px] text-neutral-500">Agentic code workspace</span></span>
+              <ChevronRight size={14} className="text-neutral-500"/>
+            </button>
+          </div>}
+        </div>
         <button onClick={toggleSidebar} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-neutral-400 transition hover:bg-white/[0.08] hover:text-white" aria-label={sidebarOpen?"Collapse sidebar":"Expand sidebar"} title={sidebarOpen?"Collapse sidebar":"Expand sidebar"}>{sidebarOpen?<PanelLeftClose size={18}/>:<PanelLeftOpen size={18}/>}</button>
       </div>
       <div className="tutor-new-chat-wrap px-3 pt-3"><button onClick={()=>newChat()} className="tutor-new-chat flex w-full items-center gap-3 rounded-xl bg-white/[0.06] px-3 py-3 text-sm font-medium transition hover:bg-white/[0.1]" aria-label="New chat" title="New chat"><MessageSquarePlus size={17}/><span className="tutor-new-chat-label">New chat</span><span className="ml-auto text-[10px] text-neutral-500">⌘ K</span></button></div>
