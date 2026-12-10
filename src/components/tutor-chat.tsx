@@ -1,5 +1,5 @@
 "use client";
-import {memo,useCallback,useEffect,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from "react";
+import {memo,useCallback,useEffect,useRef,useState,useSyncExternalStore,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import Image from "next/image";
 import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,ChevronUp,FileSearch,FileText,Globe2,Menu,MessageSquarePlus,PenLine,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,PanelLeftClose,PanelLeftOpen,VenetianMask,AppWindow,Monitor,Sun,Moon,AlignJustify,Accessibility,Code2} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
@@ -12,6 +12,19 @@ type HistoryItem={id:string;title:string;updatedAt?:string};
 type UiMessage=ChatMessage&{pending?:boolean;stopped?:boolean;imageProgress?:{percent:number;stage:string;width?:number;height?:number;aspectRatio?:string}};
 type Activity={label:string;status:string;kind?:string;detail?:string;id?:string};
 type ThemePreference="system"|"light"|"dark";
+type WorkspaceMode="chat"|"code";
+const WORKSPACE_MODE_KEY="tutor:workspace-mode";
+const WORKSPACE_MODE_EVENT="tutor:workspace-mode-change";
+function getWorkspaceModeSnapshot():WorkspaceMode{
+ if(typeof window==="undefined")return "chat";
+ try{return localStorage.getItem(WORKSPACE_MODE_KEY)==="code"?"code":"chat";}catch{return "chat";}
+}
+function subscribeWorkspaceMode(listener:()=>void){
+ if(typeof window==="undefined")return ()=>{};
+ window.addEventListener("storage",listener);
+ window.addEventListener(WORKSPACE_MODE_EVENT,listener);
+ return ()=>{window.removeEventListener("storage",listener);window.removeEventListener(WORKSPACE_MODE_EVENT,listener);};
+}
 type InstallPromptEvent=Event&{prompt:()=>Promise<void>;userChoice:Promise<{outcome:"accepted"|"dismissed"}>};
 type SpeechRecognitionAlternativeLike={transcript:string};
 type SpeechRecognitionResultLike=ArrayLike<SpeechRecognitionAlternativeLike>&{isFinal:boolean};
@@ -177,7 +190,11 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const [thinkingEnabled,setThinkingEnabled]=useState(false);
   const [webSearchEnabled,setWebSearchEnabled]=useState(false);
   const [theme,setTheme]=useState<ThemePreference>("system");
-  const [appMode,setAppMode]=useState<"chat"|"code">("chat");
+  const appMode=useSyncExternalStore(subscribeWorkspaceMode,getWorkspaceModeSnapshot,()=> "chat");
+  const setAppMode=useCallback((mode:WorkspaceMode)=>{
+    try{localStorage.setItem(WORKSPACE_MODE_KEY,mode);}catch{}
+    window.dispatchEvent(new Event(WORKSPACE_MODE_EVENT));
+  },[]);
   const [modeMenuOpen,setModeMenuOpen]=useState(false);
   const [sidebarOpen,setSidebarOpen]=useState(false);
   const [liveOpen,setLiveOpen]=useState(false);
@@ -203,9 +220,6 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const [imageReference,setImageReference]=useState<string|undefined>(undefined);
   const [recording,setRecording]=useState(false);
   const [transcribing,setTranscribing]=useState(false);
-  useEffect(()=>{
-    try{if(localStorage.getItem("tutor:workspace-mode")==="code")setAppMode("code");}catch{}
-  },[]);
   const toggleActivityOpen=useCallback(()=>setActivityOpen(value=>!value),[]);
   const closeLive=useCallback(()=>setLiveOpen(false),[]);
   const scrollRef=useRef<HTMLDivElement>(null);
@@ -402,7 +416,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const keepSidebarForViewport=()=>{
     if(!window.matchMedia("(min-width: 1024px)").matches)setSidebarOpen(false);
   };
-  const changeAppMode=(mode:"chat"|"code")=>{setAppMode(mode);try{localStorage.setItem("tutor:workspace-mode",mode);}catch{}};
+  const changeAppMode=(mode:WorkspaceMode)=>setAppMode(mode);
   const toggleCompact=()=>setCompactMode(value=>{const next=!value;try{localStorage.setItem("tutor:compact",String(next));}catch{}return next;});
   const toggleReduceMotion=()=>setReduceMotion(value=>{const next=!value;try{localStorage.setItem("tutor:reduce-motion",String(next));}catch{}return next;});
   const checkServices=async()=>{
