@@ -34,7 +34,7 @@ export async function POST(request: Request) {
   const conversationId = String(form.get("conversationId") ?? crypto.randomUUID());
   const files = form.getAll("files").filter((item): item is File => item instanceof File && item.size > 0);
   const incognito = String(form.get("incognito") ?? "") === "true";
-  const thinkingEnabled = String(form.get("thinking") ?? "true") !== "false";
+  const thinkingEnabled = String(form.get("thinking") ?? "false") === "true";
   const webSearchEnabled = String(form.get("webSearch") ?? "false") === "true";
   let audioAttachments:ChatAttachment[]=[];
   try{

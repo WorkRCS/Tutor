@@ -9,6 +9,7 @@ type HistoryItem={id:string;title:string;updatedAt?:string};
 type UiMessage=ChatMessage&{pending?:boolean;stopped?:boolean};
 type Activity={label:string;status:string};
 type ExportFormat="png"|"pdf";
+type ThemePreference="system"|"light"|"dark";
 const suggestions=[
   {title:"Explain a complex topic",prompt:"Explain a complex topic in simple terms."},
   {title:"Explore something new",prompt:"Find something interesting happening in technology today."},
@@ -56,8 +57,11 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const [activityOpen,setActivityOpen]=useState(false);
   const [busy,setBusy]=useState(false);
   const [incognito,setIncognito]=useState(false);
-  const [thinkingEnabled,setThinkingEnabled]=useState(true);
+  const [thinkingEnabled,setThinkingEnabled]=useState(false);
   const [webSearchEnabled,setWebSearchEnabled]=useState(false);
+  const [attachMenuOpen,setAttachMenuOpen]=useState(false);
+  const [toolsMenuOpen,setToolsMenuOpen]=useState(false);
+  const [theme,setTheme]=useState<ThemePreference>("system");
   const [writingAnswer,setWritingAnswer]=useState(false);
   const [sidebarOpen,setSidebarOpen]=useState(true);
   const [liveOpen,setLiveOpen]=useState(false);
@@ -101,11 +105,32 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       try{
         setCompactMode(localStorage.getItem("tutor:compact")==="true");
         setReduceMotion(localStorage.getItem("tutor:reduce-motion")==="true");
+        const savedTheme=localStorage.getItem("tutor:theme");
+        if(savedTheme==="system"||savedTheme==="light"||savedTheme==="dark")setTheme(savedTheme);
       }catch{}
     });
     queueMicrotask(()=>{if(active&&window.matchMedia("(max-width: 1023px)").matches)setSidebarOpen(false);});
     return ()=>{active=false;};
   },[]);
+  useEffect(()=>{
+    const root=document.documentElement;
+    const media=window.matchMedia("(prefers-color-scheme: light)");
+    const applyTheme=()=>{
+      const effective=theme==="system"?(media.matches?"light":"dark"):theme;
+      root.dataset.theme=effective;
+      root.dataset.themePreference=theme;
+      root.style.colorScheme=effective;
+      document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute("content",effective==="light"?"#f4f6fb":"#0b0d10");
+    };
+    applyTheme();
+    if(theme!=="system")return;
+    media.addEventListener("change",applyTheme);
+    return()=>media.removeEventListener("change",applyTheme);
+  },[theme]);
+  const changeTheme=(value:ThemePreference)=>{
+    setTheme(value);
+    try{localStorage.setItem("tutor:theme",value);}catch{}
+  };
   useEffect(()=>{
     if(!initialConversationId)return;
     let active=true;
@@ -297,7 +322,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const sendMessage=async(override?:string)=>{
     const text=(override??input).trim();
     if((!text&&!files.length)||busy)return;
-    const id=conversationId||crypto.randomUUID();shouldStickToBottom.current=true;setConversationId(id);if(!incognito)syncConversationUrl(id);setBusy(true);setNotice("");setWritingAnswer(false);
+    const id=conversationId||crypto.randomUUID();shouldStickToBottom.current=true;setConversationId(id);if(!incognito)syncConversationUrl(id);setBusy(true);setNotice("");setWritingAnswer(false);setAttachMenuOpen(false);setToolsMenuOpen(false);
     const abortController=new AbortController();abortControllerRef.current=abortController;
     const audioFiles=files.filter(file=>file.type.startsWith("audio/"));
     const uploadFiles=files.filter(file=>!file.type.startsWith("audio/"));
@@ -374,7 +399,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const handleKeyDown=(event:ReactKeyboardEvent<HTMLTextAreaElement>)=>{
     if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();void sendMessage();}
   };
-  return <main className="tutor-app flex h-[100dvh] overflow-hidden bg-[#101010] text-neutral-100" data-density={compactMode?"compact":"comfortable"} data-reduced-motion={reduceMotion}>
+  return <main className="tutor-app flex h-[100dvh] min-w-0 overflow-hidden bg-[#101010] text-neutral-100" data-theme={theme} data-density={compactMode?"compact":"comfortable"} data-reduced-motion={reduceMotion}>
     {sidebarOpen&&<button className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={()=>setSidebarOpen(false)} aria-label="Close menu"/>}
     <aside className={"tutor-sidebar fixed inset-y-0 left-0 z-40 flex w-[min(86vw,320px)] shrink-0 flex-col overflow-hidden border-r border-white/[0.07] bg-[#151515] transition-transform lg:static lg:w-[278px] lg:translate-x-0 "+(sidebarOpen?"translate-x-0 lg:w-[278px] lg:translate-x-0":"-translate-x-full lg:w-0 lg:-translate-x-full lg:border-r-0")}>
       <div className="flex h-16 items-center justify-between px-4">
@@ -441,7 +466,32 @@ export default function TutorChat({initialConversationId}:{initialConversationId
           {transcribing&&<div className="mb-2 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-neutral-300"><LoaderCircle size={13} className="animate-spin"/> Detecting language and transcribing speech…</div>}
             <textarea ref={textareaRef} value={input} onChange={event=>setInput(event.target.value)} onKeyDown={handleKeyDown} onInput={event=>{const target=event.currentTarget;target.style.height="auto";target.style.height=Math.min(target.scrollHeight,180)+"px";}} placeholder="Message Tutor" rows={1} className="tutor-input max-h-44 min-h-11 w-full resize-none bg-transparent px-3 py-3 text-sm leading-6 text-neutral-100 outline-none placeholder:text-neutral-500"/>
             <div className="flex items-center justify-between px-1 pb-0.5">
-              <div className="flex flex-wrap items-center gap-1"><button onClick={()=>setThinkingEnabled(value=>!value)} aria-pressed={thinkingEnabled} title={thinkingEnabled?"Thinking on":"Thinking off"} className={"flex h-9 items-center gap-1.5 rounded-full px-2.5 text-xs transition "+(thinkingEnabled?"bg-white/10 text-white":"text-neutral-500 hover:bg-white/[0.06]")}><BrainCircuit size={16}/><span className="hidden sm:inline">Think</span></button><button onClick={()=>setWebSearchEnabled(value=>!value)} aria-pressed={webSearchEnabled} title={webSearchEnabled?"Web search on":"Web search off"} className={"flex h-9 items-center gap-1.5 rounded-full px-2.5 text-xs transition "+(webSearchEnabled?"bg-sky-200/10 text-sky-100":"text-neutral-500 hover:bg-white/[0.06]")}><Search size={15}/><span className="hidden sm:inline">Search</span></button><input ref={fileRef} type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf,audio/*,.docx,.txt,.md,.csv" className="hidden" onChange={event=>{addFiles(event.target.files);event.target.value="";}}/><button onClick={()=>fileRef.current?.click()} disabled={busy} className="flex h-9 w-9 items-center justify-center rounded-full text-neutral-400 transition hover:bg-white/[0.08] hover:text-white disabled:opacity-40" aria-label="Attach a file"><Paperclip size={18}/></button><button onClick={()=>void startDictation()} disabled={busy||transcribing} className={"flex h-9 w-9 items-center justify-center rounded-full transition "+(recording?"bg-rose-400/15 text-rose-200":"text-neutral-400 hover:bg-white/[0.08] hover:text-white disabled:opacity-40")} aria-label={recording?"Stop voice dictation":transcribing?"Transcribing voice":"Dictate message"} title={recording?"Stop recording":transcribing?"Transcribing…":"Speak to type"}>{recording?<MicOff size={17}/>:transcribing?<LoaderCircle size={16} className="animate-spin"/>:<Mic size={17}/>}</button><span className="hidden text-[10px] text-neutral-600 sm:inline">Attach · dictate</span></div>
+              <div className="flex min-w-0 flex-wrap items-center gap-1">
+                <div className="relative">
+                  <input ref={fileRef} type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf,audio/*,.docx,.txt,.md,.csv" className="hidden" onChange={event=>{addFiles(event.target.files);event.target.value="";}}/>
+                  <button onClick={()=>setAttachMenuOpen(value=>!value)} disabled={busy} aria-expanded={attachMenuOpen} aria-label="Add files" title="Add files" className="flex h-9 w-9 items-center justify-center rounded-full text-neutral-400 transition hover:bg-white/[0.08] hover:text-white disabled:opacity-40"><Plus size={19}/></button>
+                  {attachMenuOpen&&<div className="tutor-scroll-popup absolute bottom-11 left-0 z-40 w-[min(14rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-white/10 bg-[#1b212b] p-1.5 shadow-2xl">
+                    <button onClick={()=>{setAttachMenuOpen(false);fileRef.current?.click();}} disabled={busy} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-3 text-left text-xs text-neutral-200 transition hover:bg-white/[0.08] disabled:opacity-40"><Paperclip size={15}/> Photos and files</button>
+                    <p className="px-3 pb-2 text-[10px] leading-4 text-neutral-500">Up to 3 attachments per message.</p>
+                  </div>}
+                </div>
+                <div className="relative">
+                  <button onClick={()=>setToolsMenuOpen(value=>!value)} aria-expanded={toolsMenuOpen} aria-label="Chat tools" title="Chat tools" className={"flex h-9 w-9 items-center justify-center rounded-full transition "+(thinkingEnabled||webSearchEnabled?"bg-white/10 text-white":"text-neutral-400 hover:bg-white/[0.08] hover:text-white")}><Settings2 size={17}/></button>
+                  {toolsMenuOpen&&<div className="tutor-scroll-popup absolute bottom-11 left-0 z-40 w-[min(17rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-white/10 bg-[#1b212b] p-2 shadow-2xl">
+                    <p className="px-3 py-2 text-[10px] font-semibold uppercase tracking-[.16em] text-neutral-500">Tools · Off by default</p>
+                    <button onClick={()=>setThinkingEnabled(value=>!value)} aria-pressed={thinkingEnabled} className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-3 text-left transition hover:bg-white/[0.06]">
+                      <span className="flex min-w-0 items-center gap-2.5"><BrainCircuit size={17}/><span className="min-w-0"><span className="block text-xs font-medium text-neutral-200">Thinking</span><span className="mt-0.5 block text-[10px] text-neutral-500">Deeper reasoning for this chat.</span></span></span>
+                      <span className="tutor-switch shrink-0" data-active={thinkingEnabled}><span/></span>
+                    </button>
+                    <button onClick={()=>setWebSearchEnabled(value=>!value)} aria-pressed={webSearchEnabled} className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-3 text-left transition hover:bg-white/[0.06]">
+                      <span className="flex min-w-0 items-center gap-2.5"><Search size={16}/><span className="min-w-0"><span className="block text-xs font-medium text-neutral-200">Search</span><span className="mt-0.5 block text-[10px] text-neutral-500">Allow web lookup when needed.</span></span></span>
+                      <span className="tutor-switch shrink-0" data-active={webSearchEnabled}><span/></span>
+                    </button>
+                  </div>}
+                </div>
+                <button onClick={()=>void startDictation()} disabled={busy||transcribing} className={"flex h-9 w-9 items-center justify-center rounded-full transition "+(recording?"bg-rose-400/15 text-rose-200":"text-neutral-400 hover:bg-white/[0.08] hover:text-white disabled:opacity-40")} aria-label={recording?"Stop Whisper dictation":transcribing?"Transcribing voice":"Whisper voice input"} title={recording?"Stop recording":transcribing?"Transcribing…":"Whisper voice input"}>{recording?<MicOff size={17}/>:transcribing?<LoaderCircle size={16} className="animate-spin"/>:<Mic size={17}/>}</button>
+                <span className="hidden text-[10px] text-neutral-600 sm:inline">Whisper · dictate</span>
+              </div>
               <div className="flex items-center gap-2"><button onClick={()=>setLiveOpen(true)} className="flex h-9 items-center gap-2 rounded-full px-3 text-xs text-neutral-400 transition hover:bg-white/[0.07] hover:text-white"><AudioLines size={16}/><span className="hidden sm:inline">Voice</span></button><button onClick={()=>busy?stopGeneration():void sendMessage()} disabled={!busy&&!input.trim()&&!files.length} className={"relative flex h-9 w-9 items-center justify-center rounded-full transition "+(busy?"bg-[#343a44] text-white hover:bg-[#454d59]":"bg-white text-black hover:bg-neutral-200 disabled:cursor-not-allowed disabled:bg-neutral-700 disabled:text-neutral-500")} aria-label={busy?"Stop response":"Send message"} title={busy?"Stop response":"Send message"}>{busy?<span className="relative flex h-8 w-8 items-center justify-center"><LoaderCircle size={32} strokeWidth={1.7} className="absolute inset-0 animate-spin"/><Square size={10} fill="currentColor" strokeWidth={1.5}/></span>:<ArrowUp size={19}/>}</button></div>
             </div>
           </div>
@@ -454,6 +504,13 @@ export default function TutorChat({initialConversationId}:{initialConversationId
         <div className="mb-5 flex items-start justify-between">
           <div><h2 id="tutor-settings-title" className="text-lg font-semibold tracking-tight">Appearance & settings</h2><p className="mt-1 text-xs text-neutral-500">Tune the chat interface for your device.</p></div>
           <button onClick={()=>setSettingsOpen(false)} className="rounded-xl p-2 text-neutral-400 hover:bg-white/[0.07]" aria-label="Close settings"><X size={18}/></button>
+        </div>
+        <div className="mb-4">
+          <p className="mb-2 px-1 text-xs font-medium text-neutral-400">Theme</p>
+          <div className="grid grid-cols-3 gap-2">
+            {(["system","light","dark"] as const).map(option=><button key={option} onClick={()=>changeTheme(option)} aria-pressed={theme===option} className="tutor-theme-choice rounded-xl border px-2 py-2.5 text-xs font-medium transition" data-selected={theme===option}>{option==="system"?"System":option==="light"?"Light":"Dark"}</button>)}
+          </div>
+          <p className="mt-2 px-1 text-[10px] leading-4 text-neutral-500">System follows your device. Light and dark are saved as your preference.</p>
         </div>
         <div className="space-y-2.5">
           <button className="tutor-setting-row w-full text-left" onClick={toggleCompact}>
@@ -479,7 +536,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
           </div>}
           <p className="mt-2 text-[10px] leading-4 text-neutral-600">Only connection status is shown. API keys and connection strings are never returned.</p>
         </div>
-        <p className="mt-4 text-[11px] leading-5 text-neutral-600">Preferences are saved in this browser. Tutor keeps its dark, low-distraction workspace.</p>
+        <p className="mt-4 text-[11px] leading-5 text-neutral-600">Preferences are saved in this browser. Appearance follows your selected theme.</p>
         <button onClick={()=>setSettingsOpen(false)} className="mt-5 w-full rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-neutral-200">Done</button>
       </section>
     </div>}
