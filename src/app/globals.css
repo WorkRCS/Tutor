@@ -932,8 +932,9 @@ html[data-theme="light"] .live-voice-surface .live-transcript .message-content{c
   .tutor-chat-content{max-width:52rem}
 }
 @media(min-width:1024px){
-  .tutor-sidebar-shell{width:278px;position:relative;transform:none}
-  .tutor-sidebar-shell:has(+section){flex:0 0 auto}
+  .tutor-sidebar-shell{position:relative;flex:0 0 auto}
+  .tutor-sidebar-shell[data-collapsed="false"]{width:278px;min-width:278px;transform:none}
+  .tutor-sidebar-shell[data-collapsed="true"]{width:0;min-width:0;flex-basis:0;transform:none;border-right-width:0!important}
   .tutor-composer-dock{padding-inline:24px}
 }
 @media(hover:none){
