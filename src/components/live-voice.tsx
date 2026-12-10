@@ -578,7 +578,7 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
   },[handleToolCall,persistTranscript,playPcm,stop,webSearchEnabled]);
 
   const toggleMute=()=>{mutedRef.current=!mutedRef.current;setMuted(mutedRef.current);};
-  useEffect(()=>()=>{if(previewTimerRef.current)clearTimeout(previewTimerRef.current);previewSessionRef.current?.close();void previewContextRef.current?.close();if(attachmentPreviewRef.current)URL.revokeObjectURL(attachmentPreviewRef.current);},[]);
+  useEffect(()=>()=>{stop();if(previewTimerRef.current)clearTimeout(previewTimerRef.current);previewSessionRef.current?.close();void previewContextRef.current?.close().catch(()=>{});if(attachmentPreviewRef.current)URL.revokeObjectURL(attachmentPreviewRef.current);},[stop]);
 
   const startScreenShare=useCallback(async()=>{
     try{
