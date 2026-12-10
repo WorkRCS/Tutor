@@ -2,7 +2,7 @@
 import {Children,isValidElement,useCallback,useEffect,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import {ArrowUp,AudioLines,Check,ChevronDown,ChevronRight,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,Plus,Settings2,Sparkles,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff} from "lucide-react";
+import {ArrowUp,AudioLines,Check,ChevronDown,ChevronRight,ChevronUp,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,Plus,Settings2,Sparkles,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import TutorChart from "@/components/tutor-chart";
 import type {ChatMessage,ChatSource} from "@/lib/types";
