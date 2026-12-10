@@ -55,7 +55,7 @@ export default function LiveVoice({onClose}:Props){
       const response=await fetch("/api/live/token",{method:"POST"});
       const data=await response.json();
       if(!response.ok)throw new Error(data.error||"Could not start live conversation.");
-      const ai=new GoogleGenAI({apiKey:data.token,httpOptions:{apiVersion:"v1alpha"}});
+      const ai=new GoogleGenAI({apiKey:data.token,apiVersion:"v1alpha"});
       const session=await ai.live.connect({
         model:data.model,
         config:{responseModalities:[Modality.AUDIO],inputAudioTranscription:{},outputAudioTranscription:{}},
