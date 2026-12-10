@@ -1,5 +1,5 @@
 "use client";
-import {useCallback,useEffect,useMemo,useRef,useState} from "react";
+import {useCallback,useEffect,useMemo,useRef,useState,type UIEvent} from "react";
 import TutorMarkdown from "@/components/tutor-markdown";
 import hljs from "highlight.js/lib/common";
 import Image from "next/image";
@@ -61,8 +61,8 @@ function EditorSurface({path,content,editing,onChange}:{path:string;content:stri
    return hljs.highlightAuto(content).value;
   }catch{return content.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");}
  },[content,language]);
- const lines=useMemo(()=>Array.from({length:Math.max(1,content.split("\\n").length)},(_,index)=>index+1),[content]);
- const syncScroll=(event:React.UIEvent<HTMLTextAreaElement|HTMLPreElement>)=>{
+ const lines=useMemo(()=>Array.from({length:Math.max(1,content.split("\n").length)},(_,index)=>index+1),[content]);
+ const syncScroll=(event:UIEvent<HTMLTextAreaElement|HTMLPreElement>)=>{
   if(codeRef.current){codeRef.current.scrollTop=event.currentTarget.scrollTop;codeRef.current.scrollLeft=event.currentTarget.scrollLeft;}
   if(gutterRef.current)gutterRef.current.scrollTop=event.currentTarget.scrollTop;
  };
@@ -83,7 +83,7 @@ function WorkspaceAttachment({file,onRemove}:{file:File;onRemove:()=>void}){
   <button type="button" onClick={onRemove} aria-label={"Remove "+file.name} className="code-small-icon"><X size={13}/></button>
  </div>;
 }
-function codeLanguage(path:string){const ext=path.split(".").at(-1)?.toLowerCase()??"";const map:Record<string,string>={js:"javascript",jsx:"jsx",mjs:"javascript",cjs:"javascript",ts:"typescript",tsx:"tsx",html:"xml",htm:"xml",css:"css",scss:"scss",json:"json",jsonc:"json",md:"markdown",mdx:"markdown",py:"python",rb:"ruby",go:"go",rs:"rust",java:"java",kt:"kotlin",sql:"sql",sh:"bash",bash:"bash",yml:"yaml",yaml:"yaml",xml:"xml",php:"php",vue:"xml",svelte:"html",c:"c",cpp:"cpp",h:"c",hpp:"cpp",graphql:"graphql",gql:"graphql",toml:"ini",dockerfile:"dockerfile"};return map[ext]??"plaintext";}
+function codeLanguage(path:string){const ext=path.split(".").at(-1)?.toLowerCase()??"";const map:Record<string,string>={js:"javascript",jsx:"javascript",mjs:"javascript",cjs:"javascript",ts:"typescript",tsx:"typescript",html:"xml",htm:"xml",css:"css",scss:"scss",json:"json",jsonc:"json",md:"markdown",mdx:"markdown",py:"python",rb:"ruby",go:"go",rs:"rust",java:"java",kt:"kotlin",sql:"sql",sh:"bash",bash:"bash",yml:"yaml",yaml:"yaml",xml:"xml",php:"php",vue:"xml",svelte:"html",c:"c",cpp:"cpp",h:"c",hpp:"cpp",graphql:"graphql",gql:"graphql",toml:"ini",dockerfile:"dockerfile"};return map[ext]??"plaintext";}
 const LOCAL_RUNNER_URL="http://127.0.0.1:43178";
 async function localRunnerRequest(path:string,body?:Record<string,unknown>){const response=await fetch(LOCAL_RUNNER_URL+path,{method:body?"POST":"GET",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined,cache:"no-store"});const data=await response.json().catch(()=>({error:"The local runner returned an unreadable response."})) as Record<string,unknown>;if(!response.ok)throw new Error(String(data.error??"Could not reach the local runner."));return data;}
 const OMIT_DIRS=new Set([".git","node_modules",".next","dist","build","out","coverage",".turbo",".vercel",".cache","vendor","venv",".venv","__pycache__"]);
@@ -136,6 +136,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
  useEffect(()=>{void refreshTaskHistory();},[]);
  const changedPaths=useMemo(()=>new Set(ops.map(op=>op.path)),[ops]);
  const summary=useMemo(()=>ops.reduce((acc,op)=>{acc[op.type]=(acc[op.type]??0)+1;return acc;},{} as Record<string,number>),[ops]);
+ const hasPendingApply=ops.some(op=>op.type!=="write"||!op.saved);
 
  const scan=useCallback(async(handle:DirectoryLike)=>{
   setScanning(true);
@@ -166,6 +167,49 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
  useEffect(()=>{const receive=(event:MessageEvent)=>{const data=event.data as {source?:string;type?:string;detail?:Record<string,unknown>}|null;if(!data||data.source!=="tutorx-local-preview")return;const detail=data.detail??{};const line=data.type==="autofill-result"?"Auto-filled "+String(detail.filled??0)+" field(s); skipped "+String(detail.skipped??0)+".":data.type==="preview-ready"?"Browser preview ready: "+String(detail.title??detail.url??"loaded"):String(data.type??"browser event")+": "+String(detail.message??detail.url??"");if(line)setRunnerLogs(current=>[...current.slice(-80),line]);};window.addEventListener("message",receive);return()=>window.removeEventListener("message",receive);},[]);
 
  const refresh=async()=>{if(root.current)await scan(root.current);};
+ const saveWorkspaceFile=async(path:string,content:string,notify=true)=>{
+  const handle=root.current;
+  if(!handle){setNotice("Reopen the project folder to grant write access before saving this file.");return false;}
+  const safe=safePath(path);
+  if(!safe||safe!==path){setNotice("This file path is protected and cannot be saved.");return false;}
+  setFileSaving(true);
+  try{
+   const parts=path.split("/"),leaf=parts.pop()!;
+   let dir=handle;
+   for(const part of parts)dir=await dir.getDirectoryHandle(part,{create:true});
+   const target=await dir.getFileHandle(leaf,{create:true});
+   const writer=await target.createWritable();
+   await writer.write(content);await writer.close();
+   const operation:Operation={type:"write",path,content,created:!files.some(file=>file.path===path),saved:true};
+   const nextOps=mergeOps(ops,[operation]);
+   setOps(nextOps);
+   setFiles(current=>current.some(file=>file.path===path)
+    ?current.map(file=>file.path===path?{...file,content,size:new Blob([content]).size}:file)
+    :[...current,{path,content,size:new Blob([content]).size}].sort((a,b)=>a.path.localeCompare(b.path)));
+   setOpenTabs(current=>current.includes(path)?current:[...current,path]);
+   setDirtyPaths(current=>{const next=new Set(current);next.delete(path);return next;});
+   if(notify)setNotice("Saved "+path+" to "+folder+".");
+   else setNotice("Auto-saved "+path+".");
+   const id=activeTaskId||crypto.randomUUID();
+   setActiveTaskId(id);
+   const historyMessages=messages.length?messages:[{id:crypto.randomUUID(),role:"user" as const,content:"Edit file: "+path}];
+   try{
+    await persistTask({id,title:messages.find(item=>item.role==="user")?.content.slice(0,120)||"Edit: "+path,status:"complete",messages:historyMessages,steps:stepsRef.current,snapshot:virtualChanges(files,[operation]),operations:nextOps,testResults});
+   }catch(error){
+    setNotice("File saved to disk, but its history record could not be updated: "+(error instanceof Error?error.message:"database unavailable"));
+   }
+   return true;
+  }catch(error){
+   setNotice(error instanceof Error?"Could not save "+path+": "+error.message:"Could not save this file.");
+   return false;
+  }finally{setFileSaving(false);}
+ };
+ useEffect(()=>{
+  if(!autoSave||!editingFile||!activePath||!dirtyPaths.has(activePath)||fileSaving||!root.current)return;
+  const timeout=window.setTimeout(()=>{void saveWorkspaceFile(activePath,editor,false);},750);
+  return()=>window.clearTimeout(timeout);
+ },[autoSave,editingFile,activePath,editor,dirtyPaths,fileSaving,folder]);
+
  const apply=async()=>{
   const handle=root.current;if(!handle||!ops.length)return;setApplying(true);setNotice("");
   try{
@@ -246,7 +290,22 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
    else if(event.type==="token"){const token=String(event.token??"");streamedContent+=token;setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:item.content+token}:item));}
    else if(event.type==="reset"){streamedContent="";setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:""}:item));}
    else if(event.type==="sources")setSources(Array.isArray(event.sources)?event.sources as ChatSource[]:[]);
-   else if(event.type==="changes"){const incoming=Array.isArray(event.operations)?event.operations as Operation[]:[];taskOperations=mergeOps(taskOperations,incoming);setOps(current=>mergeOps(current,incoming));setFiles(current=>virtualChanges(current,incoming));if(incoming.length)setNotice(incoming.length+" staged operation(s). Review before applying to disk.");}
+   else if(event.type==="changes"){
+    const incoming=Array.isArray(event.operations)?event.operations as Operation[]:[];
+    taskOperations=mergeOps(taskOperations,incoming);
+    setOps(current=>mergeOps(current,incoming));
+    setFiles(current=>virtualChanges(current,incoming));
+    const writes=incoming.filter((op):op is Extract<Operation,{type:"write"}>=>op.type==="write");
+    if(writes.length){
+     setOpenTabs(current=>Array.from(new Set([...current,...writes.map(op=>op.path)])));
+     const activeWrite=writes.find(op=>op.path===activePath),firstWrite=writes[0];
+     if(activeWrite)setEditor(activeWrite.content);
+     else if(!activePath){setActivePath(firstWrite.path);setEditor(firstWrite.content);setMobileTab("editor");}
+    }
+    const deleted=incoming.filter(op=>op.type==="delete").map(op=>op.path);
+    if(deleted.length)setOpenTabs(current=>current.filter(path=>!deleted.includes(path)));
+    if(incoming.length)setNotice(incoming.length+" file change(s) staged. Open any changed file in its tab to review it.");
+   }
    else if(event.type==="error")throw new Error(String(event.message??"The coding agent failed."));
    else if(event.type==="done")changeSteps(current=>current.map(item=>item.status==="active"?{...item,status:"complete"}:item));
   };
@@ -360,7 +419,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
     <div className="code-editor-toolbar flex h-11 shrink-0 items-center justify-between gap-2 border-b px-3">
      <div className="flex min-w-0 items-center gap-2 text-xs text-[var(--code-muted)]">{activePath?<FileGlyph path={activePath}/>:<Code2 size={14}/>}<span className="truncate text-[var(--code-text)]">{activePath||"Editor"}</span>{activePath&&dirtyPaths.has(activePath)&&<span className="code-unsaved-dot" title="Unsaved changes"/>}</div>
      {activePath?<div className="flex shrink-0 items-center gap-2">
-      <span className="hidden text-[10px] text-[var(--code-muted)] sm:inline">{sizeText(new Blob([editor]).size)} · {Math.max(1,editor.split("\\n").length)} lines</span>
+      <span className="hidden text-[10px] text-[var(--code-muted)] sm:inline">{sizeText(new Blob([editor]).size)} · {Math.max(1,editor.split("\n").length)} lines</span>
       <button type="button" onClick={()=>void navigator.clipboard.writeText(editor).then(()=>setNotice("Copied "+activePath+"." )).catch(()=>setNotice("Clipboard access is unavailable."))} className="code-editor-action" title="Copy file"><Copy size={14}/><span className="hidden xl:inline">Copy</span></button>
       <button type="button" onClick={()=>setEditingFile(value=>!value)} className={"code-editor-action "+(editingFile?"is-active":"")} title={editingFile?"Stop editing":"Edit file"} aria-pressed={editingFile}><PenLine size={14}/><span className="hidden xl:inline">Edit</span></button>
       {editingFile&&<>
@@ -388,7 +447,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
      {messages.map(message=><div key={message.id} className={"code-agent-message "+(message.role==="user"?"is-user":"is-agent")}><div className="code-agent-avatar">{message.role==="user"?"You":<Sparkles size={13}/>}</div><div className="code-agent-markdown min-w-0 flex-1 break-words text-xs leading-5">{message.content?<TutorMarkdown content={message.content} isStreaming={busy&&message.role==="assistant"}/>:busy&&message.role==="assistant"?"Working through your project…":""}</div></div>)}
      {busy&&<div className="code-agent-steps"><button onClick={()=>setExpanded(value=>!value)} className="flex w-full items-center justify-between gap-2 text-left text-xs"><span className="flex items-center gap-2"><LoaderCircle size={13} className="animate-spin text-violet-300"/>Working through the task</span><span className="text-[10px] text-[var(--code-muted)]">{steps.length} steps</span>{expanded?<ChevronDown size={13}/>:<ChevronRight size={13}/>}</button>{expanded&&<ol className="mt-3 space-y-2 border-l border-[var(--code-border)] pl-3">{steps.map(step=><li key={step.id} className="text-[11px]"><span className={step.status==="active"?"text-[var(--code-text)]":"text-[var(--code-muted)]"}>{step.kind==="tool"?<TerminalSquare size={12} className="mr-1 inline"/>:step.kind==="thinking"?<BrainCircuit size={12} className="mr-1 inline"/>:step.kind==="searching"?<Globe2 size={12} className="mr-1 inline"/>:<Sparkles size={12} className="mr-1 inline"/>}{step.label}</span>{step.detail&&<span className="mt-1 block text-[10px] leading-4 text-[var(--code-muted)]">{step.detail}</span>}</li>)}</ol>}</div>}
      {sources.length>0&&<div className="code-agent-sources"><p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--code-muted)]">Web sources</p>{sources.map(source=><a key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.domain} · {source.title}</a>)}</div>}
-     {ops.length>0&&<div className="code-review-card"><div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold">Review changes</span><button onClick={()=>setReviewOpen(value=>!value)} className="text-[10px] text-violet-300">{reviewOpen?"Hide":"Preview"}</button></div><div className="mt-2 flex flex-wrap gap-2 text-[10px] text-[var(--code-muted)]">{Object.entries(summary).map(([kind,count])=><span key={kind}>{count} {kind}</span>)}</div>{reviewOpen&&<div className="mt-2 max-h-36 space-y-1 overflow-y-auto">{ops.map(op=><div key={op.type+op.path} className="truncate text-[10px] text-[var(--code-muted)]">{op.type==="delete"?"−":op.type==="mkdir"?"▸":"+"} {op.path}</div>)}</div>}<div className="mt-3 flex gap-2"><button disabled={applying||busy} onClick={()=>{setOps([]);setReviewOpen(false);void refresh();setNotice("Staged changes discarded.");}} className="code-secondary-button flex-1">Discard</button><button disabled={applying||busy||!folder} onClick={()=>void apply()} className="code-apply-button flex-1">{applying?<LoaderCircle size={13} className="animate-spin"/>:<Check size={13}/>}Apply to folder</button></div></div>}
+     {ops.length>0&&<div className="code-review-card"><div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold">Review changes</span><button onClick={()=>setReviewOpen(value=>!value)} className="text-[10px] text-violet-300">{reviewOpen?"Hide":"Preview"}</button></div><div className="mt-2 flex flex-wrap gap-2 text-[10px] text-[var(--code-muted)]">{Object.entries(summary).map(([kind,count])=><span key={kind}>{count} {kind}</span>)}</div>{reviewOpen&&<div className="mt-2 max-h-36 space-y-1 overflow-y-auto">{ops.map(op=><div key={op.type+op.path} className="truncate text-[10px] text-[var(--code-muted)]">{op.type==="delete"?"−":op.type==="mkdir"?"▸":"+"} {op.path}</div>)}</div>}<div className="mt-3 flex gap-2"><button disabled={applying||busy} onClick={()=>{setOps([]);setReviewOpen(false);void refresh();setNotice("Staged changes discarded.");}} className="code-secondary-button flex-1">Discard</button><button disabled={applying||busy||!folder||!hasPendingApply} onClick={()=>void apply()} className="code-apply-button flex-1">{applying?<LoaderCircle size={13} className="animate-spin"/>:<Check size={13}/ >}{hasPendingApply?"Apply to folder":"Saved to folder"}</button></div></div>}
      </>:rightTab==="browser"?<div className="code-runner-view">
       <div className="code-runner-toolbar"><span className="flex items-center gap-2">{previewUrl?<span className="code-connected-dot"/>:<CircleAlert size={13}/>}<span>{previewUrl?"Live local preview":"No preview running"}</span></span><div className="flex gap-1"><button onClick={()=>void startPreview()} disabled={runnerBusy||!folder} className="code-runner-action">{runnerBusy?<LoaderCircle size={13} className="animate-spin"/>:<Play size={13}/>}Start</button><button onClick={()=>{if(previewFrame.current)previewFrame.current.src=previewUrl+"?t="+Date.now();}} disabled={!previewUrl} className="code-runner-action"><RefreshCw size={13}/>Reload</button></div></div>
       {previewUrl?<><iframe ref={previewFrame} title="Tutor X local browser preview" src={previewUrl} referrerPolicy="origin" className="code-preview-frame" sandbox="allow-forms allow-scripts allow-same-origin allow-popups allow-modals"/><div className="code-runner-toolbar"><button onClick={()=>{try{previewFrame.current?.contentWindow?.postMessage({source:"tutorx-parent",type:"autofill"},new URL(previewUrl).origin);setRunnerNotice("Sent synthetic form auto-fill to the preview.");}catch{setRunnerNotice("Could not contact the preview page. Reload it and try again.");}}} className="code-runner-action"><Sparkles size={13}/>Auto-fill forms</button><a href={previewUrl} target="_blank" rel="noreferrer" className="code-runner-action">Open tab <ExternalLink size={12}/></a></div></>:<div className="code-runner-empty"><Globe2 size={24}/><p>Run your project in the real browser</p><span>Start preview to open the current sandbox build here. Browser logs and HTTP errors will appear in Terminal.</span><button onClick={()=>void startPreview()} disabled={runnerBusy||!folder} className="code-primary-button mt-3">Start live preview</button></div>}
