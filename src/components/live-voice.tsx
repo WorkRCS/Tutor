@@ -93,7 +93,6 @@ function connectLiveSession(
         generationConfig:{
           responseModalities:config.responseModalities,
           speechConfig:config.speechConfig,
-          enableAffectiveDialog:true
         },
         inputAudioTranscription:config.inputAudioTranscription,
         outputAudioTranscription:config.outputAudioTranscription,
