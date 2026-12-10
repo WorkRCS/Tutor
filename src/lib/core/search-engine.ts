@@ -112,38 +112,78 @@ export async function researchWeb(query:string,options:SearchOptions={}){
   const normalized=query.trim().slice(0,1000);
   if(normalized.length<6)throw new Error("Describe the research question more specifically.");
   return withOptionalCache(keyFor("research",normalized),options.cache!==false,1800,async()=>{
-    const created=await tavilyPost<{request_id:string;status:string}>("research",{
-      input:normalized,
-      model:"mini",
-      stream:false,
-      output_length:"standard",
-      citation_format:"numbered"
-    },15_000);
-    if(!created.request_id)throw new Error("The research task could not be started.");
-    const deadline=Date.now()+95_000;
-    let latest:{status?:string;content?:string|Record<string,unknown>;sources?:Array<{title?:string;url?:string}>;usage?:{credits?:number}}={};
-    while(Date.now()<deadline){
-      await new Promise(resolve=>setTimeout(resolve,5000));
-      const response=await fetch("https://api.tavily.com/research/"+encodeURIComponent(created.request_id),{
-        headers:{"Authorization":"Bearer "+requireEnv(env.tavilyApiKey,"TAVILY_API_KEY")},
-        cache:"no-store",
-        signal:AbortSignal.timeout(8_000)
-      });
-      latest=await response.json().catch(()=>({})) as typeof latest & {detail?:{error?:string}};
-      if(!response.ok)throw new Error("The research result could not be retrieved.");
-      if(latest.status==="completed"){
-        const content=typeof latest.content==="string"?latest.content:JSON.stringify(latest.content??{});
-        return {
-          content:content.slice(0,14_000),
-          sources:(latest.sources??[]).filter(item=>item.url).slice(0,12).map(item=>({title:item.title??"",url:item.url!}))
-        };
-      }
-      if(latest.status==="failed")throw new Error("The research task could not be completed.");
+    const response=await fetch("https://api.tavily.com/research",{
+      method:"POST",
+      headers:{"Authorization":"Bearer "+requireEnv(env.tavilyApiKey,"TAVILY_API_KEY"),"Content-Type":"application/json","Accept":"text/event-stream"},
+      body:JSON.stringify({
+        input:normalized,
+        model:"mini",
+        stream:true,
+        output_length:"standard",
+        citation_format:"numbered"
+      }),
+      cache:"no-store",
+      signal:AbortSignal.timeout(110_000)
+    });
+    if(!response.ok){
+      const error=await response.json().catch(()=>({})) as {detail?:{error?:string};message?:string};
+      throw new Error(error.detail?.error??error.message??"The research task could not be started.");
     }
-    throw new Error("The research task is still processing. Please retry it shortly; no partial report will be presented as complete.");
+    if(!response.body)throw new Error("The research stream was not available.");
+
+    const reader=response.body.getReader();
+    const decoder=new TextDecoder();
+    let buffer="";
+    let content="";
+    let completed=false;
+    const sourceMap=new Map<string,{title:string;url:string}>();
+    const processFrame=(frame:string)=>{
+      for(const line of frame.split("\\n")){
+        if(line.startsWith("event:")&&line.slice(6).trim()==="done"){completed=true;continue;}
+        if(!line.startsWith("data:"))continue;
+        const raw=line.slice(5).trim();
+        if(!raw)continue;
+        if(raw==="[DONE]"){completed=true;continue;}
+        let event: {
+          object?:string;
+          error?:string;
+          choices?:Array<{delta?:{content?:unknown;sources?:Array<{title?:string;url?:string}>}}>;
+        };
+        try{event=JSON.parse(raw) as typeof event;}
+        catch{continue;}
+        if(event.object==="error"||event.error)throw new Error("The research stream reported an error.");
+        const delta=event.choices?.[0]?.delta;
+        if(typeof delta?.content==="string")content+=delta.content;
+        else if(delta?.content&&typeof delta.content==="object")content+=JSON.stringify(delta.content);
+        for(const source of delta?.sources??[]){
+          if(source.url)sourceMap.set(source.url,{title:source.title??"",url:source.url});
+        }
+      }
+    };
+
+    try{
+      while(true){
+        const part=await reader.read();
+        if(part.done)break;
+        buffer+=decoder.decode(part.value,{stream:true});
+        const frames=buffer.split(/\\r?\\n\\r?\\n/);
+        buffer=frames.pop()??"";
+        for(const frame of frames)processFrame(frame);
+      }
+      buffer+=decoder.decode();
+      if(buffer.trim())processFrame(buffer);
+    }finally{
+      try{reader.releaseLock();}catch{}
+    }
+    if(!completed||!content.trim()){
+      throw new Error("The research task did not return a complete report.");
+    }
+    return {
+      content:content.slice(0,14_000),
+      sources:Array.from(sourceMap.values()).slice(0,12)
+    };
   });
 }
-
 export function toSources(results:Array<{title?:string;url:string;content?:string}>):ChatSource[]{
   return results.map(item=>{
     let domain="";
