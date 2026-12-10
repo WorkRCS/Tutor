@@ -44,6 +44,8 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
  const [folder,setFolder]=useState(""),[files,setFiles]=useState<WorkspaceFile[]>([]),[activePath,setActivePath]=useState(""),[editor,setEditor]=useState(""),[ops,setOps]=useState<Operation[]>([]),[editorMode,setEditorMode]=useState<"preview"|"edit">("preview");
  const [filter,setFilter]=useState(""),[task,setTask]=useState(""),[effort,setEffort]=useState<"low"|"medium"|"high">("medium"),[search,setSearch]=useState(webSearchEnabled);
  const [messages,setMessages]=useState<AgentMessage[]>([]),[steps,setSteps]=useState<AgentStep[]>([]),[sources,setSources]=useState<ChatSource[]>([]),[attachments,setAttachments]=useState<File[]>([]);
+ const stepsRef=useRef<AgentStep[]>([]);
+ const changeSteps=(update:AgentStep[]|((current:AgentStep[])=>AgentStep[]))=>{const next=typeof update==="function"?update(stepsRef.current):update;stepsRef.current=next;setSteps(next);};
  const [busy,setBusy]=useState(false),[scanning,setScanning]=useState(false),[applying,setApplying]=useState(false),[recording,setRecording]=useState(false),[transcribing,setTranscribing]=useState(false),[notice,setNotice]=useState("");
  const [expanded,setExpanded]=useState(true),[reviewOpen,setReviewOpen]=useState(true),[sideTab,setSideTab]=useState<"files"|"changes"|"history">("files"),[mobileTab,setMobileTab]=useState<"files"|"editor"|"agent">("editor");
  const [rightTab,setRightTab]=useState<"agent"|"browser"|"terminal">("agent"),[runnerConnected,setRunnerConnected]=useState(false),[runnerSession,setRunnerSession]=useState(""),[runnerBusy,setRunnerBusy]=useState(false),[previewUrl,setPreviewUrl]=useState(""),[runnerLogs,setRunnerLogs]=useState<string[]>([]),[testResults,setTestResults]=useState<LocalTestResult[]>([]),[runnerNotice,setRunnerNotice]=useState("");
@@ -66,7 +68,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
    const savedOps=Array.isArray(data.operations)?data.operations as Operation[]:[];
    setActiveTaskId(String(data.id??id));setFolder(String(data.projectRoot??""));root.current=null;
    setFiles(virtualChanges(snapshot,savedOps));setOps(savedOps);setMessages(Array.isArray(data.messages)?data.messages:[]);
-   setSteps(Array.isArray(data.steps)?data.steps:[]);setTestResults(Array.isArray(data.testResults)?data.testResults:[]);
+   changeSteps(Array.isArray(data.steps)?data.steps:[]);setTestResults(Array.isArray(data.testResults)?data.testResults:[]);
    setActivePath(savedOps.find((op:Operation)=>op.type==="write")?.path??snapshot[0]?.path??"");
    const first=savedOps.find((op:Operation)=>op.type==="write");const fallback=snapshot.find(file=>file.path===(first?.path??""));
    setEditor(first?.type==="write"?first.content:fallback?.content??"");setEditorMode("preview");
@@ -184,13 +186,13 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
   const process=(raw:string)=>{
    const line=raw.split(/\r?\n/).find(value=>value.startsWith("data:"));if(!line)return;
    let event:Record<string,unknown>;try{event=JSON.parse(line.slice(5).trim()) as Record<string,unknown>;}catch{return;}
-   if(event.type==="status"){const step:AgentStep={id:crypto.randomUUID(),label:String(event.label??"Working"),detail:typeof event.detail==="string"?event.detail:undefined,kind:String(event.kind??"tool"),status:"active"};setSteps(current=>[...current.map(item=>item.status==="active"?{...item,status:"complete" as const}:item),step]);}
+   if(event.type==="status"){const step:AgentStep={id:crypto.randomUUID(),label:String(event.label??"Working"),detail:typeof event.detail==="string"?event.detail:undefined,kind:String(event.kind??"tool"),status:"active"};changeSteps(current=>[...current.map(item=>item.status==="active"?{...item,status:"complete" as const}:item),step]);}
    else if(event.type==="token"){const token=String(event.token??"");streamedContent+=token;setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:item.content+token}:item));}
    else if(event.type==="reset"){streamedContent="";setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:""}:item));}
    else if(event.type==="sources")setSources(Array.isArray(event.sources)?event.sources as ChatSource[]:[]);
    else if(event.type==="changes"){const incoming=Array.isArray(event.operations)?event.operations as Operation[]:[];taskOperations=mergeOps(taskOperations,incoming);setOps(current=>mergeOps(current,incoming));setFiles(current=>virtualChanges(current,incoming));if(incoming.length)setNotice(incoming.length+" staged operation(s). Review before applying to disk.");}
    else if(event.type==="error")throw new Error(String(event.message??"The coding agent failed."));
-   else if(event.type==="done")setSteps(current=>current.map(item=>item.status==="active"?{...item,status:"complete"}:item));
+   else if(event.type==="done")changeSteps(current=>current.map(item=>item.status==="active"?{...item,status:"complete"}:item));
   };
   while(true){const {done,value}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});const frames=buffer.split(/\r?\n\r?\n/);buffer=frames.pop()??"";for(const frame of frames)process(frame);}
   if(buffer.trim())process(buffer);
@@ -203,36 +205,36 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
   const userMessage:AgentMessage={id:userId,role:"user",content:prompt};
   setActiveTaskId(taskId);
   setMessages(current=>[...current,userMessage,{id:assistantId,role:"assistant",content:""}]);
-  setTask("");setSteps([{id:crypto.randomUUID(),label:"Preparing workspace context",detail:files.length+" files · "+folder,kind:"preparing",status:"active"}]);setExpanded(true);
-  let currentSnapshot=initialSnapshot,allOperations:Operation[]=[],finalContent="";
+  setTask("");changeSteps([{id:crypto.randomUUID(),label:"Preparing workspace context",detail:files.length+" files · "+folder,kind:"preparing",status:"active"}]);setExpanded(true);
+  let currentSnapshot=initialSnapshot,allOperations:Operation[]=[...ops],finalContent="",finalTestResults:LocalTestResult[]=[...testResults];
   try{
    const first=await runAgentPass(prompt,initialSnapshot,assistantId,attachments);
    allOperations=mergeOps(allOperations,first.operations);currentSnapshot=virtualChanges(currentSnapshot,first.operations);finalContent=first.content;
    if(runnerConnected&&first.operations.length){
-    let checks=await runWorkspaceChecks(currentSnapshot),repairRound=0;
+    let checks=await runWorkspaceChecks(currentSnapshot),repairRound=0;finalTestResults=checks;
     while(checks.some(item=>!item.ok)&&repairRound<3){
      repairRound++;const failures=checks.filter(item=>!item.ok);
      const repairId=crypto.randomUUID();
      const repairPrompt="Continue the original task and fix the actual errors below. Treat the original user request as a checklist and do not regress completed work. Inspect files, correct root causes, and run another verification cycle. This is automatic repair round "+repairRound+" of 3. Do not claim tests pass unless they are rerun successfully.\n\nOriginal task:\n"+prompt+"\n\nLocal test failures:\n"+failures.map(item=>"\n--- "+item.script+" (exit "+item.exitCode+") ---\n"+item.output.slice(-12000)).join("\n");
      setMessages(current=>[...current,{id:repairId,role:"assistant",content:"Local checks found errors. Repair pass "+repairRound+" is running with the failure logs."}]);
-     setSteps(current=>[...current,{id:crypto.randomUUID(),label:"Repairing local test failures",detail:"Automatic repair pass "+repairRound+" of 3",kind:"repair",status:"active"}]);
+     changeSteps(current=>[...current,{id:crypto.randomUUID(),label:"Repairing local test failures",detail:"Automatic repair pass "+repairRound+" of 3",kind:"repair",status:"active"}]);
      const repair=await runAgentPass(repairPrompt,currentSnapshot,repairId,[]);
      if(!repair.operations.length)break;
      allOperations=mergeOps(allOperations,repair.operations);currentSnapshot=virtualChanges(currentSnapshot,repair.operations);
-     checks=await runWorkspaceChecks(currentSnapshot);
+     checks=await runWorkspaceChecks(currentSnapshot);finalTestResults=checks;
     }
     if(checks.some(item=>!item.ok))setRunnerNotice("Some checks still fail after three repair passes. Review Terminal output and continue the task with the error details.");
    }
    if(!finalContent.trim())finalContent="The task completed. Review staged file changes and local verification results before applying them.";
    setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:finalContent}:item));
-   setSteps(current=>current.map(item=>item.status==="active"?{...item,status:"complete"}:item));setSideTab("changes");setReviewOpen(true);
+   changeSteps(current=>current.map(item=>item.status==="active"?{...item,status:"complete"}:item));setSideTab("changes");setReviewOpen(true);
    const historyMessages:AgentMessage[]=[userMessage,{id:assistantId,role:"assistant",content:finalContent}];
-   await persistTask({id:taskId,title:prompt.slice(0,120),status:"complete",messages:historyMessages,steps,snapshot:initialSnapshot,operations:allOperations,testResults});
+   await persistTask({id:taskId,title:prompt.slice(0,120),status:"complete",messages:historyMessages,steps:stepsRef.current,snapshot:initialSnapshot,operations:allOperations,testResults:finalTestResults});
   }catch(error){
    const message=error instanceof Error?error.message:"The coding task failed.";
    setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:item.content?item.content+"\n\n"+message:message}:item));
-   setSteps(current=>[...current.map(item=>item.status==="active"?{...item,status:"error" as const}:item),{id:crypto.randomUUID(),label:"Task stopped",detail:message,kind:"error",status:"error"}]);
-   try{await persistTask({id:taskId,title:prompt.slice(0,120),status:"error",messages:[userMessage,{id:assistantId,role:"assistant",content:finalContent+"\n\n"+message}],steps,snapshot:initialSnapshot,operations:allOperations,testResults});}catch(saveError){setNotice(saveError instanceof Error?saveError.message:"Task failed and could not be saved to history.");}
+   changeSteps(current=>[...current.map(item=>item.status==="active"?{...item,status:"error" as const}:item),{id:crypto.randomUUID(),label:"Task stopped",detail:message,kind:"error",status:"error"}]);
+   try{await persistTask({id:taskId,title:prompt.slice(0,120),status:"error",messages:[userMessage,{id:assistantId,role:"assistant",content:finalContent+"\n\n"+message}],steps:stepsRef.current,snapshot:initialSnapshot,operations:allOperations,testResults:finalTestResults});}catch(saveError){setNotice(saveError instanceof Error?saveError.message:"Task failed and could not be saved to history.");}
   }finally{setBusy(false);setAttachments([]);}
  };
  const voiceInput=async()=>{
