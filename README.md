@@ -36,7 +36,7 @@ npm run dev
 
 Open http://localhost:3000.
 
-Fill in the values in `.env.local`. Use `gemini-3.8-live` for Live voice and `gemini-3.8-flash` for scanned-document fallback. Never commit that file. Provider keys are only read by server-side modules; do not add `NEXT_PUBLIC_` to secret names.
+Fill in the values in `.env.local`. Tutor discovers active Groq chat/vision models and Gemini Live/GenerateContent capabilities at runtime. `gemini-4-live` is the default Live preference; Gemini 3.8 Live remains a fallback when the API key still exposes it. Never commit that file. Provider keys are only read by server-side modules; do not add `NEXT_PUBLIC_` to secret names.
 
 ## Environment
 
