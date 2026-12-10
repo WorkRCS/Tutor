@@ -12,8 +12,7 @@ export async function POST(request:Request){
     if(!(file instanceof File)||file.size===0)return NextResponse.json({error:"Choose an image or document first."},{status:400});
     const attachment=await analyseUpload(file,instruction);
     return NextResponse.json({attachment});
-  }catch(error){
-    const message=error instanceof Error?error.message:"The attachment could not be analysed.";
-    return NextResponse.json({error:message},{status:400});
+  }catch{
+    return NextResponse.json({error:"Tutor could not analyse this file. Check the format and try again."},{status:503});
   }
 }
