@@ -3,7 +3,7 @@ import {useCallback,useRef,useState} from "react";
 import {GoogleGenAI,Modality} from "@google/genai";
 import {AudioLines,Mic,MicOff,Phone,PhoneOff,X} from "lucide-react";
 type Props={onClose:()=>void};
-type LiveSession={close:()=>void;sendRealtimeInput:(params:{audio:Blob})=>void};
+type LiveSession=Awaited<ReturnType<InstanceType<typeof GoogleGenAI>["live"]["connect"]>>;
 function downsample(input:Float32Array,sourceRate:number,targetRate:number){
   if(targetRate>=sourceRate)return input;
   const ratio=sourceRate/targetRate,length=Math.floor(input.length/ratio),output=new Float32Array(length);
@@ -14,10 +14,13 @@ function downsample(input:Float32Array,sourceRate:number,targetRate:number){
   }
   return output;
 }
-function encode(samples:Float32Array):Blob{
+function encode(samples:Float32Array){
   const pcm=new Int16Array(samples.length);
   for(let i=0;i<samples.length;i++){const value=Math.max(-1,Math.min(1,samples[i]));pcm[i]=value<0?value*0x8000:value*0x7fff;}
-  return new Blob([pcm.buffer as ArrayBuffer],{type:"audio/pcm;rate=16000"});
+  const bytes=new Uint8Array(pcm.buffer);
+  let binary="";
+  for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+  return {data:btoa(binary),mimeType:"audio/pcm;rate=16000"};
 }
 export default function LiveVoice({onClose}:Props){
   const [connecting,setConnecting]=useState(false);
