@@ -1,5 +1,5 @@
 import {NextResponse} from "next/server";
-import {appendConversationMessage} from "@/lib/db/mongodb";
+import {appendConversationMessage,loadConversation} from "@/lib/db/mongodb";
 import type {ChatAttachment,ChatMessage,ChatRole} from "@/lib/types";
 
 export const runtime="nodejs";
@@ -27,7 +27,8 @@ export async function POST(request:Request){
       createdAt:new Date().toISOString(),
       ...(attachments?.length?{attachments}:{}),
     };
-    const title=role==="user"?content.slice(0,72):"Live conversation";
+    const existing=await loadConversation(conversationId);
+    const title=existing?.title||(role==="user"?content.slice(0,72):"Live conversation");
     await appendConversationMessage(conversationId,title,message);
     return NextResponse.json({ok:true,conversationId,messageId:message.id});
   }catch{
