@@ -275,3 +275,13 @@ button{cursor:pointer}
   .tutor-scroll-popup{max-height:min(60dvh,420px)}
   .tutor-file-preview{height:60px}
 }
+
+.dictation-wave{
+  display:block;width:2px;height:5px;border-radius:999px;
+  background:#fda4af;animation:dictation-wave 620ms ease-in-out infinite alternate;
+}
+@keyframes dictation-wave{
+  from{height:4px;opacity:.45}
+  to{height:18px;opacity:1}
+}
+@media(prefers-reduced-motion:reduce){.dictation-wave{animation:none;height:8px}}
