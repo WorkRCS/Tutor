@@ -899,13 +899,8 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
     try{await pendingPersistRef.current;}finally{onClose();}
   },[flushPendingTranscripts,onClose,stop]);
 
-  const level=Math.max(inputLevel,outputLevel);
   const stateLabel=inputLevel>0.08?"You're speaking":outputLevel>0.055?"Tutor is speaking":analysing?"Analysing your file":sharingScreen?"Watching your screen":activity;
-  const bars=Array.from({length:26},(_,index)=>{
-    const shape=0.22+Math.abs(Math.sin(index*0.71))*0.58;
-    const pulse=level*(0.35+shape);
-    return Math.round(7+pulse*45+shape*4);
-  });
+  const flowShapes=Array.from({length:28},(_,index)=>0.24+Math.abs(Math.sin(index*0.71))*0.76);
 
   return <div className="tutor-dialog-backdrop tutor-modal-backdrop live-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto p-2 sm:p-4">
     <section role="dialog" aria-modal="true" aria-labelledby="tutor-live-title" className="live-voice-surface tutor-live-dialog relative my-auto flex max-h-[min(94svh,900px)] w-full max-w-2xl flex-col overflow-visible rounded-[30px] border border-white/15 shadow-[0_35px_120px_rgba(0,0,0,.65)]">
@@ -924,21 +919,23 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
 
       <div className="live-content relative z-10 min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
         <div className="live-stage flex flex-col items-center rounded-[26px] border border-white/10 bg-white/[0.035] px-3 py-6 sm:py-8">
-          <div className="live-orb-wrap relative flex h-40 w-40 items-center justify-center sm:h-48 sm:w-48" data-active={connected} style={{"--voice-level":String(level)} as CSSProperties}>
-            <div className="live-orb-ring live-orb-ring-one"/>
-            <div className="live-orb-ring live-orb-ring-two"/>
-            <div className="live-orb-core flex h-28 w-28 items-center justify-center rounded-full border border-white/25 bg-white/[0.11] shadow-[inset_0_1px_18px_rgba(255,255,255,.18),0_15px_55px_rgba(108,176,255,.18)] sm:h-32 sm:w-32">
-              <AudioLines size={42} strokeWidth={1.4} className="text-white/90"/>
+          <p className="text-sm font-medium text-white/90">{connecting?"Connecting…":connected?stateLabel:"Ready when you are"}</p>
+          <p className="mt-1 text-[11px] text-white/40">{connected?"Your voice and Tutor's reply flow independently in real time":"Start a conversation to activate live audio."}</p>
+          <div className="live-audio-flow mt-7 w-full max-w-lg" aria-label="Live audio input and output flow">
+            <div className="live-audio-flow-row">
+              <span className="live-audio-flow-label text-sky-200"><Mic size={13}/> You</span>
+              <div className="live-audio-flow-bars" aria-hidden="true">
+                {flowShapes.map((shape,index)=><span key={index} className="live-audio-flow-bar live-audio-flow-input" style={{height:connected?Math.round(4+inputLevel*(9+shape*22)):4,opacity:connected?0.28+inputLevel*0.72:0.16}}/>)}
+              </div>
+              <span className="live-audio-flow-value">{Math.round(inputLevel*100)}%</span>
             </div>
-          </div>
-          <p className="mt-2 text-sm font-medium text-white/90">{connecting?"Connecting…":connected?stateLabel:"Ready when you are"}</p>
-          <p className="mt-1 text-[11px] text-white/40">{connected?"Your voice and Tutor's reply animate in real time":"Microphone and transcript are encrypted in transit."}</p>
-          <div className="mt-6 flex h-14 items-center justify-center gap-[3px]" aria-label="Live audio waveform">
-            {bars.map((height,index)=><span key={index} className="live-wave-bar" style={{height:connected?height:6,opacity:connected?0.45+level*0.5:0.24}}/>)}
-          </div>
-          <div className="mt-1 flex items-center gap-4 text-[10px] text-white/40">
-            <span className={inputLevel>0.08?"text-sky-200":" "}>You {Math.round(inputLevel*100)}%</span>
-            <span className={outputLevel>0.055?"text-violet-200":" "}>Tutor {Math.round(outputLevel*100)}%</span>
+            <div className="live-audio-flow-row">
+              <span className="live-audio-flow-label text-violet-200"><AudioLines size={13}/> Tutor</span>
+              <div className="live-audio-flow-bars" aria-hidden="true">
+                {flowShapes.map((shape,index)=><span key={index} className="live-audio-flow-bar live-audio-flow-output" style={{height:connected?Math.round(4+outputLevel*(9+shape*22)):4,opacity:connected?0.28+outputLevel*0.72:0.16}}/>)}
+              </div>
+              <span className="live-audio-flow-value">{Math.round(outputLevel*100)}%</span>
+            </div>
           </div>
         </div>
 
