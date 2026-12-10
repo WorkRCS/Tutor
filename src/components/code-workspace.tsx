@@ -282,7 +282,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
   catch(error){const message=error instanceof Error?error.message:"Could not connect to the local runner.";setRunnerConnected(false);setRunnerNotice(message+" Start npm run tutorx:bridge on this device; for a hosted Tutor page, allow its exact origin in TUTORX_ALLOWED_ORIGIN.");}
   finally{setRunnerBusy(false);}
  };
- const runAgentPass=async(prompt:string,snapshot:WorkspaceFile[],assistantId:string,filesToAttach:File[]=[]):Promise<{operations:Operation[];content:string}>=>{
+ const runAgentPass=async(prompt:string,snapshot:WorkspaceFile[],assistantId:string,filesToAttach:File[]=[]):Promise<{operations:Operation[];content:string;error?:string}>=>{
   const form=new FormData();form.set("task",prompt);form.set("effort",effort);form.set("webSearch",String(search));form.set("workspace",JSON.stringify(snapshot.map(file=>({path:file.path,content:file.content}))));filesToAttach.forEach(file=>form.append("attachments",file));
   const response=await fetch("/api/code-agent",{method:"POST",body:form});
   if(!response.ok||!response.body){const data=await response.json().catch(()=>({}));throw new Error(String(data.error??"The coding agent could not start."));}
