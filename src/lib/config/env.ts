@@ -12,6 +12,8 @@ export const env={
   mongodbDbName:process.env.MONGODB_DB_NAME??"tutor",
   cloudflareAccountId:process.env.CLOUDFLARE_ACCOUNT_ID??"",
   cloudflareApiToken:process.env.CLOUDFLARE_API_TOKEN??"",
+  cloudflareAccountId:process.env.CLOUDFLARE_ACCOUNT_ID??"",
+  cloudflareApiToken:process.env.CLOUDFLARE_API_TOKEN??"",
   upstashUrl:process.env.UPSTASH_REDIS_REST_URL??"",
   upstashToken:process.env.UPSTASH_REDIS_REST_TOKEN??""
 };
