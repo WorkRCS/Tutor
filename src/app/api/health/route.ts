@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import Groq from "groq-sdk";
-import { GoogleGenAI } from "@google/genai";
 import { tavily } from "@tavily/core";
 import { env } from "@/lib/config/env";
 import { getDatabase } from "@/lib/db/mongodb";
