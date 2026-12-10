@@ -61,8 +61,8 @@ export function createTutorAgent(
         if(config.signal?.aborted||emittedVisibleText||index===candidates.length-1||!retryableModelError(error))throw error;
         const next=candidates[index+1];
         emitStatus?.(next.provider!==candidate.provider
-          ?"Switching from "+candidate.provider+" to "+next.provider
-          :"Trying another "+candidate.provider+" model");
+          ?"Switching to another available Tutor engine"
+          :"Trying another available Tutor engine");
       }
     }
     throw lastError??new Error("No available AI model could complete the request.");
