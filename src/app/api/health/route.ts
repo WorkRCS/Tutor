@@ -32,8 +32,9 @@ async function checkGroq():Promise<Check>{
     const response=await client.models.list();
     const available=new Set(response.data.map(item=>item.id));
     const chatCandidates=[env.groqModel,"openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b","minimaxai/minimax-m2.7","meta-models/muse-spark-open"];
-    const visionCandidates=[env.groqVisionModel,"qwen/qwen3.8-27b","meta-models/muse-spark-open"];
-    const chat=chatCandidates.find(model=>available.has(model));
+    const visionCandidates=[env.groqVisionModel,"qwen/qwen3.8-27b","meta-models/muse-spark-open"].filter(Boolean);
+    const compatible=Array.from(available).filter(model=>!/(whisper|guard|embedding|speech|tts|audio|transcribe)/i.test(model));
+    const chat=chatCandidates.find(model=>model&&available.has(model))??compatible[0];
     const vision=visionCandidates.find(model=>available.has(model));
     if(!chat)return {id:"groq",label:"AI models + image vision",status:"error",message:"Groq accepted the key but no supported chat model is currently available."};
     if(!vision&&!env.geminiApiKey)return {id:"groq",label:"AI models + image vision",status:"error",message:"Chat model "+chat+" is available, but no Groq vision model or Gemini image fallback is configured."};
@@ -76,10 +77,10 @@ async function checkGeminiCapability(preferred:string,id:string,label:string,met
     const models=await listGeminiModels();
     const available=models.filter(model=>model.name&&model.supportedGenerationMethods?.includes(method))
       .map(model=>String(model.name).replace(/^models\//,""));
-    const ordered=Array.from(new Set([preferred,...(method==="bidiGenerateContent"?["gemini-4-live","gemini-3.8-live"]:["gemini-4-flash","gemini-3.8-flash"])]));
+    const ordered=Array.from(new Set([preferred,...(method==="bidiGenerateContent"?["gemini-4-live","gemini-3.8-live"]:["gemini-4-flash","gemini-3.8-flash"])].filter(Boolean)));
     const selected=ordered.find(model=>available.includes(model))??(method==="bidiGenerateContent"
       ?available.find(model=>/live/i.test(model)&&!/translate|transcribe/i.test(model))
-      :available.find(model=>/flash|pro/i.test(model)&&!/embedding|image|audio/i.test(model)));
+      :available.find(model=>!/embedding|image|audio|tts|live|transcribe/i.test(model)));
     if(!selected)return {id,label,status:"error",message:"Gemini key is accepted, but no model with "+method+" capability is currently listed."};
     return {id,label,status:"connected",message:"Automatic model selection is ready: "+selected+"."};
   }catch(error){return {id,label,status:"error",message:providerMessage(error,"Gemini")};}
