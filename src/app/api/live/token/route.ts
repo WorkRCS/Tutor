@@ -65,10 +65,10 @@ export async function POST(request:Request){
                 inputAudioTranscription:{},
                 outputAudioTranscription:{},
                 speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName}}},
-                systemInstruction:"You are Tutor. Detect the language the person is currently using and reply in that same language and writing system. Do not switch languages unless requested. Keep answers concise by default, but expand when requested. Use web_search only for current facts or external verification.",
+                systemInstruction:"You are Tutor. Detect the language the person is currently using and reply in that same language and writing system. Do not switch languages unless requested. Keep answers concise by default, but expand when requested. Use web_search only for current facts or external verification. If the user shares files or a screen, analyse the supplied content and state uncertainty clearly.",
                 tools:[{functionDeclarations:[{
                   name:"web_search",
-                  description:"Search the public web when recent facts or external verification are needed. Do not search for ordinary stable knowledge.",
+                  description:"Search the public web for recent facts, external verification, and source-backed answers. Call only when live web information is necessary.",
                   parameters:{type:Type.OBJECT,properties:{query:{type:Type.STRING,description:"A concise search query"}},required:["query"]}
                 }]}]
               }
