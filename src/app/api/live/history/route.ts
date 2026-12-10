@@ -34,6 +34,6 @@ export async function POST(request:Request){
     await appendConversationMessage(conversationId,title,message);
     return NextResponse.json({ok:true,saved:true,conversationId,messageId:message.id},{headers:{"Cache-Control":"no-store"}});
   }catch{
-    return NextResponse.json({error:"The live transcript could not be saved. Check the MongoDB connection."},{status:503});
+    return NextResponse.json({error:"Tutor could not save this transcript. Check the conversation settings."},{status:503});
   }
 }
