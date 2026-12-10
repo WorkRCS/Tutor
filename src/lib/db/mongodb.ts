@@ -14,10 +14,10 @@ let productionClientPromise:Promise<MongoClient>|undefined;
 function getClientPromise(){
   const uri=requireEnv(env.mongodbUri,"MONGODB_URI");
   if(process.env.NODE_ENV==="development"){
-    if(!global._tutorMongoPromise)global._tutorMongoPromise=new MongoClient(uri).connect();
+    if(!global._tutorMongoPromise)global._tutorMongoPromise=new MongoClient(uri,{serverSelectionTimeoutMS:5000,connectTimeoutMS:5000}).connect();
     return global._tutorMongoPromise;
   }
-  if(!productionClientPromise)productionClientPromise=new MongoClient(uri).connect();
+  if(!productionClientPromise)productionClientPromise=new MongoClient(uri,{serverSelectionTimeoutMS:5000,connectTimeoutMS:5000}).connect();
   return productionClientPromise;
 }
 export async function getDatabase():Promise<Db>{const client=await getClientPromise();return client.db(env.mongodbDbName);}
