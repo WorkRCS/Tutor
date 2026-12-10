@@ -68,6 +68,8 @@ export async function POST(request:Request){
    const send=(event:Record<string,unknown>)=>emit(controller,encoder,request.signal,event);
    const status=(kind:string,label:string,detail?:string)=>send({type:"status",kind,label,detail});
     const operations=new Map<string,Operation>();
+    const sources:ChatSource[]=[];
+    let completionApproved=false;
     const heartbeat=setInterval(()=>send({type:"heartbeat",at:Date.now()}),12_000);
    void (async()=>{
     try{
@@ -82,7 +84,7 @@ export async function POST(request:Request){
      }
      const initialPaths=new Set(workspace.keys());
      const readFiles=new Set<string>(),reviewedWrites=new Set<string>();
-     let changedChars=0,toolCalls=0,searchResult:string|null=null,workspaceListed=false,completionApproved=false;
+     let changedChars=0,toolCalls=0,searchResult:string|null=null,workspaceListed=false;
      const ensureBudget=()=>{request.signal.throwIfAborted();toolCalls++;if(toolCalls>160)throw new Error("This task reached the safe 160-tool-call budget. The partial changes are saved so the task can be continued without losing work.");};
      const listFiles=tool(async({path,filter})=>{
       ensureBudget();workspaceListed=true;status("tool","Listing project files",path||"Project root");
@@ -171,7 +173,6 @@ export async function POST(request:Request){
       return JSON.stringify({accepted:true,criteriaReviewed:criteria.length,stagedOperations:operations.size,note:"Implementation review passed. Local terminal checks, when available, are reported separately by the client."});
      },{name:"finish_task",description:"Mandatory final completion gate. Call only after implementing the user's entire request, listing the workspace, and rereading every changed file with read_file(full=true). Provide a checklist for every user requirement with evidence; leave remaining empty only when all are actually complete. The tool rejects incomplete work and tells you what to do next. This tool does not claim terminal tests ran.",schema:z.object({criteria:z.array(z.object({criterion:z.string().min(3).max(500),complete:z.boolean(),evidence:z.string().min(8).max(1200)})).min(1).max(30),remaining:z.array(z.string().min(1).max(500)).max(30)})});
      const tools:StructuredTool[]=[listFiles,readFile,searchFiles,writeFile,deleteFile,createDirectory,finishTask];
-     const sources:ChatSource[]=[];
      if(webSearchEnabled){
       const searchTool=tool(async({query})=>{
        ensureBudget();if(searchResult!==null)return searchResult;
@@ -223,6 +224,11 @@ export async function POST(request:Request){
      if(request.signal.aborted||(error instanceof Error&&error.name==="AbortError"))return;
      const partialChanges=[...operations.values()];
      if(partialChanges.length)send({type:"changes",operations:partialChanges});
+     if(completionApproved){
+      status("review","Implementation accepted","The mandatory acceptance checklist passed. The final prose response was interrupted; verified changes are being returned for local checks.");
+      send({type:"done",changedFiles:partialChanges.length,sources,summaryFallback:true});
+      return;
+     }
      logTutorError(diagnosticId,"coding agent",error);
      send({type:"error",message:safeTutorError(error,"coding agent",diagnosticId),diagnosticId});
     }finally{clearInterval(heartbeat);try{controller.close();}catch{}}
