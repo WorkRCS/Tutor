@@ -1,8 +1,7 @@
 "use client";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import {ArrowLeft,ArrowUp,AudioLines,BrainCircuit,Check,ChevronDown,ChevronRight,CircleAlert,Code2,ExternalLink,FileCode2,FlaskConical,Folder,FolderOpen,FolderPlus,Globe2,LoaderCircle,Mic,MicOff,Paperclip,Play,RefreshCw,Search,ShieldCheck,Sparkles,TerminalSquare,Trash2,X} from "lucide-react";
+import TutorMarkdown from "@/components/tutor-markdown";
+import {ArrowLeft,ArrowUp,AudioLines,BrainCircuit,Check,ChevronDown,ChevronRight,CircleAlert,Code2,ExternalLink,Eye,FileCode2,FileImage,FileJson,FileText,FlaskConical,Folder,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Mic,MicOff,Paperclip,Play,RefreshCw,Search,ShieldCheck,Sparkles,TerminalSquare,Trash2,X} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import type {ChatSource} from "@/lib/types";
 type SpeechRecognitionAlternativeLike={transcript:string};
@@ -24,6 +23,9 @@ type FileLike={kind:"file";name:string;getFile:()=>Promise<File>;createWritable:
 type DirectoryLike={kind:"directory";name:string;entries:()=>AsyncIterable<[string,DirectoryLike|FileLike]>;getDirectoryHandle:(name:string,options?:{create?:boolean})=>Promise<DirectoryLike>;getFileHandle:(name:string,options?:{create?:boolean})=>Promise<FileLike>;removeEntry:(name:string,options?:{recursive?:boolean})=>Promise<void>};
 type Props={onExit:()=>void;theme:"system"|"light"|"dark";onOpenLive:()=>void;liveOpen:boolean;onCloseLive:()=>void;webSearchEnabled:boolean;thinkingEnabled:boolean};
 type LocalTestResult={script:string;ok:boolean;exitCode:number;output:string};
+type TaskHistoryItem={id:string;title:string;projectRoot:string;status:string;updatedAt?:string;changeCount:number};
+function FileGlyph({path}:{path:string}){const ext=path.split(".").at(-1)?.toLowerCase()??"";if(["json","jsonc"].includes(ext))return <FileJson size={14} className="shrink-0 text-amber-300"/>;if(["md","mdx","txt","rst"].includes(ext))return <FileText size={14} className="shrink-0 text-sky-300"/>;if(["png","jpg","jpeg","webp","svg","gif"].includes(ext))return <FileImage size={14} className="shrink-0 text-fuchsia-300"/>;return <FileCode2 size={14} className="shrink-0 text-emerald-300"/>;}
+function codeLanguage(path:string){const ext=path.split(".").at(-1)?.toLowerCase()??"";const map:Record<string,string>={js:"javascript",jsx:"jsx",mjs:"javascript",cjs:"javascript",ts:"typescript",tsx:"tsx",html:"xml",htm:"xml",css:"css",scss:"scss",json:"json",jsonc:"json",md:"markdown",mdx:"markdown",py:"python",rb:"ruby",go:"go",rs:"rust",java:"java",kt:"kotlin",sql:"sql",sh:"bash",bash:"bash",yml:"yaml",yaml:"yaml",xml:"xml",php:"php",vue:"xml",svelte:"html",c:"c",cpp:"cpp",h:"c",hpp:"cpp",graphql:"graphql",gql:"graphql",toml:"ini",dockerfile:"dockerfile"};return map[ext]??"plaintext";}
 const LOCAL_RUNNER_URL="http://127.0.0.1:43178";
 async function localRunnerRequest(path:string,body?:Record<string,unknown>){const response=await fetch(LOCAL_RUNNER_URL+path,{method:body?"POST":"GET",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined,cache:"no-store"});const data=await response.json().catch(()=>({error:"The local runner returned an unreadable response."})) as Record<string,unknown>;if(!response.ok)throw new Error(String(data.error??"Could not reach the local runner."));return data;}
 const OMIT_DIRS=new Set([".git","node_modules",".next","dist","build","out","coverage",".turbo",".vercel",".cache","vendor","venv",".venv","__pycache__"]);
@@ -41,8 +43,36 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
  const [filter,setFilter]=useState(""),[task,setTask]=useState(""),[effort,setEffort]=useState<"low"|"medium"|"high">("medium"),[search,setSearch]=useState(webSearchEnabled);
  const [messages,setMessages]=useState<AgentMessage[]>([]),[steps,setSteps]=useState<AgentStep[]>([]),[sources,setSources]=useState<ChatSource[]>([]),[attachments,setAttachments]=useState<File[]>([]);
  const [busy,setBusy]=useState(false),[scanning,setScanning]=useState(false),[applying,setApplying]=useState(false),[recording,setRecording]=useState(false),[transcribing,setTranscribing]=useState(false),[notice,setNotice]=useState("");
- const [expanded,setExpanded]=useState(true),[reviewOpen,setReviewOpen]=useState(true),[sideTab,setSideTab]=useState<"files"|"changes">("files"),[mobileTab,setMobileTab]=useState<"files"|"editor"|"agent">("editor");
+ const [expanded,setExpanded]=useState(true),[reviewOpen,setReviewOpen]=useState(true),[sideTab,setSideTab]=useState<"files"|"changes"|"history">("files"),[mobileTab,setMobileTab]=useState<"files"|"editor"|"agent">("editor");
  const [rightTab,setRightTab]=useState<"agent"|"browser"|"terminal">("agent"),[runnerConnected,setRunnerConnected]=useState(false),[runnerSession,setRunnerSession]=useState(""),[runnerBusy,setRunnerBusy]=useState(false),[previewUrl,setPreviewUrl]=useState(""),[runnerLogs,setRunnerLogs]=useState<string[]>([]),[testResults,setTestResults]=useState<LocalTestResult[]>([]),[runnerNotice,setRunnerNotice]=useState("");
+ const [activeTaskId,setActiveTaskId]=useState(""),[historyItems,setHistoryItems]=useState<TaskHistoryItem[]>([]),[historyLoading,setHistoryLoading]=useState(false),[editorNotice,setEditorNotice]=useState("");
+ const refreshTaskHistory=async()=>{setHistoryLoading(true);try{const response=await fetch("/api/code-tasks",{cache:"no-store"});if(response.ok)setHistoryItems(await response.json() as TaskHistoryItem[]);}catch{}finally{setHistoryLoading(false);}};
+ const persistTask=async(input:{id:string;title:string;status:"running"|"complete"|"error"|"applied";messages:AgentMessage[];steps:AgentStep[];snapshot:WorkspaceFile[];operations:Operation[];testResults:LocalTestResult[]})=>{
+  const body={...input,projectRoot:folder};
+  const response=await fetch("/api/code-tasks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(String(result.error??"Task history could not be saved."));
+  await refreshTaskHistory();
+ };
+ const loadTaskHistory=async(id:string)=>{
+  setHistoryLoading(true);
+  try{
+   const response=await fetch("/api/code-tasks/"+encodeURIComponent(id),{cache:"no-store"});const data=await response.json();
+   if(!response.ok)throw new Error(data.error??"Task history could not be loaded.");
+   const snapshot=Array.isArray(data.snapshot)?data.snapshot as WorkspaceFile[]:[];
+   const savedOps=Array.isArray(data.operations)?data.operations as Operation[]:[];
+   setActiveTaskId(String(data.id??id));setFolder(String(data.projectRoot??""));root.current=null;
+   setFiles(virtualChanges(snapshot,savedOps));setOps(savedOps);setMessages(Array.isArray(data.messages)?data.messages:[]);
+   setSteps(Array.isArray(data.steps)?data.steps:[]);setTestResults(Array.isArray(data.testResults)?data.testResults:[]);
+   setActivePath(savedOps.find((op:Operation)=>op.type==="write")?.path??snapshot[0]?.path??"");
+   const first=savedOps.find((op:Operation)=>op.type==="write");const fallback=snapshot.find(file=>file.path===(first?.path??""));
+   setEditor(first?.type==="write"?first.content:fallback?.content??"");setEditorMode("preview");
+   setSideTab("files");setMobileTab("editor");setRightTab("agent");setNotice("Loaded saved task. Reopen its project folder before applying changes to disk.");
+   setReviewOpen(true);
+  }catch(error){setNotice(error instanceof Error?error.message:"Task history could not be loaded.");}
+  finally{setHistoryLoading(false);}
+ };
+ useEffect(()=>{void refreshTaskHistory();},[]);
  const changedPaths=useMemo(()=>new Set(ops.map(op=>op.path)),[ops]);
  const summary=useMemo(()=>ops.reduce((acc,op)=>{acc[op.type]=(acc[op.type]??0)+1;return acc;},{} as Record<string,number>),[ops]);
 
@@ -84,7 +114,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
     else if(op.type==="delete"){const p=await parent(path);await p.dir.removeEntry(p.leaf,{recursive:false});}
     else{const p=await parent(path);const file=await p.dir.getFileHandle(p.leaf,{create:true});const writer=await file.createWritable();await writer.write(op.content);await writer.close();}
    }
-   setOps([]);setReviewOpen(false);await scan(handle);setNotice("Changes applied to "+folder+".");
+   const appliedOps=[...ops];setOps([]);setReviewOpen(false);await scan(handle);setNotice("Changes applied to "+folder+".");if(activeTaskId){try{await persistTask({id:activeTaskId,title:messages.find(item=>item.role==="user")?.content.slice(0,120)||"Coding task",status:"applied",messages,steps,snapshot:files,operations:appliedOps,testResults});}catch(error){setNotice(error instanceof Error?error.message:"Files were applied but history update failed.");}}
   }catch(error){setNotice(error instanceof Error?error.message:"Some changes could not be applied. Your staged changes are still available.");}
   finally{setApplying(false);}
  };
@@ -143,17 +173,17 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
   catch(error){const message=error instanceof Error?error.message:"Could not connect to the local runner.";setRunnerConnected(false);setRunnerNotice(message+" Start npm run tutorx:bridge on this device; for a hosted Tutor page, allow its exact origin in TUTORX_ALLOWED_ORIGIN.");}
   finally{setRunnerBusy(false);}
  };
- const runAgentPass=async(prompt:string,snapshot:WorkspaceFile[],assistantId:string,filesToAttach:File[]=[]):Promise<Operation[]>=>{
+ const runAgentPass=async(prompt:string,snapshot:WorkspaceFile[],assistantId:string,filesToAttach:File[]=[]):Promise<{operations:Operation[];content:string}>=>{
   const form=new FormData();form.set("task",prompt);form.set("effort",effort);form.set("webSearch",String(search));form.set("workspace",JSON.stringify(snapshot.map(file=>({path:file.path,content:file.content}))));filesToAttach.forEach(file=>form.append("attachments",file));
   const response=await fetch("/api/code-agent",{method:"POST",body:form});
   if(!response.ok||!response.body){const data=await response.json().catch(()=>({}));throw new Error(String(data.error??"The coding agent could not start."));}
-  const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="",taskOperations:Operation[]=[];
+  const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="",taskOperations:Operation[]=[],streamedContent="";
   const process=(raw:string)=>{
    const line=raw.split(/\r?\n/).find(value=>value.startsWith("data:"));if(!line)return;
    let event:Record<string,unknown>;try{event=JSON.parse(line.slice(5).trim()) as Record<string,unknown>;}catch{return;}
    if(event.type==="status"){const step:AgentStep={id:crypto.randomUUID(),label:String(event.label??"Working"),detail:typeof event.detail==="string"?event.detail:undefined,kind:String(event.kind??"tool"),status:"active"};setSteps(current=>[...current.map(item=>item.status==="active"?{...item,status:"complete" as const}:item),step]);}
-   else if(event.type==="token")setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:item.content+String(event.token??"")}:item));
-   else if(event.type==="reset")setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:""}:item));
+   else if(event.type==="token"){const token=String(event.token??"");streamedContent+=token;setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:item.content+token}:item));}
+   else if(event.type==="reset"){streamedContent="";setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:""}:item));}
    else if(event.type==="sources")setSources(Array.isArray(event.sources)?event.sources as ChatSource[]:[]);
    else if(event.type==="changes"){const incoming=Array.isArray(event.operations)?event.operations as Operation[]:[];taskOperations=mergeOps(taskOperations,incoming);setOps(current=>mergeOps(current,incoming));setFiles(current=>virtualChanges(current,incoming));if(incoming.length)setNotice(incoming.length+" staged operation(s). Review before applying to disk.");}
    else if(event.type==="error")throw new Error(String(event.message??"The coding agent failed."));
@@ -161,30 +191,48 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
   };
   while(true){const {done,value}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});const frames=buffer.split(/\r?\n\r?\n/);buffer=frames.pop()??"";for(const frame of frames)process(frame);}
   if(buffer.trim())process(buffer);
-  return taskOperations;
+  return {operations:taskOperations,content:streamedContent};
  };
  const send=async()=>{
-  const prompt=task.trim();if(!prompt||busy)return;if(!root.current){setNotice("Open a project folder first so the agent has a clearly scoped workspace.");return;}
+  const prompt=task.trim();if(!prompt||busy)return;if(!root.current){setNotice("Open a project folder first. Reopen the selected folder if you loaded an older task from history.");return;}
   setBusy(true);setNotice("");setSources([]);
-  const userId=crypto.randomUUID(),assistantId=crypto.randomUUID(),initialSnapshot=virtualChanges(files,ops);
-  setMessages(current=>[...current,{id:userId,role:"user",content:prompt},{id:assistantId,role:"assistant",content:""}]);
+  const userId=crypto.randomUUID(),assistantId=crypto.randomUUID(),taskId=crypto.randomUUID(),initialSnapshot=virtualChanges(files,ops);
+  const userMessage:AgentMessage={id:userId,role:"user",content:prompt};
+  setActiveTaskId(taskId);
+  setMessages(current=>[...current,userMessage,{id:assistantId,role:"assistant",content:""}]);
   setTask("");setSteps([{id:crypto.randomUUID(),label:"Preparing workspace context",detail:files.length+" files · "+folder,kind:"preparing",status:"active"}]);setExpanded(true);
+  let currentSnapshot=initialSnapshot,allOperations:Operation[]=[],finalContent="";
   try{
-   const firstOps=await runAgentPass(prompt,initialSnapshot,assistantId,attachments);
-   let currentSnapshot=virtualChanges(initialSnapshot,firstOps);
-   if(runnerConnected&&firstOps.length){
-    setSteps(current=>[...current,{id:crypto.randomUUID(),label:"Running real project checks on this device",detail:"Installing dependencies in a temporary copy, then running the project's declared checks.",kind:"terminal",status:"active"}]);
-    const checks=await runWorkspaceChecks(currentSnapshot),failures=checks.filter(item=>!item.ok);
-    if(failures.length){
+   const first=await runAgentPass(prompt,initialSnapshot,assistantId,attachments);
+   allOperations=mergeOps(allOperations,first.operations);currentSnapshot=virtualChanges(currentSnapshot,first.operations);finalContent=first.content;
+   if(runnerConnected&&first.operations.length){
+    let checks=await runWorkspaceChecks(currentSnapshot),repairRound=0;
+    while(checks.some(item=>!item.ok)&&repairRound<3){
+     repairRound++;const failures=checks.filter(item=>!item.ok);
      const repairId=crypto.randomUUID();
-     setMessages(current=>[...current,{id:repairId,role:"assistant",content:"The local test runner found errors. I am sending the logs back to the coding agent for one automatic repair pass."}]);
-     const failureText=failures.map(item=>"\n--- "+item.script+" (exit "+item.exitCode+") ---\n"+item.output.slice(-9000)).join("\n");
-     const repairPrompt="Run an automatic repair pass for the preceding coding task. The project checks on the user's local sandbox failed. Diagnose the actual errors from these logs, inspect the relevant project files using tools, and fix the root cause. Preserve the original task requirements. Do not claim a test passed; the UI will run the checks again after your changes.\n\nOriginal task:\n"+prompt+"\n\nLocal test failures:\n"+failureText;
-     const repairOps=await runAgentPass(repairPrompt,currentSnapshot,repairId,[]);
-     if(repairOps.length){currentSnapshot=virtualChanges(currentSnapshot,repairOps);setSteps(current=>[...current,{id:crypto.randomUUID(),label:"Re-running checks after automatic repair",detail:"Verifying the latest staged files.",kind:"terminal",status:"active"}]);await runWorkspaceChecks(currentSnapshot);}
+     const repairPrompt="Continue the original task and fix the actual errors below. Treat the original user request as a checklist and do not regress completed work. Inspect files, correct root causes, and run another verification cycle. This is automatic repair round "+repairRound+" of 3. Do not claim tests pass unless they are rerun successfully.\n\nOriginal task:\n"+prompt+"\n\nLocal test failures:\n"+failures.map(item=>"\n--- "+item.script+" (exit "+item.exitCode+") ---\n"+item.output.slice(-12000)).join("\n");
+     setMessages(current=>[...current,{id:repairId,role:"assistant",content:"Local checks found errors. Repair pass "+repairRound+" is running with the failure logs."}]);
+     setSteps(current=>[...current,{id:crypto.randomUUID(),label:"Repairing local test failures",detail:"Automatic repair pass "+repairRound+" of 3",kind:"repair",status:"active"}]);
+     const repair=await runAgentPass(repairPrompt,currentSnapshot,repairId,[]);
+     if(!repair.operations.length)break;
+     allOperations=mergeOps(allOperations,repair.operations);currentSnapshot=virtualChanges(currentSnapshot,repair.operations);
+     checks=await runWorkspaceChecks(currentSnapshot);
     }
+    if(checks.some(item=>!item.ok))setRunnerNotice("Some checks still fail after three repair passes. Review Terminal output and continue the task with the error details.");
    }
-   setMessages(current=>current.map(item=>item.id===assistantId&&!item.content.trim()?{...item,content:"The task const voiceInput=async()=>{
+   if(!finalContent.trim())finalContent="The task completed. Review staged file changes and local verification results before applying them.";
+   setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:finalContent}:item));
+   setSteps(current=>current.map(item=>item.status==="active"?{...item,status:"complete"}:item));setSideTab("changes");setReviewOpen(true);
+   const historyMessages:AgentMessage[]=[userMessage,{id:assistantId,role:"assistant",content:finalContent}];
+   await persistTask({id:taskId,title:prompt.slice(0,120),status:"complete",messages:historyMessages,steps,snapshot:initialSnapshot,operations:allOperations,testResults});
+  }catch(error){
+   const message=error instanceof Error?error.message:"The coding task failed.";
+   setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:item.content?item.content+"\n\n"+message:message}:item));
+   setSteps(current=>[...current.map(item=>item.status==="active"?{...item,status:"error" as const}:item),{id:crypto.randomUUID(),label:"Task stopped",detail:message,kind:"error",status:"error"}]);
+   try{await persistTask({id:taskId,title:prompt.slice(0,120),status:"error",messages:[userMessage,{id:assistantId,role:"assistant",content:finalContent+"\n\n"+message}],steps,snapshot:initialSnapshot,operations:allOperations,testResults});}catch(saveError){setNotice(saveError instanceof Error?saveError.message:"Task failed and could not be saved to history.");}
+  }finally{setBusy(false);setAttachments([]);}
+ };
+ const voiceInput=async()=>{
   if(recording){speechRecognition.current?.stop();speechRecognition.current=null;recorder.current?.stop();setNotice("Finishing transcription… your recognized words remain visible in the task box.");return;}
   if(transcribing)return;
   try{
