@@ -50,12 +50,29 @@ export default function TutorChat(){
     try{const response=await fetch("/api/conversations");if(response.ok)setHistory(await response.json());}catch{}
   },[]);
   useEffect(()=>{
-    try{
-      setCompactMode(localStorage.getItem("tutor:compact")==="true");
-      setReduceMotion(localStorage.getItem("tutor:reduce-motion")==="true");
-    }catch{}
+    let active=true;
+    queueMicrotask(()=>{
+      if(!active)return;
+      try{
+        setCompactMode(localStorage.getItem("tutor:compact")==="true");
+        setReduceMotion(localStorage.getItem("tutor:reduce-motion")==="true");
+      }catch{}
+    });
+    return ()=>{active=false;};
   },[]);
-  useEffect(()=>{void refreshHistory();},[refreshHistory]);
+  useEffect(()=>{
+    let active=true;
+    void (async()=>{
+      try{
+        const response=await fetch("/api/conversations");
+        if(response.ok){
+          const items=await response.json();
+          if(active)setHistory(items);
+        }
+      }catch{}
+    })();
+    return ()=>{active=false;};
+  },[]);
   useEffect(()=>{const element=scrollRef.current;if(element&&shouldStickToBottom.current)element.scrollTop=element.scrollHeight;},[messages,activities]);
   useEffect(()=>{
     const handler=(event:KeyboardEvent)=>{
