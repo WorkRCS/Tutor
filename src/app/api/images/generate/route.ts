@@ -3,7 +3,7 @@ import {randomInt} from "node:crypto";
 import sharp from "sharp";
 import {env,requireEnv} from "@/lib/config/env";
 import {appendConversationMessage,loadConversation,loadGeneratedImage,storeGeneratedImage} from "@/lib/db/mongodb";
-import {logTutorError} from "@/lib/core/error-handler";
+import {logTutorError,safeTutorError} from "@/lib/core/error-handler";
 import type {ChatAttachment,ChatMessage,GeneratedImage} from "@/lib/types";
 
 export const runtime="nodejs";
@@ -318,7 +318,7 @@ export async function POST(request:Request){
         }catch(error){
           if(request.signal.aborted||(error instanceof Error&&error.name==="AbortError"))return;
           logTutorError(diagnosticId,stage,error);
-          send({type:"error",message:error instanceof Error?error.message:"Image generation failed. Please try again.",diagnosticId});
+          send({type:"error",message:safeTutorError(error,stage,diagnosticId),diagnosticId});
         }finally{
           try{controller.close();}catch{}
         }
