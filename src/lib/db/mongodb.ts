@@ -138,3 +138,55 @@ export async function listConversations(limit=40){
     projection:{id:1,title:1,createdAt:1,updatedAt:1}
   }).sort({updatedAt:-1}).limit(limit).toArray();
 }
+
+
+export type CodeTaskMessage={id:string;role:"user"|"assistant";content:string;createdAt?:string};
+export type CodeTaskStep={id:string;label:string;detail?:string;kind:string;status:"active"|"complete"|"error"};
+export type CodeTaskOperation={type:"write";path:string;content:string;created:boolean}|{type:"delete";path:string}|{type:"mkdir";path:string};
+export type CodeTaskSnapshotFile={path:string;content:string;size:number};
+export interface CodeTaskDocument extends Document {
+  id:string;
+  title:string;
+  projectRoot:string;
+  status:"running"|"complete"|"error"|"applied";
+  messages:CodeTaskMessage[];
+  steps:CodeTaskStep[];
+  snapshot:CodeTaskSnapshotFile[];
+  operations:CodeTaskOperation[];
+  testResults:Array<{script:string;ok:boolean;exitCode:number;output:string}>;
+  createdAt:Date;
+  updatedAt:Date;
+}
+async function codeTasksCollection():Promise<Collection<CodeTaskDocument>>{
+  return (await getDatabase()).collection<CodeTaskDocument>("code_tasks");
+}
+export async function saveCodeTask(task:Omit<CodeTaskDocument,"createdAt"|"updatedAt">){
+  const collection=await codeTasksCollection(),now=new Date();
+  await collection.updateOne(
+    {id:task.id},
+    {$set:{...task,updatedAt:now},$setOnInsert:{createdAt:now}},
+    {upsert:true}
+  );
+}
+export async function listCodeTasks(limit=40){
+  return (await codeTasksCollection()).find({},{
+    projection:{id:1,title:1,projectRoot:1,status:1,updatedAt:1,createdAt:1,operations:1}
+  }).sort({updatedAt:-1}).limit(Math.max(1,Math.min(100,limit))).toArray();
+}
+export async function loadCodeTask(id:string){
+  return (await codeTasksCollection()).findOne({id});
+}
+export async function deleteCodeTask(id:string){
+  return (await codeTasksCollection()).deleteOne({id});
+}
+
+export async function storeTutorDiagnostic(id:string,stage:string,message:string,status=0){
+  const collection=(await getDatabase()).collection("tutor_diagnostics");
+  await collection.updateOne({id},{$set:{id,stage,message,status,createdAt:new Date()}},{upsert:true});
+}
+export async function loadTutorDiagnostic(id:string){
+  return (await getDatabase()).collection("tutor_diagnostics").findOne(
+    {id},
+    {projection:{_id:0,id:1,stage:1,message:1,status:1,createdAt:1}}
+  );
+}
