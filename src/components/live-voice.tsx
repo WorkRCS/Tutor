@@ -30,7 +30,7 @@ type LiveSession={
 };
 type LiveCallbacks={
   onmessage:(message:LiveServerMessage)=>void;
-  onerror?:(event:Event)=>void;
+  onerror?:(event:Event,error?:Error)=>void;
   onclose?:(event:CloseEvent)=>void;
 };
 type TranscriptLine={id:string;role:ChatRole;content:string;saved:boolean};
@@ -100,7 +100,7 @@ function connectLiveSession(
         clearTimeout(timeout);
         socket.close();
         reject(error);
-      }else callbacks.onerror?.(new Event("error"));
+      }else callbacks.onerror?.(new Event("error"),error);
     };
     socket.addEventListener("open",()=>{
       const setup={
@@ -564,8 +564,18 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
           const calls=(message.toolCall?.functionCalls??[]) as LiveToolCall[];
           for(const call of calls)void handleToolCall(call);
         },
-        onerror:()=>{
+        onerror:(_event,failure)=>{
           if(connectionId!==connectionGenerationRef.current||intentionalCloseRef.current)return;
+          const failureMessage=(failure?.message??"").toLowerCase();
+          const modelRejected=/rate.?limit|quota|resource exhausted|overload|capacity|model.*(unavailable|not found|unsupported|not enabled)/.test(failureMessage);
+          if(modelRejected&&currentLiveModelRef.current){
+            if(!failedLiveModelsRef.current.includes(currentLiveModelRef.current))failedLiveModelsRef.current=[...failedLiveModelsRef.current,currentLiveModelRef.current];
+            resumptionHandleRef.current=null;
+            setNotice("The current Gemini Live model hit a capacity or rate limit. Switching to another Gemini Live model…");
+            setActivity("Switching to another Gemini Live model");
+            scheduleReconnect("Gemini Live model fallback",350);
+            return;
+          }
           setNotice("The live connection is unstable. Restoring your conversation if needed…");
           if(openedSession&&sessionRef.current===openedSession&&!openedSession.isOpen()){
             scheduleReconnect("socket error",1200);
