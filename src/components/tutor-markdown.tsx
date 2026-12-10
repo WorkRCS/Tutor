@@ -9,7 +9,7 @@ import "katex/contrib/mhchem";
 import TutorChart from "@/components/tutor-chart";
 import TutorDiagram from "@/components/tutor-diagram";
 
-export default function TutorMarkdown({content}:{content:string}){
+export default function TutorMarkdown({content,isStreaming=false}:{content:string;isStreaming?:boolean}){
   return <ReactMarkdown
     remarkPlugins={[remarkGfm,remarkMath]}
     rehypePlugins={[rehypeKatex]}
@@ -21,7 +21,7 @@ export default function TutorMarkdown({content}:{content:string}){
           try{return <TutorChart spec={JSON.parse(source)}/>;}
           catch{return <pre className="message-code-error">This chart data could not be rendered.</pre>;}
         }
-        if(language==="mermaid")return <TutorDiagram source={source}/>;
+        if(language==="mermaid")return <TutorDiagram source={source} defer={isStreaming}/>;
         return <code className={className}>{children}</code>;
       },
       pre({children}){
