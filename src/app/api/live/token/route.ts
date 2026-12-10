@@ -30,7 +30,6 @@ export async function POST(request:Request){
             responseModalities:[Modality.AUDIO],
             inputAudioTranscription:{},
             outputAudioTranscription:{},
-            enableAffectiveDialog:true,
             systemInstruction,
             ...(webSearch?{tools:[{functionDeclarations:[{
               name:"web_search",
