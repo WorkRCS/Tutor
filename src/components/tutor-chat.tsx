@@ -730,6 +730,10 @@ export default function TutorChat({initialConversationId}:{initialConversationId
               }
               return [...current.map(step=>({...step,status:"complete"})),next].slice(-8);
             });
+          }else if(event.type==="reset"){
+            writingStarted=false;
+            setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:""}:item));
+            setActivityOpen(true);
           }else if(event.type==="sources"){
             setMessages(current=>current.map(item=>item.id===assistant.id?{...item,sources:event.sources}:item));
           }else if(event.type==="token"){
