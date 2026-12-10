@@ -524,8 +524,12 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
           if(socketId!==activeSocketIdRef.current&&socketId!==pendingSocketIdRef.current)return;
 
           const resumptionUpdate=message.sessionResumptionUpdate;
-          if(resumptionUpdate?.resumable&&resumptionUpdate.newHandle){
-            resumptionHandleRef.current=resumptionUpdate.newHandle;
+          if(resumptionUpdate){
+            if(resumptionUpdate.newHandle&&resumptionUpdate.resumable!==false){
+              resumptionHandleRef.current=resumptionUpdate.newHandle;
+            }else if(resumptionUpdate.resumable===false){
+              resumptionHandleRef.current=null;
+            }
           }
 
           if(message.goAway){
