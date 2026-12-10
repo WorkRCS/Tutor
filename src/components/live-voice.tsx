@@ -605,6 +605,8 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
         resumptionHandleRef.current=null;
         setActivity("Switching to another Gemini Live model");
         setNotice("Gemini Live "+tokenData.model+" could not start. Tutor is trying another Gemini Live model…");
+        socketClosedRef.current=true;
+        if(!reconnectTimerRef.current&&!reconnectInFlightRef.current)scheduleReconnect("switching to another Gemini Live model",350);
         throw error;
       }
       openedSession=session;
