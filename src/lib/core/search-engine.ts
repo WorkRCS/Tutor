@@ -1,5 +1,6 @@
 import "server-only";
 import {createHash} from "node:crypto";
+import {isIP} from "node:net";
 import {tavily} from "@tavily/core";
 import {env,requireEnv} from "@/lib/config/env";
 import {cached} from "@/lib/core/cache-engine";
@@ -52,13 +53,36 @@ async function tavilyPost<T>(endpoint:"crawl"|"research",body:Record<string,unkn
   return data;
 }
 
+function isPrivateHost(hostname:string):boolean{
+  const host=hostname.toLowerCase().replace(/^\\[|\\]$/g,"");
+  if(host==="localhost"||host.endsWith(".localhost")||host.endsWith(".local")||host.endsWith(".internal"))return true;
+  const version=isIP(host);
+  if(version===4){
+    const octets=host.split(".").map(Number);
+    const [a,b]=octets;
+    return a===0||a===10||a===127||a>=224
+      ||(a===100&&b>=64&&b<=127)
+      ||(a===169&&b===254)
+      ||(a===172&&b>=16&&b<=31)
+      ||(a===192&&b===168)
+      ||(a===198&&(b===18||b===19));
+  }
+  if(version===6){
+    return host==="::"||host==="::1"||host.startsWith("fc")||host.startsWith("fd")
+      ||/^fe[89ab]/.test(host)||host.startsWith("ff")
+      ||host.startsWith("::ffff:127.")||host.startsWith("::ffff:10.")
+      ||host.startsWith("::ffff:192.168.");
+  }
+  return false;
+}
+
 function safeWebsiteUrl(value:string){
   let url:URL;
   try{url=new URL(value.trim());}catch{throw new Error("Provide a complete website URL, including https://.");}
   if(!["http:","https:"].includes(url.protocol)||!url.hostname||url.username||url.password){
     throw new Error("Only public http or https website URLs can be processed.");
   }
-  if(["localhost","127.0.0.1","::1"].includes(url.hostname.toLowerCase()))throw new Error("Private local addresses cannot be crawled.");
+  if(isPrivateHost(url.hostname))throw new Error("Private or local network addresses cannot be crawled.");
   return url.toString();
 }
 
