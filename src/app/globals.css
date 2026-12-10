@@ -161,8 +161,18 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 
 /* Standalone mobile/PWA safe-area handling */
 .tutor-header{
-  height:calc(3.5rem + env(safe-area-inset-top));
+  height:calc(4.25rem + env(safe-area-inset-top));
   padding-top:env(safe-area-inset-top);
+}
+.tutor-mode-chips{
+  scrollbar-width:none;
+  -ms-overflow-style:none;
+  -webkit-overflow-scrolling:touch;
+}
+.tutor-mode-chips::-webkit-scrollbar{display:none}
+.tutor-mode-chips>span{max-width:220px}
+@media(max-width:420px){
+  .tutor-mode-chips>span{gap:5px;padding-inline:8px;font-size:10px}
 }
 .tutor-sidebar{
   padding-top:env(safe-area-inset-top);
