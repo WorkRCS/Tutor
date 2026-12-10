@@ -28,6 +28,9 @@ export function createTutorAgent(
   emitToken: (token: string) => void,
 ) {
   const callBrain = async (state: typeof MessagesAnnotation.State) => {
+    if (typeof model.bindTools !== "function") {
+      throw new Error("The configured AI model does not support tool calling.");
+    }
     const runnable = model.bindTools(tools);
     let aggregate: any;
 
