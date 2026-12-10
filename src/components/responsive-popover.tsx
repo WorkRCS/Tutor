@@ -11,8 +11,8 @@ type PopoverPosition={
   origin:"bottom left"|"top left";
 };
 
-type ResponsivePopoverProps={
-  anchorRef:RefObject<HTMLElement|null>;
+type ResponsivePopoverProps<T extends HTMLElement>={
+  anchorRef:RefObject<T|null>;
   open:boolean;
   onClose:()=>void;
   label:string;
@@ -23,17 +23,14 @@ type ResponsivePopoverProps={
  * Viewport-anchored popover. Rendering in document.body avoids clipping from
  * scroll containers, transformed parents and the fixed composer dock.
  */
-export default function ResponsivePopover({
+export default function ResponsivePopover<T extends HTMLElement>({
   anchorRef,open,onClose,label,children
-}:ResponsivePopoverProps){
+}:ResponsivePopoverProps<T>){
   const panelRef=useRef<HTMLDivElement|null>(null);
   const [position,setPosition]=useState<PopoverPosition|null>(null);
 
   useEffect(()=>{
-    if(!open){
-      setPosition(null);
-      return;
-    }
+    if(!open)return;
 
     let frame=0;
     const update=()=>{
