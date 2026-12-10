@@ -4,11 +4,11 @@ A lightweight, ChatGPT-style AI chat application built with Next.js. The applica
 
 ## Features
 
-- Streaming chat with a LangChain tool-calling loop.
+- Streaming chat with a LangChain + LangGraph stateful agent loop and bounded tool execution.
 - Web search with live search/read activity and clickable source cards.
 - Image understanding through the configured vision model.
 - PDF, DOCX, TXT, Markdown and CSV attachments. Text PDFs are extracted before analysis; scanned PDFs can use the existing document-analysis integration.
-- Gemini Live one-to-one voice sessions using short-lived ephemeral tokens.
+- Gemini Live one-to-one voice sessions using short-lived ephemeral tokens and the Live API v1beta protocol.
 - MongoDB conversation history and Upstash Redis search caching.
 - Responsive desktop/mobile chat UI.
 
