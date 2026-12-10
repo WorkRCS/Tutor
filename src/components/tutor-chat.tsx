@@ -1,5 +1,5 @@
 "use client";
-import {useCallback,useEffect,useRef,useState,type KeyboardEvent} from "react";
+import {useCallback,useEffect,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {ArrowUp,AudioLines,Check,ChevronDown,ChevronRight,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,Plus,Settings2,Sparkles,X,PanelLeftClose,CircleStop} from "lucide-react";
@@ -48,7 +48,7 @@ export default function TutorChat(){
   useEffect(()=>{void refreshHistory();},[refreshHistory]);
   useEffect(()=>{scrollRef.current?.scrollTo({top:scrollRef.current.scrollHeight,behavior:"smooth"});},[messages,activities]);
   useEffect(()=>{
-    const handler=(event:KeyboardEvent)=>{
+    const handler=(event:globalThis.KeyboardEvent)=>{
       if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="k"){event.preventDefault();textareaRef.current?.focus();}
       if(event.key==="Escape")setSidebarOpen(false);
     };
@@ -111,7 +111,7 @@ export default function TutorChat(){
     if(large){setNotice(large.name+" exceeds the 10 MB file limit.");return;}
     setFiles(next);setNotice("");
   };
-  const handleKeyDown=(event:KeyboardEvent<HTMLTextAreaElement>)=>{
+  const handleKeyDown=(event:ReactKeyboardEvent<HTMLTextAreaElement>)=>{
     if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();void sendMessage();}
   };
   return <main className="flex h-[100dvh] overflow-hidden bg-[#101010] text-neutral-100">
