@@ -429,3 +429,9 @@ html[data-theme="light"] .tutor-app [class*="bg-black/"]{background-color:rgba(3
   .message-content pre code,.message-code-frame code{font-size:12px;line-height:1.65}
   .message-content{overflow-x:clip}
 }
+
+.tutor-workflow{box-shadow:0 12px 36px rgba(0,0,0,.11);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.tutor-workflow li+li{border-top:1px solid rgba(140,150,165,.08)}
+.tutor-workflow button:focus-visible{outline-offset:-3px}
+html[data-theme="light"] .tutor-workflow{box-shadow:0 10px 28px rgba(36,53,79,.07)}
+html[data-theme="light"] .tutor-workflow li+li{border-color:rgba(31,48,73,.09)}

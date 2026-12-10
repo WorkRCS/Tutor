@@ -1,13 +1,13 @@
 "use client";
 import {useCallback,useEffect,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import Image from "next/image";
-import {ArrowUp,AudioLines,BrainCircuit,Check,ChevronDown,ChevronRight,ChevronUp,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,Plus,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,EyeOff} from "lucide-react";
+import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,ChevronUp,FileSearch,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,PenLine,Plus,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,EyeOff} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import TutorMarkdown from "@/components/tutor-markdown";
 import type {ChatMessage,ChatSource} from "@/lib/types";
 type HistoryItem={id:string;title:string;updatedAt?:string};
 type UiMessage=ChatMessage&{pending?:boolean;stopped?:boolean};
-type Activity={label:string;status:string};
+type Activity={label:string;status:string;kind?:string;detail?:string;id?:string};
 type ExportFormat="png"|"pdf";
 type ThemePreference="system"|"light"|"dark";
 const suggestions=[
@@ -16,6 +16,22 @@ const suggestions=[
   {title:"Help me build something",prompt:"Help me plan a small web application."}
 ];
 function sizeLabel(size:number){return size<1048576?Math.max(1,Math.round(size/1024))+" KB":(size/1048576).toFixed(1)+" MB";}
+function ActivityGlyph({kind,complete=false}:{kind?:string;complete?:boolean}){
+  if(complete)return <CheckCircle2 size={15} className="shrink-0 text-emerald-400"/>;
+  const props={size:15,className:"shrink-0 text-sky-300"};
+  switch(kind){
+    case "context":return <BookOpen {...props}/>;
+    case "analysing":return <FileSearch {...props}/>;
+    case "searching":case "researching":return <Search {...props}/>;
+    case "reading":case "reviewing":return <BookOpen {...props}/>;
+    case "crawling":return <Globe2 {...props}/>;
+    case "thinking":return <BrainCircuit {...props}/>;
+    case "writing":return <PenLine {...props}/>;
+    case "saving":return <Save {...props}/>;
+    case "switching":return <RefreshCw {...props}/>;
+    default:return <Sparkles {...props}/>;
+  }
+}
 function FilePreview({file,onRemove,uploading}:{file:File;onRemove:()=>void;uploading:boolean}){
   const [preview,setPreview]=useState("");
   useEffect(()=>{
@@ -326,9 +342,11 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     const abortController=new AbortController();abortControllerRef.current=abortController;
     const audioFiles=files.filter(file=>file.type.startsWith("audio/"));
     const uploadFiles=files.filter(file=>!file.type.startsWith("audio/"));
-    setActivity({label:audioFiles.length?"Transcribing audio":files.length?"Uploading and analysing attachments":"Thinking",status:"active"});
-    setActivitySteps([{label:audioFiles.length?"Transcribing audio":files.length?"Uploading attachments":"Thinking",status:"active"}]);
-    setActivityOpen(false);
+    const firstLabel=audioFiles.length?"Preparing audio transcription":files.length?"Preparing attachments":"Preparing your request";
+    const firstKind=audioFiles.length?"transcribing":files.length?"analysing":"preparing";
+    setActivity({label:firstLabel,status:"active",kind:firstKind,detail:"Starting the requested task"});
+    setActivitySteps([{id:"request",label:firstLabel,status:"active",kind:firstKind,detail:"Starting the requested task"}]);
+    setActivityOpen(true);
     const selected=[...files];
     const user:UiMessage={id:crypto.randomUUID(),role:"user",content:text,createdAt:new Date().toISOString(),attachments:selected.map(file=>({name:file.name,type:file.type,size:file.size}))};
     const assistant:UiMessage={id:crypto.randomUUID(),role:"assistant",content:"",createdAt:new Date().toISOString(),pending:true,sources:[]};
@@ -362,12 +380,20 @@ export default function TutorChat({initialConversationId}:{initialConversationId
           if(!line)continue;
           const event=JSON.parse(line.slice(6));
           if(event.type==="status"){
-            if(writingStarted)continue;
-            const next={label:String(event.label??"Working"),status:String(event.status??"active")};
-            setWritingAnswer(false);setActivity(next);setActivitySteps(current=>current.at(-1)?.label===next.label?current:[...current,next]);
+            const kind=String(event.status??"preparing");
+            const next={id:crypto.randomUUID(),label:String(event.label??"Working"),status:"active",kind,detail:typeof event.detail==="string"?event.detail:""};
+            setActivity(next);
+            setWritingAnswer(kind==="writing");
+            setActivitySteps(current=>{
+              const last=current.at(-1);
+              if(last&&last.label===next.label&&last.kind===next.kind){
+                return current.map((step,index)=>index===current.length-1?{...step,...next}:step);
+              }
+              return [...current.map(step=>({...step,status:"complete"})),next].slice(-8);
+            });
           }
           else if(event.type==="sources")setMessages(current=>current.map(item=>item.id===assistant.id?{...item,sources:event.sources}:item));
-          else if(event.type==="token"){if(!writingStarted){writingStarted=true;setActivity(null);setActivitySteps([]);setWritingAnswer(true);}setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:item.content+event.token}:item));}
+          else if(event.type==="token"){if(!writingStarted){writingStarted=true;setWritingAnswer(true);}setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:item.content+event.token}:item));}
           else if(event.type==="warning")setNotice(event.message);
           else if(event.type==="error")throw new Error(event.message);
         }
@@ -446,13 +472,28 @@ export default function TutorChat({initialConversationId}:{initialConversationId
                 {item.stopped&&<p className="mt-2 text-[11px] text-neutral-500">Generation stopped.</p>}
               </div>
             </article>)}
-            {activitySteps.length>0&&busy&&!writingAnswer&&<div className="tutor-activity ml-1 max-w-md rounded-2xl border border-white/[0.08] bg-white/[0.025]">
-              <button onClick={()=>setActivityOpen(value=>!value)} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs text-neutral-400" aria-expanded={activityOpen}>
-                <span className={"h-2 w-2 shrink-0 rounded-full "+(activity&&busy?"animate-pulse bg-neutral-300":"bg-emerald-400")}/>
-                <span className="min-w-0 flex-1 truncate">{activity&&busy?activity.label:"Task activity"}</span>
-                <span className="text-[10px] text-neutral-500">{activitySteps.length} steps</span>{activityOpen?<ChevronUp size={14}/>:<ChevronDown size={14}/>}
+            {activitySteps.length>0&&busy&&<div className="tutor-activity tutor-workflow ml-1 w-full max-w-lg overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.025]" role="status" aria-live="polite">
+              <button onClick={()=>setActivityOpen(value=>!value)} className="flex w-full items-center gap-3 px-3 py-3 text-left" aria-expanded={activityOpen}>
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-300/10"><ActivityGlyph kind={activity?.kind??activitySteps.at(-1)?.kind}/></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-xs font-medium text-neutral-200">{activity?.label??"Working on your request"}</span>
+                  <span className="mt-0.5 block truncate text-[10px] text-neutral-500">{activity?.detail||"Working through the task"}</span>
+                </span>
+                <span className="shrink-0 text-[10px] tabular-nums text-neutral-500">{activitySteps.length} steps</span>
+                {activityOpen?<ChevronUp size={14} className="shrink-0 text-neutral-500"/>:<ChevronDown size={14} className="shrink-0 text-neutral-500"/>}
               </button>
-              {activityOpen&&<div className="space-y-2 border-t border-white/[0.07] px-3 py-3">{activitySteps.map((step,index)=><div key={step.label+"-"+index} className="flex items-center gap-2 text-xs text-neutral-400"><span className={"h-1.5 w-1.5 rounded-full "+(activity?.label===step.label&&busy?"animate-pulse bg-neutral-200":"bg-neutral-600")}/><span>{step.label}</span></div>)}</div>}
+              {activityOpen&&<ol className="space-y-0 border-t border-white/[0.07] px-3 py-2.5">
+                {activitySteps.map((step,index)=><li key={step.id??step.label+"-"+index} className="flex min-w-0 items-start gap-3 py-2">
+                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-white/[0.045]">
+                    {step.status==="complete"?<ActivityGlyph kind={step.kind} complete/>:<ActivityGlyph kind={step.kind}/>}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className={"block text-xs "+(step.status==="active"?"font-medium text-neutral-200":"text-neutral-500")}>{step.label}</span>
+                    {step.detail&&<span className="mt-0.5 block break-words text-[10px] leading-4 text-neutral-500">{step.detail}</span>}
+                  </span>
+                  {step.status==="active"&&<LoaderCircle size={13} className="mt-1 shrink-0 animate-spin text-sky-300"/>}
+                </li>)}
+              </ol>}
             </div>}
           </div>}
         </div>
