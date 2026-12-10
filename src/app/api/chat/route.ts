@@ -58,7 +58,7 @@ export async function POST(request: Request) {
           } catch (error) {
             if (!request.signal.aborted) {
               logTutorError(diagnosticId, stage + " (continuing without history)", error);
-              send({ type: "warning", message: "Chat history is temporarily unavailable. Tutor will still answer; this reply may not be saved." });
+              send({ type: "warning", message: "Previous chat messages could not be loaded. Tutor will answer this turn without the earlier conversation context." });
             }
           }
           request.signal.throwIfAborted();
