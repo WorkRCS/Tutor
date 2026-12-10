@@ -5,7 +5,7 @@ import {z} from "zod";
 import {getAIEngineCandidates,type TutorEffort} from "@/lib/core/ai-engine";
 import {createTutorAgent} from "@/lib/core/agent-graph";
 import {analyseUpload} from "@/lib/core/vision-engine";
-import {searchWeb,toSources} from "@/lib/core/search-engine";
+import {searchWeb,crawlWebsite,toSources} from "@/lib/core/search-engine";
 import {logTutorError,safeTutorError} from "@/lib/core/error-handler";
 import type {ChatSource} from "@/lib/types";
 
@@ -15,6 +15,22 @@ const MAX_FILES=1500,MAX_FILE_CHARS=240_000,MAX_CHANGED_CHARS=1_500_000,MAX_OPER
 const OMIT_DIRS=new Set([".git","node_modules",".next","dist","build","out","coverage",".turbo",".vercel",".cache","vendor","venv",".venv","__pycache__"]);
 const OMIT_FILES=[/(^|\/)\.env(?:$|\.)/i,/\.pem$/i,/\.key$/i,/id_rsa/i,/id_ed25519/i,/(^|\/)\.npmrc$/i,/(?:secret|credentials|service[-_]?account|private[-_]?key)/i,/\.(?:p12|pfx|keystore|jks|sqlite|db)$/i];
 type Operation={type:"write";path:string;content:string;created:boolean}|{type:"delete";path:string}|{type:"mkdir";path:string};
+function explicitlyRequestsWebResearch(task:string){
+ const patterns=[
+  /\b(?:search|browse|look\s*up|find|research|check|verify|read|crawl|scrape|fetch)\b[\s\S]{0,90}\b(?:web|internet|online|website|websites|site|sites|url|webpage|web\s*page|docs?|documentation|sources?)\b/i,
+  /\b(?:from|using|through|on)\s+(?:the\s+)?(?:internet|web|online|website)\b/i,
+  /\b(?:internet|web|online)\b[\s\S]{0,80}\b(?:search|research|find|look|fetch|read|crawl|scrape|source)\b/i,
+  /\b(?:latest|current|up.to.date|official)\b[\s\S]{0,60}\b(?:docs?|documentation|release|api|library|framework|package|version|pricing)\b/i,
+  /(?:ইন্টারনেট|অনলাইন|ওয়েব|ওয়েব|ওয়েবসাইট|ওয়েবসাইট|সাইট)[\s\S]{0,90}(?:খুঁজে|সার্চ|দেখে|পড়ে|পড়ে|ক্রল|স্ক্র্যাপ|আনো|নিয়ে|নিয়ে|থেকে)/i,
+  /(?:খুঁজে|সার্চ|দেখে|পড়ে|পড়ে|ক্রল|স্ক্র্যাপ|আনো|নিয়ে|নিয়ে)[\s\S]{0,90}(?:ইন্টারনেট|অনলাইন|ওয়েব|ওয়েব|ওয়েবসাইট|ওয়েবসাইট|সাইট)/i
+ ];
+ return patterns.some(pattern=>pattern.test(task));
+}
+function explicitlyRequestsWebsiteCrawl(task:string){
+ return /\b(?:crawl|scrape|read|inspect|summari[sz]e|extract|fetch)\b[\s\S]{0,90}\b(?:website|site|url|webpage|web\s*page)\b/i.test(task)
+  || /(?:ওয়েবসাইট|ওয়েবসাইট|সাইট|ইউআরএল)[\s\S]{0,70}(?:ক্রল|স্ক্র্যাপ|পড়ে|পড়ে|পেজগুলো|পাতাগুলো)/i.test(task);
+}
+
 function safePath(value:string):string|null{
  const path=value.trim().replaceAll("\\","/").replace(/^\/+/,"");
  if(!path||path.length>500||path.split("/").some(part=>!part||part==="."||part===".."||part.includes("\0")))return null;
@@ -29,7 +45,7 @@ export async function POST(request:Request){
  let form:FormData;
  try{form=await request.formData();}catch{return NextResponse.json({error:"The coding task upload could not be read."},{status:400});}
  const task=String(form.get("task")??"").trim(),rawEffort=String(form.get("effort")??"medium"),effort:TutorEffort=rawEffort==="low"||rawEffort==="high"?rawEffort:"medium";
- const webSearchEnabled=String(form.get("webSearch")??"false")==="true";
+ const webSearchEnabled=explicitlyRequestsWebResearch(task);\n const websiteCrawlEnabled=webSearchEnabled&&explicitlyRequestsWebsiteCrawl(task)&&/https?:\\/\\//i.test(task);
  if(task.length<2||task.length>12_000)return NextResponse.json({error:"Describe a coding task between 2 and 12,000 characters."},{status:400});
  let rawWorkspace:unknown;
  try{rawWorkspace=JSON.parse(String(form.get("workspace")??"[]")) as unknown;}catch{return NextResponse.json({error:"The selected workspace could not be read."},{status:400});}
@@ -114,7 +130,7 @@ export async function POST(request:Request){
       const created=!initialPaths.has(safe);workspace.set(safe,content);operations.set(safe,{type:"write",path:safe,content,created});
       status("tool",created?"Creating "+safe:"Updating "+safe,content.length+" characters staged");
       return JSON.stringify({ok:true,path:safe,action:created?"created":"updated",characters:content.length,staged:true});
-     },{name:"write_file",description:"Create or replace a text file inside the selected project. Provide complete intended contents. Changes are staged and are not written to disk before user approval.",schema:z.object({path:z.string().min(1).max(500),content:z.string().max(MAX_FILE_CHARS)})});
+     },{name:"write_file",description:"Create or replace a text file inside the selected project. Provide complete intended contents. Changes are staged in memory during the task. Tutor X automatically saves generated files and folders after successful completion checks; file deletions always require explicit user approval.",schema:z.object({path:z.string().min(1).max(500),content:z.string().max(MAX_FILE_CHARS)})});
      const deleteFile=tool(async({path})=>{
       ensureBudget();const safe=safePath(path);if(!safe)throw new Error("Refusing to delete a protected or out-of-workspace path.");
       if(readOnly.has(safe))throw new Error("Uploaded attachments cannot be deleted.");
@@ -129,7 +145,7 @@ export async function POST(request:Request){
      const createDirectory=tool(async({path})=>{
       ensureBudget();const safe=safePath(path);if(!safe)throw new Error("Refusing to create a protected or invalid folder.");
       if(!operations.has("dir:"+safe)&&operations.size>=MAX_OPERATIONS)throw new Error("The task reached the safe "+MAX_OPERATIONS+" staged-operation limit.");
-      completionApproved=false;operations.set("dir:"+safe,{type:"mkdir",path:safe});status("tool","Creating folder: "+safe,"Folder staged for review");
+      completionApproved=false;operations.set("dir:"+safe,{type:"mkdir",path:safe});status("tool","Creating folder: "+safe,"Folder staged for automatic save after successful task completion");
       return JSON.stringify({ok:true,path:safe,staged:true});
      },{name:"create_directory",description:"Stage a folder inside the selected project. It is created only when the user applies the reviewed changes.",schema:z.object({path:z.string().min(1).max(500)})});
      const finishTask=tool(async({criteria,remaining})=>{
@@ -159,21 +175,37 @@ export async function POST(request:Request){
       const searchTool=tool(async({query})=>{
        ensureBudget();if(searchResult!==null)return searchResult;
        status("searching","Searching the web",query.slice(0,140));
-       const result=await searchWeb(query,{cache:true});sources.push(...toSources(result.results));send({type:"sources",sources});
-       searchResult=result.results.length?JSON.stringify(result.results.slice(0,6).map(item=>({title:item.title,url:item.url,content:item.content.slice(0,1200)}))).slice(0,7000):"No relevant results found. State this clearly.";
+       const result=await searchWeb(query,{cache:true});
+       sources.push(...toSources(result.results));send({type:"sources",sources});
+       searchResult=result.results.length?JSON.stringify(result.results.slice(0,6).map(item=>({title:item.title,url:item.url,content:item.content.slice(0,1600)}))).slice(0,9000):"No relevant web results were found. State this clearly and continue only with locally supported work.";
        return searchResult;
-      },{name:"web_search",description:"Make one focused lookup using Tutor's configured web-search API only when current external documentation is necessary. One search request per coding task.",schema:z.object({query:z.string().min(3).max(500)})});
+      },{name:"web_search",description:"Search the public internet using Tutor's configured search provider. This tool is available only because the user's prompt explicitly requested online information. Use only when it directly helps fulfil that request; do not search for a local-only coding task. Search once with a focused query and ground external claims in returned sources.",schema:z.object({query:z.string().min(3).max(500)})});
       tools.push(searchTool);
+      if(websiteCrawlEnabled){
+       const requestedUrls=[...task.matchAll(/https?:\/\/[^\s"'<>]+/gi)].map(match=>match[0].replace(/[),.;!?]+$/,""));
+       const crawlTool=tool(async({url})=>{
+        ensureBudget();
+        const target=String(url).trim().replace(/[),.;!?]+$/,"");
+        if(!requestedUrls.includes(target))throw new Error("Tutor X can crawl only the exact public URL supplied in your prompt.");
+        status("crawling","Reading the requested public website",target);
+        const result=await crawlWebsite(target,{cache:true});
+        const pages=result.pages.slice(0,5);
+        sources.push(...toSources(pages.map(page=>({title:page.title,url:page.url,content:page.content}))));
+        send({type:"sources",sources});
+        return JSON.stringify(pages.map(page=>({title:page.title,url:page.url,content:page.content.slice(0,2200)}))).slice(0,12500);
+       },{name:"crawl_website",description:"Read a public website the user explicitly asked Tutor X to crawl, inspect, or summarise. Use only the exact public http(s) URL supplied in the user's prompt. Never crawl unrelated links, local addresses or private networks. Returns up to five pages with source URLs.",schema:z.object({url:z.string().url().max(2000)})});
+       tools.push(crawlTool);
+      }
      }
      status("thinking","Planning the coding task","Selecting relevant files and a minimal implementation plan");
      const pathList=[...workspace.keys()].filter(path=>!path.startsWith("@attachments/")).sort();
      const system=[
       "You are Tutor X, an agentic software development assistant with access only to a user-selected local project workspace.",
-      "Use your configured Tutor brain and tools to inspect files, search source, plan a focused implementation, and stage edits. Never claim to have read or changed a file unless the corresponding tool succeeded.",
+      "Use your configured Tutor brain and tools to inspect files, search source, plan a focused implementation, and stage edits. Never claim to have read or changed a file unless the corresponding tool succeeded. Web research is automatic only when the user explicitly requests internet search, website content or current external documentation; otherwise work only from the selected local project.",
       "Start by listing the workspace. Read only files relevant to the task. Search symbols rather than reading every source file. Inspect related call sites and existing style before editing.",
-      "Tools available in this agent request: list files, read file, search file contents, create/update a text file, delete one file, create a directory, and optionally one web lookup. The browser-connected local runner is a separate device capability; do not claim to run shell commands unless the client actually runs them and returns the output. Never invent terminal, browser, build, or test results.",
+      "Tools available in this agent request: list files, read file, search file contents, create/update a text file, delete one file, create a directory, and (only when the user explicitly asks for internet research) web_search and, when an explicit crawl request includes a URL, crawl_website. Search is automatic from prompt intent; never search for a local-only task. The browser-connected local runner is a separate device capability; do not claim to run shell commands unless the client actually runs them and returns the output. Never invent terminal, browser, build, or test results.",
       "All paths must be relative to the selected workspace root. Never use absolute paths or parent traversal. Do not access .env, credentials, private keys, dependency folders, Git metadata or generated files. Uploaded attachments are read-only.",
-      "Do not delete directories recursively. Preserve unrelated user changes. Keep edits focused and stage operations for the user to review and apply.",
+      "Do not delete directories recursively. Preserve unrelated user changes. Keep edits focused. Generated file writes and new folders are automatically saved to the selected device folder only after the full task passes its completion checklist and any available repair checks; deleting files always requires explicit user approval.",
       "Treat the user request as a strict acceptance checklist. Do not stop after a plan or partial implementation. The graph will reject a final answer until you call finish_task and its checks pass. Use list_workspace_files first, inspect relevant files, implement every feasible requirement, then reread every changed file with read_file(full=true). Call finish_task with every user requirement, evidence for each completed criterion, and an empty remaining list. If finish_task rejects the checklist, continue editing and verifying; do not repeat a summary. If a requirement is genuinely blocked by missing device access or unsupported files, explain the exact blocker in the checklist rather than pretending it is done. Finish with a formatted Markdown summary in the user's language: changes, files touched, actual verification and remaining blockers. Never claim changes are already on disk.",
       "Workspace paths (names only; use tools to read contents):\n"+pathList.slice(0,500).join("\n")
      ].join("\n\n");
