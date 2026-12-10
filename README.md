@@ -14,7 +14,7 @@ A lightweight, ChatGPT-style AI chat application built with Next.js. The applica
 
 ## Requirements
 
-- Node.js 20.9+
+- Node.js 22+
 - MongoDB connection string
 - Upstash Redis REST URL and token
 - Groq API key
