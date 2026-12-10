@@ -44,21 +44,28 @@ export default function ResponsivePopover<T extends HTMLElement>({
         if(!anchor||!panel)return;
 
         const rect=anchor.getBoundingClientRect();
-        const viewportWidth=document.documentElement.clientWidth||window.innerWidth;
-        const viewportHeight=window.innerHeight;
+        const viewport=window.visualViewport;
+        const viewportWidth=viewport?.width??document.documentElement.clientWidth??window.innerWidth;
+        const viewportHeight=viewport?.height??window.innerHeight;
+        const viewportLeft=viewport?.offsetLeft??0;
+        const viewportTop=viewport?.offsetTop??0;
         const margin=12;
         const gap=9;
         const width=Math.max(160,Math.min(288,viewportWidth-margin*2));
-        const left=Math.max(margin,Math.min(rect.left,viewportWidth-width-margin));
-        const spaceAbove=Math.max(0,rect.top-margin-gap);
-        const spaceBelow=Math.max(0,viewportHeight-rect.bottom-margin-gap);
+        const minLeft=viewportLeft+margin;
+        const maxLeft=viewportLeft+viewportWidth-width-margin;
+        const left=Math.max(minLeft,Math.min(rect.left,maxLeft));
+        const minTop=viewportTop+margin;
+        const maxBottom=viewportTop+viewportHeight-margin;
+        const spaceAbove=Math.max(0,rect.top-minTop-gap);
+        const spaceBelow=Math.max(0,maxBottom-rect.bottom-gap);
         const openAbove=spaceAbove>=spaceBelow||spaceBelow<220;
         const available=Math.max(120,openAbove?spaceAbove:spaceBelow);
         const maxHeight=Math.min(420,available);
         const panelHeight=Math.min(panel.scrollHeight||260,maxHeight);
         const top=openAbove
-          ?Math.max(margin,rect.top-gap-panelHeight)
-          :Math.min(viewportHeight-panelHeight-margin,rect.bottom+gap);
+          ?Math.max(minTop,rect.top-gap-panelHeight)
+          :Math.min(maxBottom-panelHeight,rect.bottom+gap);
 
         setPosition({
           top,
@@ -91,6 +98,8 @@ export default function ResponsivePopover<T extends HTMLElement>({
     if(panelRef.current)observer?.observe(panelRef.current);
     window.addEventListener("resize",update);
     window.addEventListener("scroll",update,true);
+    window.visualViewport?.addEventListener("resize",update);
+    window.visualViewport?.addEventListener("scroll",update);
     document.addEventListener("pointerdown",onPointerDown);
     document.addEventListener("keydown",onKeyDown);
 
@@ -100,6 +109,8 @@ export default function ResponsivePopover<T extends HTMLElement>({
       observer?.disconnect();
       window.removeEventListener("resize",update);
       window.removeEventListener("scroll",update,true);
+      window.visualViewport?.removeEventListener("resize",update);
+      window.visualViewport?.removeEventListener("scroll",update);
       document.removeEventListener("pointerdown",onPointerDown);
       document.removeEventListener("keydown",onKeyDown);
     };
