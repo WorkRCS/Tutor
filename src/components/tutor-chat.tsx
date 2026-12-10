@@ -521,7 +521,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     const assistant:UiMessage={id:crypto.randomUUID(),role:"assistant",content:"",createdAt:new Date().toISOString(),pending:true};
     const imageConversationId=conversationId||crypto.randomUUID();
     setConversationId(imageConversationId);if(!incognito)syncConversationUrl(imageConversationId);
-    setMessages(current=>[...(editedBase??current),user,assistant]);setInput("");setEditingMessageId(null);setImageMode(false);setImageGenerating(true);setBusy(true);setNotice("");
+    setMessages(current=>[...current,user,assistant]);setInput("");setImageMode(false);setImageGenerating(true);setBusy(true);setNotice("");
     const selectedImageFiles=[...files];setFiles([]);setImageProgress(4);
     const promptLower=prompt.toLowerCase();
     setImageAspect(/poster|পোস্টার|portrait|পোর্ট্রেট|cover/.test(promptLower)?"2 / 3":/thumbnail|থাম্বনেইল|youtube|banner|ব্যানার|landscape/.test(promptLower)?"16 / 9":/story|reel|9:16|vertical/.test(promptLower)?"4 / 7":/4:5|instagram post/.test(promptLower)?"4 / 5":"1 / 1");
@@ -631,7 +631,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     const selected=[...files];
     const user:UiMessage={id:crypto.randomUUID(),role:"user",content:text,createdAt:new Date().toISOString(),attachments:selected.map(file=>({name:file.name,type:file.type,size:file.size}))};
     const assistant:UiMessage={id:crypto.randomUUID(),role:"assistant",content:"",createdAt:new Date().toISOString(),pending:true,sources:[]};
-    setMessages(current=>[...current,user,assistant]);setInput("");
+    setMessages(current=>[...(editedBase??current),user,assistant]);setInput("");setEditingMessageId(null);
     if(textareaRef.current)textareaRef.current.style.height="auto";
     try{
       let finalText=text;
