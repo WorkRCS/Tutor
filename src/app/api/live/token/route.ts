@@ -48,7 +48,7 @@ export async function POST(request:Request){
       ...available.filter(model=>!excluded.has(model))
     ]));
     const fallbackCandidates=candidates.length?candidates:preferred.filter(model=>!excluded.has(model));
-    if(!fallbackCandidates.length)return NextResponse.json({error:"No additional live voice model is available. Check the Gemini Live model access in your Google AI project."},{status:503});
+    if(!fallbackCandidates.length)return NextResponse.json({error:"No additional Tutor voice option is currently available. Check the server connection settings."},{status:503});
 
     const ai=new GoogleGenAI({apiKey,httpOptions:{apiVersion:"v1beta"}});
     let lastError:unknown;
@@ -83,7 +83,7 @@ export async function POST(request:Request){
         if(!modelUnavailable(error))break;
       }
     }
-    throw lastError??new Error("No available Gemini Live model accepted the session.");
+    throw lastError??new Error("No available Tutor voice option accepted the session.");
   }catch(error){
     logTutorError(diagnosticId,"Live voice",error);
     return NextResponse.json({error:safeTutorError(error,"Live voice",diagnosticId),diagnosticId},{status:503});
