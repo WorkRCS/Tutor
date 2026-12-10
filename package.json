@@ -16,7 +16,6 @@
     "@tavily/core": "^1.1.0",
     "@upstash/redis": "^1.36.0",
     "groq-sdk": "^0.34.0",
-    "langchain": "^1.0.0",
     "lucide-react": "^0.468.0",
     "mammoth": "^1.10.0",
     "mongodb": "^6.20.0",
