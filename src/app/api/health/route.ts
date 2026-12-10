@@ -79,7 +79,7 @@ async function checkGeminiCapability(preferred:string,id:string,label:string,met
       .map(model=>String(model.name).replace(/^models\//,""));
     const ordered=Array.from(new Set([preferred,...(method==="bidiGenerateContent"?["gemini-4-live","gemini-3.8-live"]:["gemini-4-flash","gemini-3.8-flash"])].filter(Boolean)));
     const selected=ordered.find(model=>available.includes(model))??(method==="bidiGenerateContent"
-      ?available.find(model=>/live/i.test(model)&&!/translate|transcribe/i.test(model))
+      ?available.find(model=>!/translate|transcribe/i.test(model))
       :available.find(model=>!/embedding|image|audio|tts|live|transcribe/i.test(model)));
     if(!selected)return {id,label,status:"error",message:"Gemini key is accepted, but no model with "+method+" capability is currently listed."};
     return {id,label,status:"connected",message:"Automatic model selection is ready: "+selected+"."};
