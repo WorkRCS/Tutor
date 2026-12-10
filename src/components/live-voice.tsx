@@ -11,7 +11,9 @@ type Props={incognito:boolean;onClose:()=>void;onHistorySaved?:()=>void};
 type LiveSession=Awaited<ReturnType<InstanceType<typeof GoogleGenAI>["live"]["connect"]>>;
 type TranscriptLine={id:string;role:ChatRole;content:string;saved:boolean};
 type LiveToolCall={id?:string;name?:string;args?:Record<string,unknown>};
-const VOICES=[["Zephyr","Bright"],["Puck","Upbeat"],["Charon","Informative"],["Kore","Firm"],["Fenrir","Excitable"],["Leda","Youthful"],["Orus","Firm"],["Aoede","Breezy"],["Callirrhoe","Easy-going"],["Autonoe","Bright"],["Enceladus","Breathy"],["Iapetus","Clear"],["Umbriel","Easy-going"],["Algieba","Smooth"],["Despina","Smooth"],["Erinome","Clear"],["Algenib","Gravelly"],["Rasalgethi","Informative"],["Laomedeia","Upbeat"],["Achernar","Soft"],["Alnilam","Firm"],["Schedar","Even"],["Gacrux","Mature"],["Pulcherrima","Forward"],["Achird","Friendly"],["Zubenelgenubi","Casual"],["Vindemiatrix","Gentle"],["Sadachbia","Lively"],["Sadaltager","Knowledgeable"],["Sulafat","Warm"]] as const;
+const VOICES=[["Zephyr","Bright","Bright"],["Puck","Playful","Upbeat"],["Charon","Measured","Informative"],["Kore","Calm","Firm"],["Fenrir","Expressive","Energetic"],["Leda","Youthful","Youthful"],["Orus","Confident","Firm"],["Aoede","Breezy","Breezy"],["Callirrhoe","Easy-going","Easy-going"],["Autonoe","Bright 2","Bright"],["Enceladus","Breathy","Breathy"],["Iapetus","Clear","Clear"],["Umbriel","Relaxed","Easy-going"],["Algieba","Smooth","Smooth"],["Despina","Smooth 2","Smooth"],["Erinome","Clear 2","Clear"],["Algenib","Deep","Gravelly"],["Rasalgethi","Informative","Informative"],["Laomedeia","Upbeat 2","Upbeat"],["Achernar","Soft","Soft"],["Alnilam","Firm","Firm"],["Schedar","Even","Even"],["Gacrux","Mature","Mature"],["Pulcherrima","Forward","Forward"],["Achird","Friendly","Friendly"],["Zubenelgenubi","Casual","Casual"],["Vindemiatrix","Gentle","Gentle"],["Sadachbia","Lively","Lively"],["Sadaltager","Knowledgeable","Knowledgeable"],["Sulafat","Warm","Warm"]] as const;
+
+function voiceLabel(id:string){return VOICES.find(([name])=>name===id)?.[1]??"Selected voice";}
 
 function downsample(input:Float32Array,sourceRate:number,targetRate:number){
   if(targetRate>=sourceRate)return input;
@@ -127,7 +129,7 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
       previewSessionRef.current=previewSession;
       previewSession.sendClientContent({turns:[{role:"user",parts:[{text:"Say: Hello, this is Tutor. How can I help you today?"}]}],turnComplete:true});
     }catch(caught){
-      setNotice(caught instanceof Error?caught.message:"Voice preview failed.");
+      setNotice("Tutor could not preview this voice. Please try another option.");
       setPreviewingVoice(false);
       previewSessionRef.current?.close();previewSessionRef.current=null;
       await previewContextRef.current?.close();previewContextRef.current=null;
@@ -419,10 +421,10 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
         </div>
         <div className="flex items-center gap-2">
           <div className="relative">
-            <button onClick={()=>setVoiceMenuOpen(value=>!value)} className="live-control-button flex items-center gap-2 rounded-full px-3 py-2 text-[11px]" aria-expanded={voiceMenuOpen}><Volume2 size={14}/><span>{voiceName}</span><ChevronDown size={13}/></button>
+            <button onClick={()=>setVoiceMenuOpen(value=>!value)} className="live-control-button flex items-center gap-2 rounded-full px-3 py-2 text-[11px]" aria-expanded={voiceMenuOpen}><Volume2 size={14}/><span>{voiceLabel(voiceName)}</span><ChevronDown size={13}/></button>
             {voiceMenuOpen&&<div className="tutor-scroll-popup absolute right-0 top-11 z-[90] max-h-72 w-64 overflow-y-auto rounded-2xl border border-white/15 bg-[#171e2b] p-2 shadow-2xl">
               <p className="px-2 py-2 text-[10px] uppercase tracking-widest text-white/45">Choose a voice · save for next session</p>
-              {VOICES.map(([name,style])=><button key={name} onClick={()=>saveVoiceChoice(name)} className={"flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-xs transition "+(voiceName===name?"bg-white/10 text-white":"text-white/65 hover:bg-white/5")}><span>{name}</span><span className="text-[10px] text-white/40">{style}</span></button>)}
+              {VOICES.map(([name,label,style])=><button key={name} onClick={()=>saveVoiceChoice(name)} className={"flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-xs transition "+(voiceName===name?"bg-white/10 text-white":"text-white/65 hover:bg-white/5")}><span>{label}</span><span className="text-[10px] text-white/40">{style}</span></button>)}
               <div className="sticky bottom-0 border-t border-white/10 bg-[#171e2b] p-2"><button onClick={()=>void previewVoice()} disabled={previewingVoice} className="flex w-full items-center justify-center gap-2 rounded-xl bg-white px-3 py-2.5 text-xs font-medium text-black disabled:opacity-50"><Play size={13}/>{previewingVoice?"Playing preview…":"Preview selected voice"}</button></div>
             </div>}
           </div>
