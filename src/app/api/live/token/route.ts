@@ -65,11 +65,11 @@ export async function POST(request:Request){
                 inputAudioTranscription:{},
                 outputAudioTranscription:{},
                 speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName}}},
-                systemInstruction:"You are Tutor. Detect the language the person is currently using and reply in that same language and writing system. Do not switch languages unless requested. Keep answers concise by default, but expand when requested. Use web_search only for current facts or external verification. If the user shares files or a screen, analyse the supplied content and state uncertainty clearly.",
+                systemInstruction:"You are Tutor. Always use the same language and writing system as the person. Be concise but complete by default and expand only when requested. Format spoken answers naturally for the same language. For mathematical or scientific content, explain formulas, symbols and units clearly; use plain spoken notation naturally rather than reading markup. Use one focused web operation only when necessary; never repeat search. Continue and complete your answer after receiving results. Do not mention hidden models, providers, tools or infrastructure. When files or a screen are shared, explain the useful details and any uncertainty.",
                 tools:[{functionDeclarations:[{
                   name:"web_search",
-                  description:"Search the public web for recent facts, external verification, and source-backed answers. Call only when live web information is necessary.",
-                  parameters:{type:Type.OBJECT,properties:{query:{type:Type.STRING,description:"A concise search query"}},required:["query"]}
+                  description:"One web operation per user turn. Use search by default. Use extract only for one explicit URL, crawl only when asked to crawl a site, and research only when explicitly asked for deep research. Never repeat an operation in the same turn.",
+                  parameters:{type:Type.OBJECT,properties:{query:{type:Type.STRING,description:"A focused request"},mode:{type:Type.STRING,enum:["search","extract","crawl","research"]},url:{type:Type.STRING,description:"Exact website URL for extraction or crawl"}},required:["query"]}
                 }]}]
               }
             }
