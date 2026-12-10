@@ -8,7 +8,7 @@ A lightweight, ChatGPT-style AI chat application built with Next.js. The applica
 - Web search with live search/read activity and clickable source cards.
 - Image understanding through the configured vision model.
 - PDF, DOCX, TXT, Markdown and CSV attachments. Text PDFs are extracted before analysis; scanned PDFs can use the existing document-analysis integration.
-- Gemini Live one-to-one voice sessions using short-lived ephemeral tokens and the Live API v1beta protocol.
+- Gemini Live one-to-one voice sessions using short-lived, single-use session tokens and a bidirectional WebSocket connection.
 - MongoDB conversation history and Upstash Redis search caching.
 - Responsive mobile, tablet and desktop chat UI with compact-density and reduced-motion preferences.
 - In-app connection diagnostics for Groq, Tavily, Gemini, MongoDB and Upstash Redis.
@@ -36,7 +36,7 @@ npm run dev
 
 Open http://localhost:3000.
 
-Fill in the values in `.env.local`. Tutor discovers active Groq chat/vision models and Gemini chat, Live and GenerateContent capabilities at runtime. Model IDs are optional preferences, not required environment variables. Normal chat can fail over between compatible Groq and Gemini models before any response text is sent. `gemini-4-live` is the default Live preference; Gemini 3.8 Live remains a fallback when the API key still exposes it. Never commit that file. Provider keys are only read by server-side modules; do not add `NEXT_PUBLIC_` to secret names.
+Fill in the values in `.env.local`. Tutor discovers active Groq chat/vision models and Gemini chat, Live and GenerateContent capabilities at runtime. Model IDs are optional preferences, not required environment variables. Normal chat can fail over between compatible Groq and Gemini models before any response text is sent. Live voice uses the app's server-selected default; the model and voice implementation remain hidden from the chat interface. Never commit that file. Provider keys are only read by server-side modules; do not add `NEXT_PUBLIC_` to secret names.
 
 ## Environment
 
