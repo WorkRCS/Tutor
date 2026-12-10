@@ -38,7 +38,7 @@ export async function POST(request:Request){
   const diagnosticId=crypto.randomUUID().slice(0,8);
   try{
     const apiKey=requireEnv(env.geminiApiKey,"GEMINI_API_KEY");
-    const body=await request.json().catch(()=>({})) as {excludeModels?:unknown;voiceName?:unknown};
+    const body=await request.json().catch(()=>({})) as {excludeModels?:unknown;voiceName?:unknown;thinking?:unknown;webSearch?:unknown};
     const voiceName=typeof body.voiceName==="string"&&LIVE_VOICES.includes(body.voiceName)?body.voiceName:"Kore";
     const thinking=body.thinking!==false;
     const webSearch=body.webSearch===true;

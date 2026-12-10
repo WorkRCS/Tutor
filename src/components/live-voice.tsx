@@ -134,7 +134,7 @@ export default function LiveVoice({incognito,thinkingEnabled,webSearchEnabled,on
       previewSessionRef.current?.close();previewSessionRef.current=null;
       await previewContextRef.current?.close();previewContextRef.current=null;
     }
-  },[previewingVoice,voiceName]);
+  },[previewingVoice,voiceName,thinkingEnabled]);
   const persistTranscript=useCallback((role:ChatRole,content:string,attachments?:ChatAttachment[])=>{
     const value=content.trim();
     if(!value&&!attachments?.length)return;
@@ -352,7 +352,7 @@ export default function LiveVoice({incognito,thinkingEnabled,webSearchEnabled,on
       setError("Tutor could not start the voice session. Check the connection and service settings.");
       setActivity("Connection failed");
     }finally{setConnecting(false);}
-  },[flushPendingTranscripts,handleToolCall,incognito,persistTranscript,playPcm,voiceName]);
+  },[flushPendingTranscripts,handleToolCall,incognito,persistTranscript,playPcm,thinkingEnabled,webSearchEnabled,voiceName]);
 
   const toggleMute=()=>{mutedRef.current=!mutedRef.current;setMuted(mutedRef.current);};
   useEffect(()=>()=>{if(previewTimerRef.current)clearTimeout(previewTimerRef.current);previewSessionRef.current?.close();void previewContextRef.current?.close();if(attachmentPreviewRef.current)URL.revokeObjectURL(attachmentPreviewRef.current);},[]);

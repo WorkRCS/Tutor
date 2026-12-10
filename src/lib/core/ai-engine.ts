@@ -59,6 +59,7 @@ export async function getAIEngineCandidates(thinking=true):Promise<TutorModelCan
   const groqApiKey=env.groqApiKey;
   const geminiApiKey=env.geminiApiKey;
   const groqPreferred=Array.from(new Set([env.groqModel,...GROQ_CHAT_FALLBACKS].filter(Boolean)));
+  if(!thinking)groqPreferred.sort((a,b)=>Number(/qwen3/i.test(b))-Number(/qwen3/i.test(a)));
   const geminiPreferred=Array.from(new Set([env.geminiChatModel,env.geminiDocumentModel,...GEMINI_CHAT_FALLBACKS].filter(Boolean)));
   let groqModels:string[]=[];
   let geminiModels:string[]=[];

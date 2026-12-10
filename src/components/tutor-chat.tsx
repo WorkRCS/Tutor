@@ -103,7 +103,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
         setReduceMotion(localStorage.getItem("tutor:reduce-motion")==="true");
       }catch{}
     });
-    if(window.matchMedia("(max-width: 1023px)").matches)setSidebarOpen(false);
+    queueMicrotask(()=>{if(active&&window.matchMedia("(max-width: 1023px)").matches)setSidebarOpen(false);});
     return ()=>{active=false;};
   },[]);
   useEffect(()=>{
