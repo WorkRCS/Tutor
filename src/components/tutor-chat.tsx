@@ -299,11 +299,11 @@ export default function TutorChat(){
     {sidebarOpen&&<button className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={()=>setSidebarOpen(false)} aria-label="Close menu"/>}
     <aside className={"tutor-sidebar fixed inset-y-0 left-0 z-40 flex w-[min(86vw,320px)] flex-col border-r border-white/[0.07] bg-[#151515] transition-transform lg:static lg:w-[278px] lg:translate-x-0 "+(sidebarOpen?"translate-x-0":"-translate-x-full")}>
       <div className="flex h-16 items-center justify-between px-4">
-        <button onClick={newChat} className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-left hover:bg-white/[0.05]"><span className="flex h-8 w-8 items-center justify-center rounded-xl tutor-brand-mark bg-white text-black"><span className="text-lg font-semibold">T</span></span><span className="text-[17px] font-semibold tracking-tight">Tutor</span></button>
+        <button onClick={()=>newChat()} className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-left hover:bg-white/[0.05]"><span className="flex h-8 w-8 items-center justify-center rounded-xl tutor-brand-mark bg-white text-black"><span className="text-lg font-semibold">T</span></span><span className="text-[17px] font-semibold tracking-tight">Tutor</span></button>
         <button onClick={()=>setSidebarOpen(false)} className="rounded-lg p-2 text-neutral-500 hover:bg-white/[0.06] lg:hidden" aria-label="Close sidebar"><X size={17}/></button>
-        <button onClick={newChat} className="hidden rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06] lg:block" aria-label="New chat"><MessageSquarePlus size={18}/></button>
+        <button onClick={()=>newChat()} className="hidden rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06] lg:block" aria-label="New chat"><MessageSquarePlus size={18}/></button>
       </div>
-      <div className="px-3 pt-3"><button onClick={newChat} className="flex w-full items-center gap-3 rounded-xl bg-white/[0.06] px-3 py-3 text-sm font-medium transition hover:bg-white/[0.1]"><MessageSquarePlus size={17}/> New chat <span className="ml-auto text-[10px] text-neutral-500">⌘ K</span></button></div>
+      <div className="px-3 pt-3"><button onClick={()=>newChat()} className="flex w-full items-center gap-3 rounded-xl bg-white/[0.06] px-3 py-3 text-sm font-medium transition hover:bg-white/[0.1]"><MessageSquarePlus size={17}/> New chat <span className="ml-auto text-[10px] text-neutral-500">⌘ K</span></button></div>
       <div className="mt-6 flex min-h-0 flex-1 flex-col px-3">
         <button onClick={()=>setHistoryOpen(value=>!value)} className="flex items-center justify-between px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-neutral-500"><span>Recent chats</span>{historyOpen?<ChevronDown size={13}/>:<ChevronRight size={13}/>}</button>
         {historyOpen&&<div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
