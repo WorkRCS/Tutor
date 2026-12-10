@@ -1,7 +1,7 @@
 "use client";
 import {memo,useCallback,useEffect,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import Image from "next/image";
-import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,ChevronUp,FileSearch,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,PenLine,Plus,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,EyeOff,PanelLeftClose,PanelLeftOpen,VenetianMask,AppWindow,Monitor,Sun,Moon,ImagePlus} from "lucide-react";
+import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,ChevronUp,FileSearch,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,PenLine,Plus,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,EyeOff,PanelLeftClose,PanelLeftOpen,VenetianMask,AppWindow,Monitor,Sun,Moon,ImagePlus,AlignJustify,Accessibility} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import TutorMarkdown from "@/components/tutor-markdown";
 import type {ChatMessage,ChatSource} from "@/lib/types";
@@ -695,7 +695,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     <section className="relative flex min-w-0 flex-1 flex-col">
       <header className="tutor-header tutor-topbar flex h-14 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 sm:px-5">
         <div className="flex items-center gap-2"><button onClick={()=>setSidebarOpen(true)} className="tutor-mobile-sidebar-toggle tutor-icon-button rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06] lg:hidden" aria-label="Open sidebar" title="Open sidebar"><Menu size={18}/></button><span className="text-sm font-medium text-neutral-200">Tutor</span>{incognito&&<span className="ml-1 flex items-center gap-1.5 rounded-full border border-white/10 px-2 py-1 text-[10px] text-neutral-300"><VenetianMask size={12}/> Private</span>}</div>
-        <div className="flex items-center gap-1">{!isStandalone&&<button onClick={()=>void installApp()} className="rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06] hover:text-white" aria-label="Install Tutor app" title="Install Tutor app"><AppWindow size={18}/></button>}<button onClick={toggleIncognito} className={"rounded-lg p-2 transition "+(incognito?"bg-white/10 text-white":"text-neutral-400 hover:bg-white/[0.06] hover:text-white")} aria-label={incognito?"Exit private chat":"Start private chat"} title={incognito?"Exit private chat":"New private chat"}><VenetianMask size={18}/></button></div>
+        <div className="flex items-center gap-1">{!isStandalone&&<button onClick={()=>void installApp()} className="rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06] hover:text-white" aria-label="Install Tutor app" title="Install Tutor app"><Download size={18}/></button>}<button onClick={toggleIncognito} className={"rounded-lg p-2 transition "+(incognito?"bg-white/10 text-white":"text-neutral-400 hover:bg-white/[0.06] hover:text-white")} aria-label={incognito?"Exit private chat":"Start private chat"} title={incognito?"Exit private chat":"New private chat"}><VenetianMask size={18}/></button></div>
       </header>
       <div className="chat-scroll tutor-chat-scroll min-h-0 flex-1 overflow-y-auto" ref={scrollRef} onScroll={event=>{const element=event.currentTarget;shouldStickToBottom.current=element.scrollHeight-element.scrollTop-element.clientHeight<120;}}>
         <div ref={messageContentRef} className={"tutor-chat-content mx-auto w-full max-w-3xl px-4 sm:px-6 "+(messages.length?"pb-10 pt-7":"flex min-h-full flex-col justify-center pb-20 pt-10")}>
@@ -832,11 +832,11 @@ export default function TutorChat({initialConversationId}:{initialConversationId
         <div className="tutor-settings-section space-y-2.5">
           <p className="tutor-settings-label px-1 text-xs font-medium text-neutral-400">Interface</p>
           <button className="tutor-setting-row w-full text-left" onClick={toggleCompact} aria-pressed={compactMode}>
-            <span className="flex items-start gap-3"><span className="mt-0.5 text-neutral-400"><MessageSquarePlus size={17}/></span><span><span className="block text-sm font-medium text-neutral-200">Compact chat</span><span className="mt-1 block text-xs text-neutral-500">Reduce message spacing and padding.</span></span></span>
+            <span className="flex items-start gap-3"><span className="mt-0.5 text-neutral-400"><AlignJustify size={17}/></span><span><span className="block text-sm font-medium text-neutral-200">Compact chat</span><span className="mt-1 block text-xs text-neutral-500">Reduce message spacing and padding.</span></span></span>
             <span className="tutor-switch shrink-0" data-active={compactMode}><span/></span>
           </button>
           <button className="tutor-setting-row w-full text-left" onClick={toggleReduceMotion} aria-pressed={reduceMotion}>
-            <span className="flex items-start gap-3"><span className="mt-0.5 text-neutral-400"><Sparkles size={17}/></span><span><span className="block text-sm font-medium text-neutral-200">Reduce motion</span><span className="mt-1 block text-xs text-neutral-500">Minimize transitions and animated effects.</span></span></span>
+            <span className="flex items-start gap-3"><span className="mt-0.5 text-neutral-400"><Accessibility size={17}/></span><span><span className="block text-sm font-medium text-neutral-200">Reduce motion</span><span className="mt-1 block text-xs text-neutral-500">Minimize transitions and animated effects.</span></span></span>
             <span className="tutor-switch shrink-0" data-active={reduceMotion}><span/></span>
           </button>
         </div>
