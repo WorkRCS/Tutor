@@ -25,7 +25,25 @@ export async function conversationsCollection():Promise<Collection<ConversationD
 export async function loadConversation(id:string){return (await conversationsCollection()).findOne<ConversationDocument>({id});}
 export async function appendConversationMessage(id:string,title:string,message:ChatMessage){
   const collection=await conversationsCollection();
-  await collection.updateOne({id},{$setOnInsert:{id,title,createdAt:new Date(),messages:[]},$set:{updatedAt:new Date(),title},$push:{messages:message}},{upsert:true});
+  const now = new Date();
+  await collection.updateOne(
+    { id },
+    [{
+      $set: {
+        id: { $ifNull: ["$id", { $literal: id }] },
+        title: { $literal: title },
+        createdAt: { $ifNull: ["$createdAt", now] },
+        updatedAt: now,
+        messages: {
+          $concatArrays: [
+            { $ifNull: ["$messages", []] },
+            [{ $literal: message }]
+          ]
+        }
+      }
+    }],
+    { upsert: true }
+  );
 }
 export async function listConversations(limit=40){
   return (await conversationsCollection()).find({}, {projection:{id:1,title:1,createdAt:1,updatedAt:1}}).sort({updatedAt:-1}).limit(limit).toArray();
