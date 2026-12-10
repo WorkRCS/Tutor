@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useMemo,useRef,useState,type UIEvent} from "react";
+import {isTutorXDirectoryHandle,loadTutorXSession,saveTutorXSession,type TutorXLocalSession} from "@/lib/client/tutorx-session";
 import TutorMarkdown from "@/components/tutor-markdown";
 import hljs from "highlight.js/lib/common";
 import Image from "next/image";
@@ -23,7 +24,7 @@ type AgentMessage={id:string;role:"user"|"assistant";content:string};
 type AgentStep={id:string;label:string;detail?:string;kind:string;status:"active"|"complete"|"error"};
 type FileLike={kind:"file";name:string;getFile:()=>Promise<File>;createWritable:()=>Promise<{write:(value:string)=>Promise<void>;close:()=>Promise<void>}>};
 type DirectoryLike={kind:"directory";name:string;entries:()=>AsyncIterable<[string,DirectoryLike|FileLike]>;getDirectoryHandle:(name:string,options?:{create?:boolean})=>Promise<DirectoryLike>;getFileHandle:(name:string,options?:{create?:boolean})=>Promise<FileLike>;removeEntry:(name:string,options?:{recursive?:boolean})=>Promise<void>};
-type Props={onExit:()=>void;theme:"system"|"light"|"dark";onToggleTheme:()=>void;onOpenLive:()=>void;liveOpen:boolean;onCloseLive:()=>void;webSearchEnabled:boolean;thinkingEnabled:boolean};
+type Props={onExit:()=>void;theme:"system"|"light"|"dark";onToggleTheme:()=>void;onOpenLive:()=>void;liveOpen:boolean;onCloseLive:()=>void;thinkingEnabled:boolean};
 type LocalTestResult={script:string;ok:boolean;exitCode:number;output:string};
 
 
@@ -141,9 +142,9 @@ function virtualChanges(files:WorkspaceFile[],ops:Operation[]){const map=new Map
 function sizeText(size:number){return size<1024?size+" B":size<1048576?(size/1024).toFixed(1)+" KB":(size/1048576).toFixed(1)+" MB";}
 
 export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liveOpen,onCloseLive,webSearchEnabled,thinkingEnabled}:Props){
- const root=useRef<DirectoryLike|null>(null),recorder=useRef<MediaRecorder|null>(null),media=useRef<MediaStream|null>(null),chunks=useRef<Blob[]>([]),uploadRef=useRef<HTMLInputElement>(null),taskInputRef=useRef<HTMLTextAreaElement>(null),previewFrame=useRef<HTMLIFrameElement|null>(null),speechRecognition=useRef<SpeechRecognitionLike|null>(null),dictationBase=useRef("");
- const [folder,setFolder]=useState(""),[files,setFiles]=useState<WorkspaceFile[]>([]),[activePath,setActivePath]=useState(""),[editor,setEditor]=useState(""),[ops,setOps]=useState<Operation[]>([]),[openTabs,setOpenTabs]=useState<string[]>([]),[editingFile,setEditingFile]=useState(false),[autoSave,setAutoSave]=useState(false),[dirtyPaths,setDirtyPaths]=useState<Set<string>>(()=>new Set()),[fileSaving,setFileSaving]=useState(false);
- const [filter,setFilter]=useState(""),[task,setTask]=useState(""),[effort,setEffort]=useState<"low"|"medium"|"high">("medium"),[search,setSearch]=useState(webSearchEnabled);
+ const root=useRef<DirectoryLike|null>(null),sessionHydrated=useRef(false),restoreStarted=useRef(false),sessionSnapshot=useRef<TutorXLocalSession|null>(null),recorder=useRef<MediaRecorder|null>(null),media=useRef<MediaStream|null>(null),chunks=useRef<Blob[]>([]),uploadRef=useRef<HTMLInputElement>(null),taskInputRef=useRef<HTMLTextAreaElement>(null),previewFrame=useRef<HTMLIFrameElement|null>(null),speechRecognition=useRef<SpeechRecognitionLike|null>(null),dictationBase=useRef("");
+ const [folder,setFolder]=useState(""),[files,setFiles]=useState<WorkspaceFile[]>([]),[activePath,setActivePath]=useState(""),[editor,setEditor]=useState(""),[ops,setOps]=useState<Operation[]>([]),[openTabs,setOpenTabs]=useState<string[]>([]),[editingFile,setEditingFile]=useState(false),[autoSave,setAutoSave]=useState(false),[dirtyPaths,setDirtyPaths]=useState<Set<string>>(()=>new Set()),[fileSaving,setFileSaving]=useState(false),[folderPermissionRequired,setFolderPermissionRequired]=useState(false),[restoringSession,setRestoringSession]=useState(true);
+ const [filter,setFilter]=useState(""),[task,setTask]=useState(""),[effort,setEffort]=useState<"low"|"medium"|"high">("medium");
  const [messages,setMessages]=useState<AgentMessage[]>([]),[steps,setSteps]=useState<AgentStep[]>([]),[sources,setSources]=useState<ChatSource[]>([]),[attachments,setAttachments]=useState<File[]>([]);
  const stepsRef=useRef<AgentStep[]>([]);
  const changeSteps=(update:AgentStep[]|((current:AgentStep[])=>AgentStep[]))=>{const next=typeof update==="function"?update(stepsRef.current):update;stepsRef.current=next;setSteps(next);};
@@ -214,6 +215,8 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
  const changedPaths=useMemo(()=>new Set(ops.map(op=>op.path)),[ops]);
  const summary=useMemo(()=>ops.reduce((acc,op)=>{acc[op.type]=(acc[op.type]??0)+1;return acc;},{} as Record<string,number>),[ops]);
  const hasPendingApply=ops.some(op=>op.type!=="write"||!op.saved);
+ const sessionHandle=root.current as (DirectoryLike&{queryPermission?:(descriptor:{mode:"readwrite"})=>Promise<PermissionState>;requestPermission?:(descriptor:{mode:"readwrite"})=>Promise<PermissionState>})|null;
+ sessionSnapshot.current=sessionHandle&&folder?{handle:sessionHandle,folder,activePath,openTabs,collapsedFolders:[...collapsedFolders],sideTab,mobileTab,rightTab,autoSave,files,operations:ops,messages,steps,sources,task,activeTaskId,testResults,updatedAt:Date.now()}:null;
 
  const scan=useCallback(async(handle:DirectoryLike):Promise<WorkspaceFile[]>=>{
   setScanning(true);
@@ -267,9 +270,66 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
   try{
    const picker=(window as unknown as {showDirectoryPicker?:(options:{mode:"readwrite"})=>Promise<DirectoryLike>}).showDirectoryPicker;
    if(!picker){setNotice("Folder read/write needs Chrome or Edge with File System Access support. Individual files can still be attached.");return;}
-   const handle=await picker({mode:"readwrite"});root.current=handle;setFolder(handle.name);setCollapsedFolders(new Set());setOps([]);setFiles([]);setMessages([]);setActivePath("");setEditor("");setOpenTabs([]);setEditingFile(false);setDirtyPaths(new Set());await scan(handle);
+   const handle=await picker({mode:"readwrite"});root.current=handle;setFolderPermissionRequired(false);setFolder(handle.name);setCollapsedFolders(new Set());setOps([]);setFiles([]);setMessages([]);setActivePath("");setEditor("");setOpenTabs([]);setEditingFile(false);setDirtyPaths(new Set());await scan(handle);
   }catch(error){if(error instanceof Error&&error.name==="AbortError")return;setNotice(error instanceof Error?error.message:"Folder access was not granted.");}
  },[scan]);
+ const restoreFolderAccess=useCallback(async()=>{
+  const handle=root.current as (DirectoryLike&{requestPermission?:(descriptor:{mode:"readwrite"})=>Promise<PermissionState>})|null;
+  if(!handle){void openFolder();return;}
+  try{
+   const permission=await handle.requestPermission?.({mode:"readwrite"});
+   if(permission!=="granted"){setFolderPermissionRequired(true);setNotice("Folder access was not granted. Your selected folder remains remembered.");return;}
+   setFolderPermissionRequired(false);
+   const loaded=await scan(handle);
+   const combined=virtualChanges(loaded,ops);
+   setFiles(combined);
+   const restoredPath=activePath&&combined.some(file=>file.path===activePath)?activePath:ops.find((op):op is Extract<Operation,{type:"write"}>=>op.type==="write")?.path??"";
+   setActivePath(restoredPath);setEditor(combined.find(file=>file.path===restoredPath)?.content??"");
+   setNotice("Reconnected to "+folder+". Your previous workspace is restored.");
+  }catch(error){setNotice(error instanceof Error?error.message:"Could not restore access to the selected folder.");}
+ },[openFolder,scan,ops,activePath,folder]);
+ const onLocationClick=()=>{if(folderPermissionRequired)void restoreFolderAccess();else void openFolder();};
+ useEffect(()=>{
+  if(restoreStarted.current)return;
+  restoreStarted.current=true;
+  let active=true;
+  void loadTutorXSession().then(async saved=>{
+   if(!active)return;
+   if(!saved||!isTutorXDirectoryHandle(saved.handle)){sessionHydrated.current=true;setRestoringSession(false);return;}
+   const handle=saved.handle as DirectoryLike&{queryPermission?:(descriptor:{mode:"readwrite"})=>Promise<PermissionState>;requestPermission?:(descriptor:{mode:"readwrite"})=>Promise<PermissionState>};
+   root.current=handle;setFolder(saved.folder||handle.name);setFolderPermissionRequired(true);
+   setActivePath(saved.activePath||"");setOpenTabs(Array.isArray(saved.openTabs)?saved.openTabs:[]);
+   setCollapsedFolders(new Set(Array.isArray(saved.collapsedFolders)?saved.collapsedFolders:[]));
+   setSideTab(saved.sideTab==="changes"||saved.sideTab==="history"?saved.sideTab:"files");
+   setMobileTab(saved.mobileTab==="files"||saved.mobileTab==="agent"?saved.mobileTab:"editor");
+   setRightTab(saved.rightTab==="browser"||saved.rightTab==="terminal"?saved.rightTab:"agent");setAutoSave(saved.autoSave===true);
+   const restoredFiles=Array.isArray(saved.files)?saved.files as WorkspaceFile[]:[];
+   const restoredOps=Array.isArray(saved.operations)?saved.operations as Operation[]:[];
+   setFiles(virtualChanges(restoredFiles,restoredOps));setOps(restoredOps);
+   setMessages(Array.isArray(saved.messages)?saved.messages as AgentMessage[]:[]);
+   changeSteps(Array.isArray(saved.steps)?saved.steps as AgentStep[]:[]);
+   setSources(Array.isArray(saved.sources)?saved.sources as ChatSource[]:[]);
+   setTask(typeof saved.task==="string"?saved.task:"");setActiveTaskId(typeof saved.activeTaskId==="string"?saved.activeTaskId:"");
+   setTestResults(Array.isArray(saved.testResults)?saved.testResults as LocalTestResult[]:[]);
+   const permission=await handle.queryPermission?.({mode:"readwrite"});
+   if(!active)return;
+   if(permission==="granted"){
+    const loaded=await scan(handle);if(!active)return;
+    const combined=virtualChanges(loaded,restoredOps);setFiles(combined);setFolderPermissionRequired(false);
+    const restoredPath=saved.activePath&&combined.some(file=>file.path===saved.activePath)?saved.activePath:restoredOps.find((op):op is Extract<Operation,{type:"write"}>=>op.type==="write")?.path??"";
+    setActivePath(restoredPath);setEditor(combined.find(file=>file.path===restoredPath)?.content??"");
+    setNotice("Restored your previous Tutor X project and workspace.");
+   }else setNotice("Your previous Tutor X project is remembered. Select its location chip to restore folder access.");
+   sessionHydrated.current=true;setRestoringSession(false);
+  }).catch(()=>{if(active){sessionHydrated.current=true;setRestoringSession(false);setNotice("The saved Tutor X session could not be restored. You can still open your project folder.");}});
+  return()=>{active=false;};
+ },[scan]);
+ useEffect(()=>{
+  if(!sessionHydrated.current||!root.current||!folder)return;
+  const timer=window.setTimeout(()=>{const snapshot=sessionSnapshot.current;if(snapshot)void saveTutorXSession(snapshot).catch(()=>{});},500);
+  return()=>window.clearTimeout(timer);
+ },[folder,activePath,openTabs,collapsedFolders,sideTab,mobileTab,rightTab,autoSave,files,ops,messages,steps,sources,task,activeTaskId,testResults]);
+ useEffect(()=>()=>{const snapshot=sessionSnapshot.current;if(snapshot)void saveTutorXSession(snapshot).catch(()=>{});},[]);
  useEffect(()=>()=>{try{speechRecognition.current?.abort();recorder.current?.stop();}catch{}media.current?.getTracks().forEach(track=>track.stop());},[]);
  useEffect(()=>{const receive=(event:MessageEvent)=>{const data=event.data as {source?:string;type?:string;detail?:Record<string,unknown>}|null;if(!data||data.source!=="tutorx-local-preview")return;const detail=data.detail??{};const line=data.type==="autofill-result"?"Auto-filled "+String(detail.filled??0)+" field(s); skipped "+String(detail.skipped??0)+".":data.type==="preview-ready"?"Browser preview ready: "+String(detail.title??detail.url??"loaded"):String(data.type??"browser event")+": "+String(detail.message??detail.url??"");if(line)setRunnerLogs(current=>[...current.slice(-80),line]);};window.addEventListener("message",receive);return()=>window.removeEventListener("message",receive);},[]);
 
@@ -388,7 +448,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
   finally{setRunnerBusy(false);}
  };
  const runAgentPass=async(prompt:string,snapshot:WorkspaceFile[],assistantId:string,filesToAttach:File[]=[],onProgress?:(operations:Operation[],content:string,error?:string)=>void):Promise<{operations:Operation[];content:string;error?:string}>=>{
-  const form=new FormData();form.set("task",prompt);form.set("effort",effort);form.set("webSearch",String(search));form.set("workspace",JSON.stringify(snapshot.map(file=>({path:file.path,content:file.content}))));filesToAttach.forEach(file=>form.append("attachments",file));
+  const form=new FormData();form.set("task",prompt);form.set("effort",effort);form.set("workspace",JSON.stringify(snapshot.map(file=>({path:file.path,content:file.content}))));filesToAttach.forEach(file=>form.append("attachments",file));
   const response=await fetch("/api/code-agent",{method:"POST",body:form});
   if(!response.ok||!response.body){const data=await response.json().catch(()=>({}));throw new Error(String(data.error??"The coding agent could not start."));}
   const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="",taskOperations:Operation[]=[],streamedContent="",streamError="";
@@ -425,7 +485,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
   return {operations:taskOperations,content:streamedContent,error:streamError||undefined};
  };
  const send=async()=>{
-  const prompt=task.trim();if(!prompt||busy)return;if(!root.current){setNotice("Open a project folder first. Reopen the selected folder if you loaded an older task from history.");return;}
+  const prompt=task.trim();if(!prompt||busy)return;if(!root.current||folderPermissionRequired){setNotice("Restore access to your selected project folder before starting a coding task.");return;}
   setBusy(true);setNotice("");setSources([]);
   const userId=crypto.randomUUID(),assistantId=crypto.randomUUID(),taskId=crypto.randomUUID(),initialSnapshot=virtualChanges(files,ops);
   const userMessage:AgentMessage={id:userId,role:"user",content:prompt};
@@ -567,10 +627,10 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
   <header className="code-topbar flex h-14 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-5">
    <div className="code-topbar-brand flex min-w-0 items-center gap-2.5"><button onClick={onExit} className="code-icon-button" aria-label="Back to Tutor"><ArrowLeft size={18}/></button><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-violet-400/15 text-violet-200"><Code2 size={17}/></span><div className="min-w-0"><p className="text-sm font-semibold">Tutor X</p><p className="truncate text-[10px] text-[var(--code-muted)]">Agentic code workspace</p></div></div>
    <div className="code-topbar-actions">
-    <button type="button" onClick={openFolder} disabled={scanning} className="code-location-button" title={folder?"Folder-relative path. Browsers do not expose the absolute device path. Click to choose another folder.":"Choose a device folder"} aria-label={folder?"Selected device location: "+[folder,activePath].filter(Boolean).join(" / ")+". Click to change folder.":"Choose a device folder"}>
+    <button type="button" onClick={onLocationClick} disabled={scanning||restoringSession} className="code-location-button" title={folderPermissionRequired?"Restore access to your remembered project folder.":"Folder-relative path. Browsers do not expose the absolute device path. Click to choose another folder."} aria-label={folder?"Selected device location: "+[folder,activePath].filter(Boolean).join(" / ")+". Click to change folder.":"Choose a device folder"}>
      {activePath?<FileGlyph path={activePath}/>:<FolderGlyph open={Boolean(folder)}/>}
-     <span className="code-location-copy"><span className="code-location-label">{activePath?"Selected file":"Device folder"}</span><span className="code-location-path">{folder?[folder,activePath].filter(Boolean).join(" / "):"Choose a device folder"}</span></span>
-     {scanning?<LoaderCircle size={14} className="animate-spin"/>:<ChevronDown size={14}/>}
+     <span className="code-location-copy"><span className="code-location-label">{folderPermissionRequired?"Access needed":activePath?"Selected file":"Device folder"}</span><span className="code-location-path">{folder?[folder,activePath].filter(Boolean).join(" / "):"Choose a device folder"}</span></span>
+     {scanning||restoringSession?<LoaderCircle size={14} className="animate-spin"/>:<ChevronDown size={14}/>}
     </button>
     <button onClick={onOpenLive} className="code-toolbar-button" title="Live voice"><AudioLines size={16}/><span className="hidden sm:inline">Live</span></button>
     <button type="button" onClick={onToggleTheme} className="code-theme-toggle" title={theme==="dark"?"Switch to light appearance":"Switch to dark appearance"} aria-label="Toggle appearance" aria-pressed={theme==="dark"}>{theme==="dark"?<Sun size={16}/>:<Moon size={16}/>}</button>
@@ -645,9 +705,9 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
         <button type="button" onClick={()=>uploadRef.current?.click()} disabled={busy} className="code-composer-tool" title="Attach photos and documents" aria-label="Attach files"><Paperclip size={15}/></button>
         <button type="button" onClick={()=>void voiceInput()} disabled={transcribing||busy} className={"code-composer-tool "+(recording?"is-recording":"")} title={recording?"Stop voice input":"Voice input"} aria-label={recording?"Stop voice input":"Voice input"}>{recording?<MicOff size={15}/>:transcribing?<LoaderCircle size={14} className="animate-spin"/>:<Mic size={15}/>}</button>
         <label className="code-composer-effort" title="Reasoning effort"><SlidersHorizontal size={14}/><span>Effort</span><select value={effort} onChange={event=>setEffort(event.target.value as "low"|"medium"|"high")} aria-label="Reasoning effort"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
-        <button type="button" onClick={()=>setSearch(value=>!value)} aria-pressed={search} className={"code-composer-tool "+(search?"is-active":"")} title={search?"Web search enabled":"Enable web search"} aria-label="Toggle web search"><Search size={15}/></button>
+        <div className="code-auto-search" role="status" title="Tutor X uses online search automatically only when your prompt asks for internet research or website content."><Globe2 size={13}/><span>Web search</span><span className="code-auto-search-state">Auto</span></div>
        </div>
-       <button disabled={!task.trim()||busy||!folder} onClick={()=>void send()} className="code-send-button" aria-label="Send coding task">{busy?<LoaderCircle size={16} className="animate-spin"/>:<ArrowUp size={17}/>}</button>
+       <button disabled={!task.trim()||busy||!folder||folderPermissionRequired} onClick={()=>void send()} className="code-send-button" aria-label="Send coding task">{busy?<LoaderCircle size={16} className="animate-spin"/>:<ArrowUp size={17}/>}</button>
       </div>
      </div>
     </div>}
