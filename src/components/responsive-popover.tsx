@@ -1,0 +1,130 @@
+"use client";
+
+import {createPortal} from "react-dom";
+import {useEffect,useRef,useState,type ReactNode,type RefObject} from "react";
+
+type PopoverPosition={
+  top:number;
+  left:number;
+  width:number;
+  maxHeight:number;
+  origin:"bottom left"|"top left";
+};
+
+type ResponsivePopoverProps={
+  anchorRef:RefObject<HTMLElement|null>;
+  open:boolean;
+  onClose:()=>void;
+  label:string;
+  children:ReactNode;
+};
+
+/**
+ * Viewport-anchored popover. Rendering in document.body avoids clipping from
+ * scroll containers, transformed parents and the fixed composer dock.
+ */
+export default function ResponsivePopover({
+  anchorRef,open,onClose,label,children
+}:ResponsivePopoverProps){
+  const panelRef=useRef<HTMLDivElement|null>(null);
+  const [position,setPosition]=useState<PopoverPosition|null>(null);
+
+  useEffect(()=>{
+    if(!open){
+      setPosition(null);
+      return;
+    }
+
+    let frame=0;
+    const update=()=>{
+      cancelAnimationFrame(frame);
+      frame=requestAnimationFrame(()=>{
+        const anchor=anchorRef.current;
+        const panel=panelRef.current;
+        if(!anchor||!panel)return;
+
+        const rect=anchor.getBoundingClientRect();
+        const viewportWidth=document.documentElement.clientWidth||window.innerWidth;
+        const viewportHeight=window.innerHeight;
+        const margin=12;
+        const gap=9;
+        const width=Math.max(160,Math.min(288,viewportWidth-margin*2));
+        const left=Math.max(margin,Math.min(rect.left,viewportWidth-width-margin));
+        const spaceAbove=Math.max(0,rect.top-margin-gap);
+        const spaceBelow=Math.max(0,viewportHeight-rect.bottom-margin-gap);
+        const openAbove=spaceAbove>=spaceBelow||spaceBelow<220;
+        const available=Math.max(120,openAbove?spaceAbove:spaceBelow);
+        const maxHeight=Math.min(420,available);
+        const panelHeight=Math.min(panel.scrollHeight||260,maxHeight);
+        const top=openAbove
+          ?Math.max(margin,rect.top-gap-panelHeight)
+          :Math.min(viewportHeight-panelHeight-margin,rect.bottom+gap);
+
+        setPosition({
+          top,
+          left,
+          width,
+          maxHeight,
+          origin:openAbove?"bottom left":"top left"
+        });
+      });
+    };
+
+    const onPointerDown=(event:PointerEvent)=>{
+      const target=event.target;
+      if(!(target instanceof Node))return;
+      if(anchorRef.current?.contains(target)||panelRef.current?.contains(target))return;
+      onClose();
+    };
+    const onKeyDown=(event:KeyboardEvent)=>{
+      if(event.key==="Escape"){
+        event.stopPropagation();
+        onClose();
+      }
+    };
+
+    update();
+    const observer=typeof ResizeObserver!=="undefined"?new ResizeObserver(update):null;
+    if(anchorRef.current)observer?.observe(anchorRef.current);
+    if(panelRef.current)observer?.observe(panelRef.current);
+    window.addEventListener("resize",update);
+    window.addEventListener("scroll",update,true);
+    document.addEventListener("pointerdown",onPointerDown);
+    document.addEventListener("keydown",onKeyDown);
+
+    return()=>{
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      window.removeEventListener("resize",update);
+      window.removeEventListener("scroll",update,true);
+      document.removeEventListener("pointerdown",onPointerDown);
+      document.removeEventListener("keydown",onKeyDown);
+    };
+  },[anchorRef,open,onClose]);
+
+  if(!open||typeof document==="undefined")return null;
+
+  return createPortal(
+    <div
+      ref={panelRef}
+      aria-label={label}
+      data-responsive-popover
+      className="tutor-composer-popover fixed z-[100] overflow-y-auto overscroll-contain rounded-2xl border p-2 shadow-2xl outline-none"
+      style={{
+        top:position?.top??0,
+        left:position?.left??0,
+        width:position?.width??288,
+        maxHeight:position?.maxHeight??0,
+        visibility:position?"visible":"hidden",
+        transformOrigin:position?.origin??"bottom left",
+        background:"var(--ui-panel-raised)",
+        borderColor:"var(--ui-border-strong)",
+        color:"var(--ui-text)",
+        boxShadow:"var(--ui-shadow)"
+      }}
+    >
+      {children}
+    </div>,
+    document.body
+  );
+}
