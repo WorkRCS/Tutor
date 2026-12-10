@@ -1,5 +1,5 @@
 import {NextResponse} from "next/server";
-import {GoogleGenAI} from "@google/genai";
+import {GoogleGenAI,Type} from "@google/genai";
 import {env,requireEnv} from "@/lib/config/env";
 import {logTutorError,safeTutorError} from "@/lib/core/error-handler";
 
@@ -66,7 +66,7 @@ export async function POST(request:Request){
                 tools:[{functionDeclarations:[{
                   name:"web_search",
                   description:"Search the public web when recent facts or external verification are needed. Do not search for ordinary stable knowledge.",
-                  parameters:{type:"OBJECT",properties:{query:{type:"STRING",description:"A concise search query"}},required:["query"]}
+                  parameters:{type:Type.OBJECT,properties:{query:{type:Type.STRING,description:"A concise search query"}},required:["query"]}
                 }]}]
               }
             }
