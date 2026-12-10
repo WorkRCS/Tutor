@@ -17,7 +17,51 @@ async function bodyJson(req){const chunks=[];let size=0;for await(const chunk of
 function getSession(id){const s=sessions.get(String(id??""));if(!s)throw new Error("Local test workspace not found. Sync the selected folder again.");return s;}
 function addLog(s,kind,value){for(const line of String(value??"").split(/\r?\n/).filter(Boolean))s.logs.push({at:new Date().toISOString(),kind,text:line.slice(0,1200)});if(s.logs.length>250)s.logs.splice(0,s.logs.length-250);}
 function runChild(child,timeout=180000){return new Promise(resolve=>{let output="",timedOut=false,settled=false;const append=v=>{output+=v.toString();if(output.length>300000)output=output.slice(-300000);};child.stdout?.on("data",append);child.stderr?.on("data",append);const timer=setTimeout(()=>{timedOut=true;child.kill("SIGTERM");},timeout);const finish=(code,signal)=>{if(settled)return;settled=true;clearTimeout(timer);resolve({exitCode:typeof code==="number"?code:1,signal:signal??null,timedOut,output:output.slice(-300000)});};child.on("error",e=>{append("\n"+e.message);finish(1,null);});child.on("close",finish);});}
-async function createWorkspace(files){if(!Array.isArray(files)||files.length>MAX_FILES)throw new Error("Too many workspace files.");const root=await mkdtemp(path.join(tmpdir(),"tutorx-"));let total=0,count=0;for(const row of files){if(!row||typeof row.path!=="string"||typeof row.content!=="string")continue;const rel=safePath(row.path);if(!rel)continue;const bytes=Buffer.byteLength(row.content,"utf8");if(bytes>MAX_FILE||total+bytes>MAX_TOTAL)continue;const dest=path.resolve(root,rel);if(!dest.startsWith(root+path.sep))throw new Error("Unsafe path rejected.");await mkdir(path.dirname(dest),{recursive:true});await writeFile(dest,row.content,"utf8");total+=bytes;count++;}const s={id:randomUUID(),root,files:count,total,devProcess:null,devPort:null,previewStarted:false,logs:[]};sessions.set(s.id,s);return s;}
+async function createWorkspace(files,requestedProjectRoot=""){
+ if(!Array.isArray(files)||files.length>MAX_FILES)throw new Error("Too many workspace files.");
+ const root=await mkdtemp(path.join(tmpdir(),"tutorx-"));
+ let total=0,count=0;
+ const written=new Set();
+ try{
+  for(const row of files){
+   if(!row||typeof row.path!=="string"||typeof row.content!=="string")continue;
+   const rel=safePath(row.path);if(!rel)continue;
+   const bytes=Buffer.byteLength(row.content,"utf8");
+   if(bytes>MAX_FILE||total+bytes>MAX_TOTAL)continue;
+   const dest=path.resolve(root,rel);
+   if(!dest.startsWith(root+path.sep))throw new Error("Unsafe path rejected.");
+   await mkdir(path.dirname(dest),{recursive:true});
+   await writeFile(dest,row.content,"utf8");
+   total+=bytes;count++;written.add(rel);
+  }
+  const packageFiles=[...written].filter(file=>file.split("/").at(-1)?.toLowerCase()==="package.json");
+  packageFiles.sort((a,b)=>{
+   const depth=a.split("/").length-b.split("/").length;
+   return depth||a.localeCompare(b);
+  });
+  const requested=String(requestedProjectRoot??"").replaceAll("\\","/").replace(/^\/+|\/+$/g,"");
+  const requestedManifest=requested?requested+"/package.json":"package.json";
+  const manifestPath=written.has(requestedManifest)?requestedManifest:(packageFiles[0]??"");
+  const projectRoot=manifestPath?(path.posix.dirname(manifestPath)==="."?"":path.posix.dirname(manifestPath)):"";
+  let manifest=null,manifestError="";
+  if(manifestPath){
+   try{
+    manifest=JSON.parse(await readFile(path.join(root,manifestPath),"utf8"));
+    if(!manifest||typeof manifest!=="object"||Array.isArray(manifest))throw new Error("package.json must contain a JSON object.");
+   }catch(error){
+    manifestError=error instanceof Error?error.message:"The project package.json could not be read.";
+    manifest=null;
+   }
+  }
+  const session={id:randomUUID(),root,files:count,total,projectRoot,manifestPath,manifest,manifestError,devProcess:null,devPort:null,previewStarted:false,logs:[]};
+  sessions.set(session.id,session);
+  return session;
+ }catch(error){
+  await rm(root,{recursive:true,force:true});
+  throw error;
+ }
+}
+
 async function freePort(start){for(let p=start;p<start+30;p++){const ok=await new Promise(resolve=>{const server=createServer();server.once("error",()=>resolve(false));server.listen(p,HOST,()=>server.close(()=>resolve(true)));});if(ok)return p;}throw new Error("No free preview port available.");}
 const clientFunction=function(allowed){const parentOrigin=(()=>{try{return new URL(document.referrer).origin}catch{return ""}})();if(!allowed.includes(parentOrigin)||window.parent===window)return;const emit=(type,detail)=>window.parent.postMessage({source:"tutorx-local-preview",type,detail,at:new Date().toISOString()},"*");const safe=v=>String(v??"").slice(0,600);const valueFor=el=>{const type=(el.type||"").toLowerCase();const hint=[el.name,el.id,el.placeholder,el.getAttribute("aria-label"),el.labels?.[0]?.innerText].join(" ").toLowerCase();if(["password","file","hidden","submit","button","reset"].includes(type))return null;if(type==="email"||/email|e-mail/.test(hint))return "tutorx.test@example.com";if(type==="tel"||/phone|mobile|tel/.test(hint))return "+15555550123";if(type==="url"||/website|url/.test(hint))return "https://example.com";if(type==="number"||/age|amount|price|count|quantity/.test(hint))return el.min||"2";if(type==="date")return new Date().toISOString().slice(0,10);if(type==="time")return "10:30";if(/first.?name|given.?name/.test(hint))return "Alex";if(/last.?name|family.?name|surname/.test(hint))return "Morgan";if(/name/.test(hint))return "Alex Morgan";if(/address/.test(hint))return "123 Example Street";if(/city/.test(hint))return "Sample City";if(/zip|postal/.test(hint))return "10001";if(/message|comment|description|bio/.test(hint))return "Automated Tutor X preview test.";return "Tutor X test";};const fill=()=>{let filled=0,skipped=0;const fields=[...document.querySelectorAll("input,textarea,select")].filter(el=>!el.disabled&&!el.readOnly&&el.getAttribute("aria-hidden")!=="true");const groups=new Set();for(const el of fields){const type=(el.type||"").toLowerCase();if(type==="radio"){if(groups.has(el.name))continue;groups.add(el.name);const choice=fields.find(v=>v.type==="radio"&&v.name===el.name&&!v.disabled);if(choice){choice.checked=true;choice.dispatchEvent(new Event("input",{bubbles:true}));choice.dispatchEvent(new Event("change",{bubbles:true}));filled++;}continue;}if(type==="checkbox"){el.checked=true;el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));filled++;continue;}if(el.tagName==="SELECT"){const choice=[...el.options].find(v=>!v.disabled&&v.value!=="");if(choice){el.value=choice.value;el.dispatchEvent(new Event("change",{bubbles:true}));filled++;}else skipped++;continue;}if(el.value){skipped++;continue;}const value=valueFor(el);if(value===null){skipped++;continue;}el.focus();const setter=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),"value")?.set;if(setter)setter.call(el,value);else el.value=value;el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));el.dispatchEvent(new Event("blur",{bubbles:true}));filled++;}emit("autofill-result",{filled,skipped,total:fields.length,message:"Synthetic test values filled. Password and file fields were skipped; forms were not submitted."});};window.addEventListener("message",event=>{if(event.source!==window.parent||event.origin!==parentOrigin||!event.data||event.data.source!=="tutorx-parent")return;if(event.data.type==="autofill")fill();if(event.data.type==="ping")emit("preview-ready",{title:document.title,url:location.href});});window.addEventListener("error",event=>emit("browser-error",{message:safe(event.message),file:safe(event.filename),line:event.lineno||0}));window.addEventListener("unhandledrejection",event=>emit("browser-error",{message:safe(event.reason?.message||event.reason)}));const oldError=console.error.bind(console);console.error=(...args)=>{emit("console-error",{message:safe(args.map(v=>typeof v==="string"?v:v?.message||JSON.stringify(v)).join(" "))});oldError(...args);};const oldFetch=window.fetch.bind(window);window.fetch=(...args)=>oldFetch(...args).then(response=>{if(!response.ok)emit("http-error",{status:response.status,url:safe(response.url)});return response;}).catch(error=>{emit("browser-error",{message:safe(error.message)});throw error;});document.addEventListener("submit",event=>emit("form-submit",{form:safe(event.target?.getAttribute("name")||event.target?.id||"form"),action:safe(event.target?.action||location.href)}),true);emit("preview-ready",{title:document.title,url:location.href});};
 const clientScript="("+clientFunction.toString()+")("+JSON.stringify([...allowedOrigins])+");";
@@ -26,10 +70,57 @@ previewProxy.on("upgrade",(incoming,socket,head)=>{const s=[...sessions.values()
 previewProxy.listen(PREVIEW_PORT,HOST);
 const server=createServer(async(req,res)=>{if(req.method==="OPTIONS"){if(!cors(req,res))return;res.writeHead(204);res.end();return;}if(!cors(req,res))return;try{
 if(req.method==="GET"&&req.url==="/health"){send(res,200,{ok:true,service:"Tutor X local runner",version:1,host:HOST,port:PORT,previewPort:PREVIEW_PORT,platform:process.platform});return;}
-if(req.method==="POST"&&req.url==="/workspace"){const data=await bodyJson(req);const previousId=String(data.previousSessionId??"");if(previousId&&sessions.has(previousId)){const previous=sessions.get(previousId);previous.devProcess?.kill("SIGTERM");sessions.delete(previousId);await rm(previous.root,{recursive:true,force:true});}const s=await createWorkspace(data.files);send(res,200,{ok:true,sessionId:s.id,fileCount:s.files,totalBytes:s.total,rootLabel:String(data.rootLabel??"Selected folder").slice(0,100)});return;}
-if(req.method==="POST"&&req.url==="/install"){const data=await bodyJson(req),s=getSession(data.sessionId);let locked=false;try{await stat(path.join(s.root,"package-lock.json"));locked=true;}catch{}addLog(s,"system",locked?"npm ci --ignore-scripts":"npm install --ignore-scripts");const command=process.platform==="win32"?"npm.cmd":"npm",args=locked?["ci","--ignore-scripts","--no-audit","--no-fund"]:["install","--ignore-scripts","--no-audit","--no-fund"];const result=await runChild(spawn(command,args,{cwd:s.root,windowsHide:true,shell:process.platform==="win32",env:{...process.env,CI:"1",FORCE_COLOR:"0"}}),240000);addLog(s,result.exitCode===0?"success":"error",result.output.slice(-4000));send(res,200,{ok:result.exitCode===0,...result});return;}
-if(req.method==="POST"&&req.url==="/run"){const data=await bodyJson(req),s=getSession(data.sessionId),script=String(data.script??"");if(!/^[a-zA-Z0-9:_-]{1,80}$/.test(script))throw new Error("Invalid npm script name.");const manifest=JSON.parse(await readFile(path.join(s.root,"package.json"),"utf8"));if(typeof manifest.scripts?.[script]!=="string")throw new Error("package.json does not define npm run "+script);addLog(s,"command","$ npm run "+script);const command=process.platform==="win32"?"npm.cmd":"npm",result=await runChild(spawn(command,["run",script],{cwd:s.root,windowsHide:true,shell:process.platform==="win32",env:{...process.env,CI:"1",FORCE_COLOR:"0"}}));addLog(s,result.exitCode===0?"success":"error",result.output.slice(-8000));send(res,200,{ok:result.exitCode===0,script,...result});return;}
-if(req.method==="POST"&&req.url==="/preview/start"){const data=await bodyJson(req),s=getSession(data.sessionId);if(s.devProcess&&!s.devProcess.killed){send(res,200,{ok:true,url:"http://"+HOST+":"+PREVIEW_PORT,port:s.devPort,alreadyRunning:true});return;}const manifest=JSON.parse(await readFile(path.join(s.root,"package.json"),"utf8"));if(typeof manifest.scripts?.dev!=="string")throw new Error("No npm run dev script exists in this project.");const port=await freePort(43181),vite=/\bvite\b/i.test(manifest.scripts.dev),args=["run","dev","--",...(vite?["--host",HOST,"--port",String(port)]:["--hostname",HOST,"--port",String(port)])],command=process.platform==="win32"?"npm.cmd":"npm";const child=spawn(command,args,{cwd:s.root,windowsHide:true,shell:process.platform==="win32",env:{...process.env,CI:"1",FORCE_COLOR:"0",HOST,PORT:String(port)}});s.devProcess=child;s.devPort=port;s.previewStarted=true;child.stdout.on("data",v=>addLog(s,"preview",v.toString()));child.stderr.on("data",v=>addLog(s,"preview",v.toString()));child.on("close",code=>{addLog(s,"system","Preview exited with code "+code);s.previewStarted=false;s.devProcess=null;});let ready=false;for(let i=0;i<45;i++){if(child.exitCode!==null)break;try{const r=await fetch("http://"+HOST+":"+port,{signal:AbortSignal.timeout(800)});if(r.status<500){ready=true;break;}}catch{}await new Promise(resolve=>setTimeout(resolve,500));}if(!ready){addLog(s,"error","Preview did not become ready. Check dependencies and scripts.");send(res,200,{ok:false,error:"Preview did not become ready within 22 seconds. See Terminal logs."});return;}send(res,200,{ok:true,url:"http://"+HOST+":"+PREVIEW_PORT,port});return;}
+if(req.method==="POST"&&req.url==="/workspace"){
+ const data=await bodyJson(req),previousId=String(data.previousSessionId??"");
+ if(previousId&&sessions.has(previousId)){const previous=sessions.get(previousId);previous.devProcess?.kill("SIGTERM");sessions.delete(previousId);await rm(previous.root,{recursive:true,force:true});}
+ const s=await createWorkspace(data.files,data.projectRoot);
+ send(res,200,{ok:true,sessionId:s.id,fileCount:s.files,totalBytes:s.total,rootLabel:String(data.rootLabel??"Selected folder").slice(0,100),projectRoot:s.projectRoot,hasPackageJson:!!s.manifest,manifestError:s.manifestError,scripts:s.manifest?.scripts??{},packageManager:s.manifest?.packageManager??"npm"});
+ return;
+}
+
+if(req.method==="POST"&&req.url==="/install"){
+ const data=await bodyJson(req),s=getSession(data.sessionId);
+ if(!s.manifest){send(res,200,{ok:true,skipped:true,exitCode:0,output:s.manifestError||"No package.json was found in this workspace. Package installation was skipped; choose the project folder that contains package.json to run npm checks."});return;}
+ const cwd=path.join(s.root,s.projectRoot);
+ try{await stat(path.join(cwd,"package.json"));}catch{send(res,200,{ok:false,exitCode:1,output:"Project manifest is missing from the synced workspace ("+(s.projectRoot?s.projectRoot+"/":"")+"package.json). Re-select the folder and sync it again; no npm command was started."});return;}
+ let locked=false;try{await stat(path.join(cwd,"package-lock.json"));locked=true;}catch{}
+ addLog(s,"system",locked?"npm ci --ignore-scripts":"npm install --ignore-scripts");
+ const command=process.platform==="win32"?"npm.cmd":"npm",args=locked?["ci","--ignore-scripts","--no-audit","--no-fund"]:["install","--ignore-scripts","--no-audit","--no-fund"];
+ const result=await runChild(spawn(command,args,{cwd,windowsHide:true,shell:process.platform==="win32",env:{...process.env,CI:"1",FORCE_COLOR:"0"}}),240000);
+ addLog(s,result.exitCode===0?"success":"error",result.output.slice(-4000));
+ send(res,200,{ok:result.exitCode===0,projectRoot:s.projectRoot,...result});return;
+}
+
+if(req.method==="POST"&&req.url==="/run"){
+ const data=await bodyJson(req),s=getSession(data.sessionId),script=String(data.script??"");
+ if(!/^[a-zA-Z0-9:_-]{1,80}$/.test(script))throw new Error("Invalid npm script name.");
+ if(!s.manifest){send(res,200,{ok:false,script,exitCode:1,output:s.manifestError||"No package.json was found. Select the project folder before running npm scripts."});return;}
+ const cwd=path.join(s.root,s.projectRoot),manifest=s.manifest;
+ if(typeof manifest.scripts?.[script]!=="string")throw new Error("The selected project's package.json does not define npm run "+script+".");
+ await stat(path.join(cwd,"package.json"));
+ addLog(s,"command","$ npm run "+script+" (project root: "+(s.projectRoot||".")+")");
+ const command=process.platform==="win32"?"npm.cmd":"npm";
+ const result=await runChild(spawn(command,["run",script],{cwd,windowsHide:true,shell:process.platform==="win32",env:{...process.env,CI:"1",FORCE_COLOR:"0"}}));
+ addLog(s,result.exitCode===0?"success":"error",result.output.slice(-8000));
+ send(res,200,{ok:result.exitCode===0,script,projectRoot:s.projectRoot,...result});return;
+}
+
+if(req.method==="POST"&&req.url==="/preview/start"){
+ const data=await bodyJson(req),s=getSession(data.sessionId);
+ if(s.devProcess&&!s.devProcess.killed){send(res,200,{ok:true,url:"http://"+HOST+":"+PREVIEW_PORT,port:s.devPort,alreadyRunning:true,projectRoot:s.projectRoot});return;}
+ if(!s.manifest){send(res,200,{ok:false,error:s.manifestError||"No package.json was found. Select the folder that contains the app package.json before starting Browser preview."});return;}
+ const cwd=path.join(s.root,s.projectRoot),manifest=s.manifest;
+ if(typeof manifest.scripts?.dev!=="string"){send(res,200,{ok:false,error:"The selected project does not define a dev script in package.json."});return;}
+ const port=await freePort(43181),vite=/\bvite\b/i.test(manifest.scripts.dev),args=["run","dev","--",...(vite?["--host",HOST,"--port",String(port)]:["--hostname",HOST,"--port",String(port)])],command=process.platform==="win32"?"npm.cmd":"npm";
+ const child=spawn(command,args,{cwd,windowsHide:true,shell:process.platform==="win32",env:{...process.env,CI:"1",FORCE_COLOR:"0",HOST,PORT:String(port)}});
+ s.devProcess=child;s.devPort=port;s.previewStarted=true;
+ child.stdout.on("data",v=>addLog(s,"preview",v.toString()));child.stderr.on("data",v=>addLog(s,"preview",v.toString()));
+ child.on("close",code=>{addLog(s,"system","Preview exited with code "+code);s.previewStarted=false;s.devProcess=null;});
+ let ready=false;for(let i=0;i<45;i++){if(child.exitCode!==null)break;try{const r=await fetch("http://"+HOST+":"+port,{signal:AbortSignal.timeout(800)});if(r.status<500){ready=true;break;}}catch{}await new Promise(resolve=>setTimeout(resolve,500));}
+ if(!ready){addLog(s,"error","Preview did not become ready. Check dependencies and scripts.");send(res,200,{ok:false,error:"Preview did not become ready within 22 seconds. See Terminal logs."});return;}
+ send(res,200,{ok:true,url:"http://"+HOST+":"+PREVIEW_PORT,port,projectRoot:s.projectRoot});return;
+}
+
 if(req.method==="GET"&&req.url?.startsWith("/logs?")){const p=new URL(req.url,"http://localhost").searchParams,s=getSession(p.get("sessionId"));send(res,200,{logs:s.logs.slice(-120)});return;}
 if(req.method==="POST"&&req.url==="/session/close"){const data=await bodyJson(req),s=getSession(data.sessionId);s.devProcess?.kill("SIGTERM");sessions.delete(s.id);await rm(s.root,{recursive:true,force:true});send(res,200,{ok:true});return;}
 send(res,404,{error:"Unknown local runner endpoint."});
