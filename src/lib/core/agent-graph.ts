@@ -90,9 +90,23 @@ export function createTutorAgent(
     )]};
   };
 
+  const toolNode=new ToolNode(tools,{handleToolErrors:true});
+  const runTools=async(state:typeof MessagesAnnotation.State,config:RunnableConfig)=>{
+    const latest=state.messages.at(-1) as AIMessage|undefined;
+    const calls=latest?.tool_calls??[];
+    for(const call of calls)emitStatus?.("Running tool: "+call.name,"tool",JSON.stringify(call.args??{}).slice(0,700));
+    const result=await toolNode.invoke(state,config);
+    const outputs=(result as {messages?:Array<{name?:string;status?:string;content?:unknown}>}).messages??[];
+    outputs.forEach((message,index)=>{
+      const call=calls[index],name=message.name??call?.name??"Tool",failed=message.status==="error";
+      const detail=textDelta(message.content).slice(0,900);
+      emitStatus?.(failed?"Tool failed: "+name:"Tool completed: "+name,failed?"error":"tool-complete",detail||(failed?"The tool returned an error.":"Tool finished successfully."));
+    });
+    return result;
+  };
   return new StateGraph(MessagesAnnotation)
     .addNode("agent",callBrain)
-    .addNode("tools",new ToolNode(tools,{handleToolErrors:true}))
+    .addNode("tools",runTools)
     .addNode("completion_review",reviewTaskCompletion)
     .addEdge(START,"agent")
     .addConditionalEdges("agent",(state)=>{

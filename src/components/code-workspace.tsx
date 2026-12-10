@@ -107,16 +107,39 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
  const changeSteps=(update:AgentStep[]|((current:AgentStep[])=>AgentStep[]))=>{const next=typeof update==="function"?update(stepsRef.current):update;stepsRef.current=next;setSteps(next);};
  const [busy,setBusy]=useState(false),[scanning,setScanning]=useState(false),[applying,setApplying]=useState(false),[recording,setRecording]=useState(false),[transcribing,setTranscribing]=useState(false),[notice,setNotice]=useState("");
  const [expanded,setExpanded]=useState(true),[reviewOpen,setReviewOpen]=useState(true),[sideTab,setSideTab]=useState<"files"|"changes"|"history">("files"),[mobileTab,setMobileTab]=useState<"files"|"editor"|"agent">("editor");
- const [rightTab,setRightTab]=useState<"agent"|"browser"|"terminal">("agent"),[runnerConnected,setRunnerConnected]=useState(false),[runnerSession,setRunnerSession]=useState(""),[runnerBusy,setRunnerBusy]=useState(false),[previewUrl,setPreviewUrl]=useState(""),[runnerLogs,setRunnerLogs]=useState<string[]>([]),[testResults,setTestResults]=useState<LocalTestResult[]>([]),[runnerNotice,setRunnerNotice]=useState("");
- const [activeTaskId,setActiveTaskId]=useState(""),[historyItems,setHistoryItems]=useState<TaskHistoryItem[]>([]),[historyLoading,setHistoryLoading]=useState(false);
+ const [rightTab,setRightTab]=useState<"agent"|"browser"|"terminal">("agent"),[runnerConnected,setRunnerConnected]=useState(false),[runnerSession,setRunnerSession]=useState(""),[runnerProjectRoot,setRunnerProjectRoot]=useState(""),[runnerBusy,setRunnerBusy]=useState(false),[previewUrl,setPreviewUrl]=useState(""),[runnerLogs,setRunnerLogs]=useState<string[]>([]),[testResults,setTestResults]=useState<LocalTestResult[]>([]),[runnerNotice,setRunnerNotice]=useState("");
+ const [activeTaskId,setActiveTaskId]=useState(""),[historyItems,setHistoryItems]=useState<TaskHistoryItem[]>([]),[historyLoading,setHistoryLoading]=useState(false),[deletingTaskId,setDeletingTaskId]=useState("");
 
  const refreshTaskHistory=async()=>{setHistoryLoading(true);try{const response=await fetch("/api/code-tasks",{cache:"no-store"});if(response.ok)setHistoryItems(await response.json() as TaskHistoryItem[]);}catch{}finally{setHistoryLoading(false);}};
- const persistTask=async(input:{id:string;title:string;status:"running"|"complete"|"error"|"applied";messages:AgentMessage[];steps:AgentStep[];snapshot:WorkspaceFile[];operations:Operation[];testResults:LocalTestResult[]})=>{
+ const persistTask=async(input:{id:string;title:string;status:"running"|"complete"|"error"|"applied";messages:AgentMessage[];steps:AgentStep[];snapshot:WorkspaceFile[];operations:Operation[];testResults:LocalTestResult[]},refresh=true)=>{
   const body={...input,projectRoot:folder};
   const response=await fetch("/api/code-tasks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   const result=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(String(result.error??"Task history could not be saved."));
-  await refreshTaskHistory();
+  if(refresh)await refreshTaskHistory();
+ };
+ const deleteTaskHistory=async(id:string)=>{
+  if(!window.confirm("Delete this saved Tutor X task and its history? This cannot be undone."))return;
+  setDeletingTaskId(id);
+  try{
+   const response=await fetch("/api/code-tasks/"+encodeURIComponent(id),{method:"DELETE"});
+   const result=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(String(result.error??"This task history could not be deleted."));
+   setHistoryItems(current=>current.filter(item=>item.id!==id));
+   if(activeTaskId===id)setActiveTaskId("");
+   setNotice("Deleted the saved Tutor X task history.");
+  }catch(error){setNotice(error instanceof Error?error.message:"Task history could not be deleted.");}
+  finally{setDeletingTaskId("");}
+ };
+ const discardStagedChanges=async()=>{
+  if(!ops.length)return;
+  setOps([]);setReviewOpen(false);setDirtyPaths(new Set());
+  const restored=root.current?await scan(root.current):files;
+  if(activeTaskId){
+   try{await persistTask({id:activeTaskId,title:messages.find(item=>item.role==="user")?.content.slice(0,120)||"Coding task",status:"complete",messages,steps,snapshot:restored,operations:[],testResults});}
+   catch(error){setNotice(error instanceof Error?error.message:"Changes were discarded locally but task history could not be updated.");return;}
+  }
+  setNotice("Unapproved staged changes were discarded. Nothing was written to your folder.");
  };
  const loadTaskHistory=async(id:string)=>{
   setHistoryLoading(true);
@@ -141,22 +164,52 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
  const summary=useMemo(()=>ops.reduce((acc,op)=>{acc[op.type]=(acc[op.type]??0)+1;return acc;},{} as Record<string,number>),[ops]);
  const hasPendingApply=ops.some(op=>op.type!=="write"||!op.saved);
 
- const scan=useCallback(async(handle:DirectoryLike)=>{
+ const scan=useCallback(async(handle:DirectoryLike):Promise<WorkspaceFile[]>=>{
   setScanning(true);
   try{
-   const loaded:WorkspaceFile[]=[];let total=0,truncated=false;
+   const loaded:WorkspaceFile[]=[],candidates:Array<{path:string;handle:FileLike}>=[];
+   let total=0,truncated=false;
    const walk=async(dir:DirectoryLike,prefix=""):Promise<void>=>{
     for await(const [name,item] of dir.entries()){
-     const path=prefix?prefix+"/"+name:name;if(!safePath(path))continue;
-     if(item.kind==="directory"){if(loaded.length<1500&&!OMIT_DIRS.has(name))await walk(item as DirectoryLike,path);continue;}
-     if(loaded.length>=1500){truncated=true;return;}
-     try{const file=await (item as FileLike).getFile();if(!isText(path)||file.size>240*1024||total+file.size>2*1024*1024){if(file.size>240*1024||total+file.size>2*1024*1024)truncated=true;continue;}const content=await file.text();if(content.includes("\0"))continue;loaded.push({path,content,size:file.size});total+=file.size;}catch{}
+     const filePath=prefix?prefix+"/"+name:name;
+     if(!safePath(filePath))continue;
+     if(item.kind==="directory"){
+      if(candidates.length<6000&&!OMIT_DIRS.has(name))await walk(item as DirectoryLike,filePath);
+      else truncated=true;
+      continue;
+     }
+     if(!isText(filePath))continue;
+     if(candidates.length>=6000){truncated=true;continue;}
+     candidates.push({path:filePath,handle:item as FileLike});
     }
    };
-   await walk(handle);loaded.sort((a,b)=>a.path.localeCompare(b.path));setFiles(loaded);
-   setNotice(truncated?"Loaded "+loaded.length+" text files. Large/binary files, secrets and generated folders were skipped.":"Loaded "+loaded.length+" text files. Secret files and dependency/build folders were excluded.");
+   await walk(handle);
+   const rank=(filePath:string)=>{
+    const name=filePath.split("/").at(-1)?.toLowerCase()??filePath.toLowerCase();
+    if(filePath==="package.json")return 0;
+    if(["package-lock.json","pnpm-lock.yaml","yarn.lock","bun.lock","bun.lockb"].includes(filePath))return 1;
+    if(name==="package.json")return 2;
+    if(["package-lock.json","pnpm-lock.yaml","yarn.lock","bun.lock","bun.lockb"].includes(name))return 3;
+    if(!filePath.includes("/")&&/^(tsconfig|jsconfig|vite|next|postcss|tailwind|eslint|prettier|vitest|jest)/i.test(name))return 4;
+    return 5;
+   };
+   candidates.sort((a,b)=>rank(a.path)-rank(b.path)||a.path.split("/").length-b.path.split("/").length||a.path.localeCompare(b.path));
+   for(const candidate of candidates){
+    if(loaded.length>=1500){truncated=true;break;}
+    try{
+     const file=await candidate.handle.getFile();
+     if(file.size>240*1024||total+file.size>2*1024*1024){truncated=true;continue;}
+     const content=await file.text();if(content.includes("\0"))continue;
+     loaded.push({path:candidate.path,content,size:file.size});total+=file.size;
+    }catch{}
+   }
+   loaded.sort((a,b)=>a.path.localeCompare(b.path));setFiles(loaded);
+   const manifests=loaded.filter(file=>file.path.split("/").at(-1)?.toLowerCase()==="package.json");
+   const note=manifests.length?"Project manifest(s) included for terminal and browser tasks.":"No package.json found in the loaded files; select the project folder containing package.json to run npm scripts or preview.";
+   setNotice((truncated?"Loaded "+loaded.length+" text files. Large/binary files, secrets and generated folders were skipped.":"Loaded "+loaded.length+" text files. Secret files and dependency/build folders were excluded.")+" "+note);
    if(!loaded.some(file=>file.path===activePath)){setActivePath("");setEditor("");}
-  }catch(error){setNotice(error instanceof Error?error.message:"Could not read the selected folder.");}
+   return loaded;
+  }catch(error){setNotice(error instanceof Error?error.message:"Could not read the selected folder.");return [];}
   finally{setScanning(false);}
  },[activePath]);
  const openFolder=useCallback(async()=>{
@@ -223,31 +276,31 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
     else if(op.type==="delete"){const p=await parent(path);await p.dir.removeEntry(p.leaf,{recursive:false});}
     else if(!op.saved){const p=await parent(path);const file=await p.dir.getFileHandle(p.leaf,{create:true});const writer=await file.createWritable();await writer.write(op.content);await writer.close();}
    }
-   const appliedOps=[...ops];setOps([]);setReviewOpen(false);await scan(handle);setNotice("Changes applied to "+folder+".");if(activeTaskId){try{await persistTask({id:activeTaskId,title:messages.find(item=>item.role==="user")?.content.slice(0,120)||"Coding task",status:"applied",messages,steps,snapshot:files,operations:appliedOps,testResults});}catch(error){setNotice(error instanceof Error?error.message:"Files were applied but history update failed.");}}
+   const appliedOps=[...ops];setOps([]);setReviewOpen(false);await scan(handle);setNotice("Changes applied to "+folder+".");if(activeTaskId){try{await persistTask({id:activeTaskId,title:messages.find(item=>item.role==="user")?.content.slice(0,120)||"Coding task",status:"applied",messages,steps,snapshot:virtualChanges(files,appliedOps),operations:[],testResults});}catch(error){setNotice(error instanceof Error?error.message:"Files were applied but history update failed.");}}
   }catch(error){setNotice(error instanceof Error?error.message:"Some changes could not be applied. Your staged changes are still available.");}
   finally{setApplying(false);}
  };
  const syncRunnerWorkspace=async(snapshot:WorkspaceFile[])=>{
   const result=await localRunnerRequest("/workspace",{rootLabel:folder,previousSessionId:runnerSession,files:snapshot.map(file=>({path:file.path,content:file.content}))});
   const sessionId=String(result.sessionId??"");if(!sessionId)throw new Error("The local runner did not create a test workspace.");
-  setRunnerSession(sessionId);setRunnerConnected(true);
-  return sessionId;
+  const projectRoot=String(result.projectRoot??"");
+  setRunnerSession(sessionId);setRunnerProjectRoot(projectRoot);setRunnerConnected(true);
+  return {sessionId,projectRoot,scripts:(result.scripts&&typeof result.scripts==="object"?result.scripts:{}) as Record<string,string>,hasPackageJson:result.hasPackageJson===true};
  };
  const runWorkspaceChecks=async(snapshot:WorkspaceFile[]):Promise<LocalTestResult[]>=>{
   setRunnerBusy(true);setRunnerNotice("Syncing selected project to the local test sandbox…");setRightTab("terminal");setMobileTab("agent");
   setRunnerLogs(current=>[...current,"--- Syncing workspace snapshot ---"]);
   try{
-   const sessionId=await syncRunnerWorkspace(snapshot);
-   setRunnerNotice("Installing project dependencies in the temporary sandbox…");
+   const workspace=await syncRunnerWorkspace(snapshot),sessionId=workspace.sessionId;
+   setRunnerNotice("Installing dependencies in local sandbox"+(workspace.projectRoot?" · "+workspace.projectRoot:"")+"…");
    const install=await localRunnerRequest("/install",{sessionId});
    const installOutput=String(install.output??"");
    setRunnerLogs(current=>[...current,"$ npm install --ignore-scripts",installOutput||"Dependency install finished."]);
    if(install.ok!==true){setRunnerNotice("Dependency installation failed. See terminal output.");return [{script:"install",ok:false,exitCode:Number(install.exitCode??1),output:installOutput}];}
    
-   let manifest:{scripts?:Record<string,string>}={};
-   try{const pkg=snapshot.find(file=>file.path==="package.json");if(pkg)manifest=JSON.parse(pkg.content) as {scripts?:Record<string,string>};}catch{}
+   if(install.skipped===true){setRunnerNotice(String(install.output??"No package.json was found."));return [];}
    const preferred=["typecheck","lint","test","test:e2e","build"];
-   const scripts=preferred.filter(name=>typeof manifest.scripts?.[name]==="string");
+   const scripts=preferred.filter(name=>typeof workspace.scripts[name]==="string");
    if(!scripts.length){setRunnerNotice("Dependencies installed. No standard typecheck, lint, test or build scripts were declared in package.json.");return [];}
    const results:LocalTestResult[]=[];
    for(const script of scripts){
@@ -268,8 +321,9 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
   if(runnerBusy)return;setRunnerBusy(true);setRunnerNotice("Preparing a local preview from the selected project…");
   try{
    await localRunnerRequest("/health");setRunnerConnected(true);
-   const sessionId=await syncRunnerWorkspace(virtualChanges(files,ops));
-   setRunnerNotice("Installing dependencies in the temporary sandbox…");const install=await localRunnerRequest("/install",{sessionId});setRunnerLogs(current=>[...current,String(install.output??"")]);if(install.ok!==true)throw new Error("Dependency installation failed. See Terminal tab.");
+   const workspace=await syncRunnerWorkspace(virtualChanges(files,ops)),sessionId=workspace.sessionId;
+   if(!workspace.hasPackageJson)throw new Error("No package.json found in this folder. Select the project directory containing the app package.json to start Browser preview.");
+   setRunnerNotice("Installing dependencies in local sandbox"+(workspace.projectRoot?" · "+workspace.projectRoot:"")+"…");const install=await localRunnerRequest("/install",{sessionId});setRunnerLogs(current=>[...current,String(install.output??"")]);if(install.ok!==true)throw new Error("Dependency installation failed. See Terminal tab.");
    const result=await localRunnerRequest("/preview/start",{sessionId});
    if(result.ok!==true)throw new Error(String(result.error??"The preview server did not start."));
    const url=String(result.url??"");setPreviewUrl(url);setRightTab("browser");setRunnerNotice("Preview is running from the isolated local test copy.");setRunnerConnected(true);
@@ -278,11 +332,11 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
  };
  const connectRunner=async()=>{
   setRunnerBusy(true);setRunnerNotice("Connecting to the local device runner…");
-  try{const result=await localRunnerRequest("/health");if(result.ok!==true)throw new Error("Local runner health check failed.");setRunnerConnected(true);setRunnerNotice("Connected to the local runner on this device. Test and preview jobs use temporary project copies.");setRightTab("terminal");}
-  catch(error){const message=error instanceof Error?error.message:"Could not connect to the local runner.";setRunnerConnected(false);setRunnerNotice(message+" Start npm run tutorx:bridge on this device; for a hosted Tutor page, allow its exact origin in TUTORX_ALLOWED_ORIGIN.");}
+  try{const result=await localRunnerRequest("/health");if(result.ok!==true)throw new Error("Local runner health check failed.");setRunnerConnected(true);setRunnerNotice("Connected to the local runner. Test and preview jobs use an isolated copy of the selected folder.");setRightTab("terminal");}
+  catch(error){const message=error instanceof Error?error.message:"Could not connect to the local runner.";setRunnerConnected(false);setRunnerNotice(message+" Start npm run dev on this device; for a hosted Tutor page, allow its exact origin in TUTORX_ALLOWED_ORIGIN.");}
   finally{setRunnerBusy(false);}
  };
- const runAgentPass=async(prompt:string,snapshot:WorkspaceFile[],assistantId:string,filesToAttach:File[]=[]):Promise<{operations:Operation[];content:string;error?:string}>=>{
+ const runAgentPass=async(prompt:string,snapshot:WorkspaceFile[],assistantId:string,filesToAttach:File[]=[],onProgress?:(operations:Operation[],content:string,error?:string)=>void):Promise<{operations:Operation[];content:string;error?:string}>=>{
   const form=new FormData();form.set("task",prompt);form.set("effort",effort);form.set("webSearch",String(search));form.set("workspace",JSON.stringify(snapshot.map(file=>({path:file.path,content:file.content}))));filesToAttach.forEach(file=>form.append("attachments",file));
   const response=await fetch("/api/code-agent",{method:"POST",body:form});
   if(!response.ok||!response.body){const data=await response.json().catch(()=>({}));throw new Error(String(data.error??"The coding agent could not start."));}
@@ -290,7 +344,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
   const process=(raw:string)=>{
    const line=raw.split(/\r?\n/).find(value=>value.startsWith("data:"));if(!line)return;
    let event:Record<string,unknown>;try{event=JSON.parse(line.slice(5).trim()) as Record<string,unknown>;}catch{return;}
-   if(event.type==="status"){const step:AgentStep={id:crypto.randomUUID(),label:String(event.label??"Working"),detail:typeof event.detail==="string"?event.detail:undefined,kind:String(event.kind??"tool"),status:"active"};changeSteps(current=>[...current.map(item=>item.status==="active"?{...item,status:"complete" as const}:item),step]);}
+   if(event.type==="status"){const failed=String(event.kind??"")==="error";const step:AgentStep={id:crypto.randomUUID(),label:String(event.label??"Working"),detail:typeof event.detail==="string"?event.detail:undefined,kind:String(event.kind??"tool"),status:failed?"error":"active"};changeSteps(current=>[...current.map(item=>item.status==="active"?{...item,status:failed?"error" as const:"complete" as const}:item),step]);}
    else if(event.type==="token"){const token=String(event.token??"");streamedContent+=token;setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:item.content+token}:item));}
    else if(event.type==="reset"){streamedContent="";setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:""}:item));}
    else if(event.type==="sources")setSources(Array.isArray(event.sources)?event.sources as ChatSource[]:[]);
@@ -313,6 +367,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
    }
    else if(event.type==="error")streamError=String(event.message??"The coding agent failed.");
    else if(event.type==="done")changeSteps(current=>current.map(item=>item.status==="active"?{...item,status:"complete"}:item));
+   onProgress?.(taskOperations,streamedContent,streamError||undefined);
   };
   while(true){const {done,value}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});const frames=buffer.split(/\r?\n\r?\n/);buffer=frames.pop()??"";for(const frame of frames)process(frame);}
   if(buffer.trim())process(buffer);
@@ -327,32 +382,39 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
   setMessages(current=>[...current,userMessage,{id:assistantId,role:"assistant",content:""}]);
   setTask("");changeSteps([{id:crypto.randomUUID(),label:"Preparing workspace context",detail:files.length+" files · "+folder,kind:"preparing",status:"active"}]);setExpanded(true);
   let currentSnapshot=initialSnapshot,allOperations:Operation[]=[...ops],finalContent="",finalTestResults:LocalTestResult[]=[...testResults];
-  try{await persistTask({id:taskId,title:prompt.slice(0,120),status:"running",messages:[userMessage,{id:assistantId,role:"assistant",content:"Task started. Workspace snapshot saved; execution is in progress."}],steps:stepsRef.current,snapshot:currentSnapshot,operations:allOperations,testResults:finalTestResults});}catch(error){setNotice("Task is running, but its recovery snapshot could not be saved: "+(error instanceof Error?error.message:"history unavailable"));}
+  let progressTimer:number|undefined,progressWrite=Promise.resolve(),progressMessages:AgentMessage[]=[userMessage,{id:assistantId,role:"assistant",content:"Task started. Workspace snapshot saved; execution is in progress."}];
+  const queueProgress=(messageId:string,passOperations:Operation[],content:string)=>{
+   allOperations=mergeOps(allOperations,passOperations);currentSnapshot=virtualChanges(initialSnapshot,allOperations);
+   progressMessages=progressMessages.map(item=>item.id===messageId?{...item,content}:item);
+   if(progressTimer!==undefined)window.clearTimeout(progressTimer);
+   progressTimer=window.setTimeout(()=>{
+    const payload={id:taskId,title:prompt.slice(0,120),status:"running" as const,messages:progressMessages,steps:stepsRef.current,snapshot:currentSnapshot,operations:allOperations,testResults:finalTestResults};
+    progressWrite=progressWrite.catch(()=>{}).then(()=>persistTask(payload,false)).catch(error=>setNotice("Task is running, but its latest recovery checkpoint could not be saved: "+(error instanceof Error?error.message:"history unavailable")));
+   },900);
+  };
+  const flushProgress=async()=>{if(progressTimer!==undefined){window.clearTimeout(progressTimer);progressTimer=undefined;}await progressWrite.catch(()=>{});};
+  const progressFor=(messageId:string)=>(passOperations:Operation[],content:string)=>queueProgress(messageId,passOperations,content);
   try{
+   try{await persistTask({id:taskId,title:prompt.slice(0,120),status:"running",messages:progressMessages,steps:stepsRef.current,snapshot:currentSnapshot,operations:allOperations,testResults:finalTestResults});}
+   catch(error){setNotice("Task is running, but its recovery snapshot could not be saved: "+(error instanceof Error?error.message:"history unavailable"));}
    let localChecksAvailable=runnerConnected;
-   if(!localChecksAvailable){
-    try{
-     const health=await localRunnerRequest("/health");
-     localChecksAvailable=health.ok===true;
-     if(localChecksAvailable)setRunnerConnected(true);
-    }catch{/* Local terminal checks are optional when the device runner is unavailable. */}
-   }
-   const first=await runAgentPass(prompt,initialSnapshot,assistantId,attachments);
-   allOperations=mergeOps(allOperations,first.operations);currentSnapshot=virtualChanges(currentSnapshot,first.operations);finalContent=first.content;
+   if(!localChecksAvailable){try{const health=await localRunnerRequest("/health");localChecksAvailable=health.ok===true;if(localChecksAvailable)setRunnerConnected(true);}catch{/* Local terminal checks remain optional until the device runner connects. */}}
+   const first=await runAgentPass(prompt,initialSnapshot,assistantId,attachments,progressFor(assistantId));
+   allOperations=mergeOps(allOperations,first.operations);currentSnapshot=virtualChanges(initialSnapshot,allOperations);finalContent=first.content;
    if(first.error)throw new Error(first.error);
    if(localChecksAvailable&&first.operations.length){
-    let checks=await runWorkspaceChecks(currentSnapshot),repairRound=0;finalTestResults=checks;
+    let checks=await runWorkspaceChecks(currentSnapshot),repairRound=0;finalTestResults=checks;queueProgress(assistantId,allOperations,finalContent);
     while(checks.some(item=>!item.ok)&&repairRound<5){
      repairRound++;const failures=checks.filter(item=>!item.ok);
-     const repairId=crypto.randomUUID();
-     const repairPrompt="Continue the original task and fix the actual errors below. Treat the original user request as a checklist and do not regress completed work. Inspect files, correct root causes, and run another verification cycle. This is automatic repair round "+repairRound+" of 5. Do not claim tests pass unless they are rerun successfully.\n\nOriginal task:\n"+prompt+"\n\nLocal test failures:\n"+failures.map(item=>"\n--- "+item.script+" (exit "+item.exitCode+") ---\n"+item.output.slice(-12000)).join("\n");
-     setMessages(current=>[...current,{id:repairId,role:"assistant",content:"Local checks found errors. Repair pass "+repairRound+" is running with the failure logs."}]);
+     const repairId=crypto.randomUUID(),repairMessage:AgentMessage={id:repairId,role:"assistant",content:"Local checks found errors. Repair pass "+repairRound+" is running with the failure logs."};
+     progressMessages=[...progressMessages,repairMessage];setMessages(current=>[...current,repairMessage]);
      changeSteps(current=>[...current,{id:crypto.randomUUID(),label:"Repairing local test failures",detail:"Automatic repair pass "+repairRound+" of 5",kind:"repair",status:"active"}]);
-     const repair=await runAgentPass(repairPrompt,currentSnapshot,repairId,[]);
-     allOperations=mergeOps(allOperations,repair.operations);currentSnapshot=virtualChanges(currentSnapshot,repair.operations);
+     const repairPrompt="Continue the original task and fix the actual errors below. Treat the original user request as a checklist and do not regress completed work. Inspect files, correct root causes, and run another verification cycle. This is automatic repair round "+repairRound+" of 5. Do not claim tests pass unless they are rerun successfully.\n\nOriginal task:\n"+prompt+"\n\nLocal test failures:\n"+failures.map(item=>"\n--- "+item.script+" (exit "+item.exitCode+") ---\n"+item.output.slice(-12000)).join("\n");
+     const repair=await runAgentPass(repairPrompt,currentSnapshot,repairId,[],progressFor(repairId));
+     allOperations=mergeOps(allOperations,repair.operations);currentSnapshot=virtualChanges(initialSnapshot,allOperations);
      if(repair.error)throw new Error(repair.error);
      if(!repair.operations.length)throw new Error("Local checks are still failing, but Tutor X did not produce a corrective file change. Review the Terminal output and continue the saved task.");
-     checks=await runWorkspaceChecks(currentSnapshot);finalTestResults=checks;
+     checks=await runWorkspaceChecks(currentSnapshot);finalTestResults=checks;queueProgress(repairId,repair.operations,repair.content);
     }
     if(checks.some(item=>!item.ok)){
      const failures=checks.filter(item=>!item.ok).map(item=>item.script+" (exit "+item.exitCode+")").join(", ");
@@ -361,16 +423,20 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
     }
    }
    if(!finalContent.trim())finalContent="The task completed. Review staged file changes and local verification results before applying them.";
+   progressMessages=progressMessages.map(item=>item.id===assistantId?{...item,content:finalContent}:item);
    setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:finalContent}:item));
    changeSteps(current=>current.map(item=>item.status==="active"?{...item,status:"complete"}:item));setSideTab("changes");setReviewOpen(true);
-   const historyMessages:AgentMessage[]=[userMessage,{id:assistantId,role:"assistant",content:finalContent}];
-   await persistTask({id:taskId,title:prompt.slice(0,120),status:"complete",messages:historyMessages,steps:stepsRef.current,snapshot:initialSnapshot,operations:allOperations,testResults:finalTestResults});
+   await flushProgress();
+   await persistTask({id:taskId,title:prompt.slice(0,120),status:"complete",messages:progressMessages,steps:stepsRef.current,snapshot:currentSnapshot,operations:allOperations,testResults:finalTestResults});
   }catch(error){
+   await flushProgress();
    const message=error instanceof Error?error.message:"The coding task failed.";
+   progressMessages=progressMessages.map(item=>item.id===assistantId?{...item,content:item.content?item.content+"\n\n"+message:message}:item);
    setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:item.content?item.content+"\n\n"+message:message}:item));
    changeSteps(current=>[...current.map(item=>item.status==="active"?{...item,status:"error" as const}:item),{id:crypto.randomUUID(),label:"Task stopped",detail:message,kind:"error",status:"error"}]);
-   try{await persistTask({id:taskId,title:prompt.slice(0,120),status:"error",messages:[userMessage,{id:assistantId,role:"assistant",content:finalContent+"\n\n"+message}],steps:stepsRef.current,snapshot:currentSnapshot,operations:allOperations,testResults:finalTestResults});}catch(saveError){setNotice(saveError instanceof Error?saveError.message:"Task failed and could not be saved to history.");}
-  }finally{setBusy(false);setAttachments([]);}
+   try{await persistTask({id:taskId,title:prompt.slice(0,120),status:"error",messages:progressMessages,steps:stepsRef.current,snapshot:currentSnapshot,operations:allOperations,testResults:finalTestResults});}
+   catch(saveError){setNotice(saveError instanceof Error?saveError.message:"Task failed and could not be saved to history.");}
+  }finally{if(progressTimer!==undefined)window.clearTimeout(progressTimer);setBusy(false);setAttachments([]);}
  };
  const voiceInput=async()=>{
   if(recording){speechRecognition.current?.stop();speechRecognition.current=null;recorder.current?.stop();setNotice("Finishing transcription… your recognized words remain visible in the task box.");return;}
@@ -432,7 +498,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
       {!folder?<div className="code-empty-state"><FolderOpen size={24}/><p>Open a project folder</p><span>Choose the folder Tutor X is allowed to change.</span><button onClick={openFolder} className="code-primary-button mt-3">Select folder</button></div>:filteredFiles.map(file=>{const depth=Math.min(file.path.split("/").length-1,5);return <button key={file.path} onClick={()=>{setOpenTabs(current=>current.includes(file.path)?current:[...current,file.path]);setActivePath(file.path);setEditor(file.content);setEditingFile(false);setMobileTab("editor");}} className={"code-file-row "+(activePath===file.path?"is-selected":"")} style={{paddingLeft:10+depth*12}}><FileGlyph path={file.path}/><span className="min-w-0 flex-1 truncate text-left">{file.path.split("/").at(-1)}</span>{changedPaths.has(file.path)&&<span className="code-change-dot"/>}</button>;})}
       {folder&&!filteredFiles.length&&<p className="px-2 py-5 text-xs text-[var(--code-muted)]">{filter?"No matching files.":"No supported text files found."}</p>}
      </div>
-    </>:sideTab==="changes"?<div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3">{!ops.length?<p className="px-3 py-5 text-xs text-[var(--code-muted)]">No staged changes.</p>:ops.map(op=><button key={op.type+op.path} onClick={()=>{if(op.type==="write"){setOpenTabs(current=>current.includes(op.path)?current:[...current,op.path]);setActivePath(op.path);setEditor(op.content);setEditingFile(false);setMobileTab("editor");}}} className="code-change-row w-full text-left">{op.type==="delete"?<Trash2 size={14} className="text-rose-300"/>:op.type==="mkdir"?<FolderPlus size={14}/>:<FileGlyph path={op.path}/>}<span className="min-w-0 flex-1 truncate">{op.path}</span><span className="code-change-kind">{op.type==="write"&&op.saved?"saved":op.type}</span></button>)}</div>:<div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3">{historyLoading?<p className="px-3 py-5 text-xs text-[var(--code-muted)]">Loading task history…</p>:!historyItems.length?<div className="code-empty-state"><History size={22}/><p>No saved coding tasks yet</p><span>Completed Tutor X tasks and file changes will appear here.</span></div>:historyItems.map(item=><button key={item.id} onClick={()=>void loadTaskHistory(item.id)} className="code-history-row w-full text-left"><span className="flex items-center gap-2"><History size={13}/><span className="min-w-0 flex-1 truncate">{item.title}</span></span><span className="mt-1 block truncate text-[10px] text-[var(--code-muted)]">{item.projectRoot} · {item.changeCount} change(s)</span><span className="mt-1 flex items-center justify-between text-[10px] text-[var(--code-muted)]"><span>{item.status}</span><span>{item.updatedAt?new Date(item.updatedAt).toLocaleString():"Saved"}</span></span></button>)}</div>}
+    </>:sideTab==="changes"?<div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3">{!ops.length?<p className="px-3 py-5 text-xs text-[var(--code-muted)]">No staged changes.</p>:ops.map(op=><button key={op.type+op.path} onClick={()=>{if(op.type==="write"){setOpenTabs(current=>current.includes(op.path)?current:[...current,op.path]);setActivePath(op.path);setEditor(op.content);setEditingFile(false);setMobileTab("editor");}}} className="code-change-row w-full text-left">{op.type==="delete"?<Trash2 size={14} className="text-rose-300"/>:op.type==="mkdir"?<FolderPlus size={14}/>:<FileGlyph path={op.path}/>}<span className="min-w-0 flex-1 truncate">{op.path}</span><span className="code-change-kind">{op.type==="write"&&op.saved?"saved":op.type}</span></button>)}</div>:<div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3">{historyLoading?<p className="px-3 py-5 text-xs text-[var(--code-muted)]">Loading task history…</p>:!historyItems.length?<div className="code-empty-state"><History size={22}/><p>No saved coding tasks yet</p><span>Completed Tutor X tasks and file changes will appear here.</span></div>:historyItems.map(item=><div key={item.id} className="code-history-row flex items-center gap-1"><button type="button" onClick={()=>void loadTaskHistory(item.id)} className="min-w-0 flex-1 text-left"><span className="flex items-center gap-2"><History size={13}/><span className="min-w-0 flex-1 truncate">{item.title}</span></span><span className="mt-1 block truncate text-[10px] text-[var(--code-muted)]">{item.projectRoot} · {item.changeCount} change(s)</span><span className="mt-1 flex items-center justify-between text-[10px] text-[var(--code-muted)]"><span>{item.status}</span><span>{item.updatedAt?new Date(item.updatedAt).toLocaleString():"Saved"}</span></span></button><button type="button" onClick={()=>void deleteTaskHistory(item.id)} disabled={deletingTaskId===item.id||busy} aria-label={"Delete "+item.title} title="Delete saved task" className="code-small-icon shrink-0 text-rose-300 disabled:opacity-40">{deletingTaskId===item.id?<LoaderCircle size={13} className="animate-spin"/>:<Trash2 size={13}/>}</button></div>)}</div>}
     <div className="border-t border-[var(--code-border)] p-3"><div className="flex items-center gap-2 text-[10px] text-[var(--code-muted)]"><ShieldCheck size={13}/>Folder-scoped access</div><p className="mt-1 text-[10px] leading-4 text-[var(--code-muted)]">Secrets, Git data, dependencies and generated files are excluded.</p></div>
    </aside>
    <section className={"code-editor-panel min-h-0 min-w-0 flex-col "+(mobileTab==="editor"?"flex":"hidden lg:flex")}>
@@ -465,15 +531,14 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
      {rightTab==="agent"?<>
      {!messages.length&&<div className="code-agent-welcome"><div className="mb-3 flex h-10 w-10 items-center justify-center rounded-2xl bg-violet-400/10 text-violet-200"><BrainCircuit size={20}/></div><h2 className="text-base font-semibold">What should we build?</h2><p className="mt-2 text-xs leading-5 text-[var(--code-muted)]">Tutor X can inspect your selected project, plan work, create and edit files, and stage deletions. Review changes, preview every supported file, and verify your work before applying it to your folder.</p><div className="mt-4 space-y-2">{["Inspect this project and explain its architecture.","Find and fix a bug in this codebase.","Build a responsive settings page with accessible controls."].map(example=><button key={example} onClick={()=>setTask(example)} className="code-prompt-suggestion">{example}</button>)}</div></div>}
      {messages.map(message=><div key={message.id} className={"code-agent-message "+(message.role==="user"?"is-user":"is-agent")}><div className="code-agent-avatar">{message.role==="user"?"You":<Sparkles size={13}/>}</div><div className="code-agent-markdown min-w-0 flex-1 break-words text-xs leading-5">{message.content?<TutorMarkdown content={message.content} isStreaming={busy&&message.role==="assistant"}/>:busy&&message.role==="assistant"?"Working through your project…":""}</div></div>)}
-     {busy&&<div className="code-agent-steps"><button onClick={()=>setExpanded(value=>!value)} className="flex w-full items-center justify-between gap-2 text-left text-xs"><span className="flex items-center gap-2"><LoaderCircle size={13} className="animate-spin text-violet-300"/>Working through the task</span><span className="text-[10px] text-[var(--code-muted)]">{steps.length} steps</span>{expanded?<ChevronDown size={13}/>:<ChevronRight size={13}/>}</button>{expanded&&<ol className="mt-3 space-y-2 border-l border-[var(--code-border)] pl-3">{steps.map(step=><li key={step.id} className="text-[11px]"><span className={step.status==="active"?"text-[var(--code-text)]":"text-[var(--code-muted)]"}>{step.kind==="tool"?<TerminalSquare size={12} className="mr-1 inline"/>:step.kind==="thinking"?<BrainCircuit size={12} className="mr-1 inline"/>:step.kind==="searching"?<Globe2 size={12} className="mr-1 inline"/>:<Sparkles size={12} className="mr-1 inline"/>}{step.label}</span>{step.detail&&<span className="mt-1 block text-[10px] leading-4 text-[var(--code-muted)]">{step.detail}</span>}</li>)}</ol>}</div>}
+     {steps.length>0&&<div className="code-agent-steps"><button onClick={()=>setExpanded(value=>!value)} className="flex w-full items-center justify-between gap-2 text-left text-xs"><span className="flex items-center gap-2">{busy?<LoaderCircle size={13} className="animate-spin text-violet-300"/>:steps.some(step=>step.status==="error")?<CircleAlert size={13} className="text-rose-300"/>:<CheckCircle2 size={13} className="text-emerald-300"/>}{busy?"Working through the task":steps.some(step=>step.status==="error")?"Task needs attention":"Task activity"}</span><span className="text-[10px] text-[var(--code-muted)]">{steps.filter(step=>step.status==="complete").length}/{steps.length} complete</span>{expanded?<ChevronDown size={13}/>:<ChevronRight size={13}/>}</button>{expanded&&<ol className="mt-3 space-y-2 border-l border-[var(--code-border)] pl-3">{steps.map(step=><li key={step.id} className="text-[11px]"><span className="flex items-center gap-1.5"><span className={step.status==="error"?"text-rose-300":step.status==="complete"?"text-emerald-300":"text-violet-300"}>{step.status==="error"?<CircleAlert size={12}/>:step.status==="complete"?<Check size={12}/>:<LoaderCircle size={12} className="animate-spin"/>}</span><span className={step.status==="active"?"text-[var(--code-text)]":step.status==="error"?"text-rose-200":"text-[var(--code-muted)]"}>{step.kind==="tool"?<TerminalSquare size={12} className="mr-1 inline"/>:step.kind==="thinking"?<BrainCircuit size={12} className="mr-1 inline"/>:step.kind==="searching"?<Globe2 size={12} className="mr-1 inline"/>:<Sparkles size={12} className="mr-1 inline"/>}{step.label}</span><span className="ml-auto text-[9px] text-[var(--code-muted)]">{step.status==="error"?"Failed":step.status==="complete"?"Done":"In progress"}</span></span>{step.detail&&<span className="mt-1 block pl-5 text-[10px] leading-4 text-[var(--code-muted)]">{step.detail}</span>}</li>)}</ol>}</div>}
      {sources.length>0&&<div className="code-agent-sources"><p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--code-muted)]">Web sources</p>{sources.map(source=><a key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.domain} · {source.title}</a>)}</div>}
-     {ops.length>0&&<div className="code-review-card"><div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold">Review changes</span><button onClick={()=>setReviewOpen(value=>!value)} className="text-[10px] text-violet-300">{reviewOpen?"Hide":"Preview"}</button></div><div className="mt-2 flex flex-wrap gap-2 text-[10px] text-[var(--code-muted)]">{Object.entries(summary).map(([kind,count])=><span key={kind}>{count} {kind}</span>)}</div>{reviewOpen&&<div className="mt-2 max-h-36 space-y-1 overflow-y-auto">{ops.map(op=><div key={op.type+op.path} className="truncate text-[10px] text-[var(--code-muted)]">{op.type==="delete"?"−":op.type==="mkdir"?"▸":"+"} {op.path}</div>)}</div>}<div className="mt-3 flex gap-2"><button disabled={applying||busy} onClick={()=>{setOps([]);setReviewOpen(false);void refresh();setNotice("Staged changes discarded.");}} className="code-secondary-button flex-1">Discard</button><button disabled={applying||busy||!folder||!hasPendingApply} onClick={()=>void apply()} className="code-apply-button flex-1">{applying?<LoaderCircle size={13} className="animate-spin"/>:<Check size={13}/>}{hasPendingApply?"Apply to folder":"Saved to folder"}</button></div></div>}
-     </>:rightTab==="browser"?<div className="code-runner-view">
+     {ops.length>0&&<div className="code-review-card"><div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold">Approval required · Review changes</span><button onClick={()=>setReviewOpen(value=>!value)} className="text-[10px] text-violet-300">{reviewOpen?"Hide":"Preview"}</button></div><p className="mt-1 text-[10px] leading-4 text-[var(--code-muted)]">Tutor X has only staged these changes. Nothing is written to your selected folder until you approve below.</p><div className="mt-2 flex flex-wrap gap-2 text-[10px] text-[var(--code-muted)]">{Object.entries(summary).map(([kind,count])=><span key={kind}>{count} {kind}</span>)}</div>{reviewOpen&&<div className="mt-2 max-h-44 space-y-1 overflow-y-auto">{ops.map(op=><button type="button" key={op.type+op.path} onClick={()=>{if(op.type==="write"){setOpenTabs(current=>current.includes(op.path)?current:[...current,op.path]);setActivePath(op.path);setEditor(op.content);setEditingFile(false);setMobileTab("editor");}}} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[10px] text-[var(--code-muted)] hover:bg-[var(--code-panel-soft)]">{op.type==="delete"?<Trash2 size={12} className="text-rose-300"/>:op.type==="mkdir"?<FolderPlus size={12}/>:<FileGlyph path={op.path}/>}<span className="min-w-0 flex-1 truncate">{op.path}</span><span className="shrink-0">{op.type==="write"&&op.saved?"saved":op.type}</span></button>)}</div>}<div className="mt-3 flex gap-2"><button disabled={applying||busy} onClick={()=>void discardStagedChanges()} className="code-secondary-button flex-1">Reject changes</button><button disabled={applying||busy||!folder||!hasPendingApply} onClick={()=>void apply()} className="code-apply-button flex-1">{applying?<LoaderCircle size={13} className="animate-spin"/>:<Check size={13}/>}{hasPendingApply?"Approve & apply":"Already saved"}</button></div></div></>:rightTab==="browser"?<div className="code-runner-view">
       <div className="code-runner-toolbar"><span className="flex items-center gap-2">{previewUrl?<span className="code-connected-dot"/>:<CircleAlert size={13}/>}<span>{previewUrl?"Live local preview":"No preview running"}</span></span><div className="flex gap-1"><button onClick={()=>void startPreview()} disabled={runnerBusy||!folder} className="code-runner-action">{runnerBusy?<LoaderCircle size={13} className="animate-spin"/>:<Play size={13}/>}Start</button><button onClick={()=>{if(previewFrame.current)previewFrame.current.src=previewUrl+"?t="+Date.now();}} disabled={!previewUrl} className="code-runner-action"><RefreshCw size={13}/>Reload</button></div></div>
       {previewUrl?<><iframe ref={previewFrame} title="Tutor X local browser preview" src={previewUrl} referrerPolicy="origin" className="code-preview-frame" sandbox="allow-forms allow-scripts allow-same-origin allow-popups allow-modals"/><div className="code-runner-toolbar"><button onClick={()=>{try{previewFrame.current?.contentWindow?.postMessage({source:"tutorx-parent",type:"autofill"},new URL(previewUrl).origin);setRunnerNotice("Sent synthetic form auto-fill to the preview.");}catch{setRunnerNotice("Could not contact the preview page. Reload it and try again.");}}} className="code-runner-action"><Sparkles size={13}/>Auto-fill forms</button><a href={previewUrl} target="_blank" rel="noreferrer" className="code-runner-action">Open tab <ExternalLink size={12}/></a></div></>:<div className="code-runner-empty"><Globe2 size={24}/><p>Run your project in the real browser</p><span>Start preview to open the current sandbox build here. Browser logs and HTTP errors will appear in Terminal.</span><button onClick={()=>void startPreview()} disabled={runnerBusy||!folder} className="code-primary-button mt-3">Start live preview</button></div>}
       {runnerNotice&&<p className="code-runner-status">{runnerNotice}</p>}
      </div>:<div className="code-runner-view">
-      <div className="code-runner-connect"><div><p className="text-xs font-semibold">{runnerConnected?"Device terminal connected":"Device terminal not connected"}</p><p className="mt-1 text-[10px] text-[var(--code-muted)]">{runnerConnected?"Commands run in a temporary copy on this device.":"Start the local runner in a terminal, then connect."}</p></div><button onClick={()=>void connectRunner()} disabled={runnerBusy} className="code-runner-action">{runnerBusy?<LoaderCircle size={13} className="animate-spin"/>:<TerminalSquare size={13}/>}Connect</button></div>
+      <div className="code-runner-connect"><div><p className="text-xs font-semibold">{runnerConnected?"Device terminal connected":"Device terminal not connected"}</p><p className="mt-1 text-[10px] text-[var(--code-muted)]">{runnerConnected?"Sandbox project root: "+(runnerProjectRoot||".")+" · isolated copy on this device.":"Start npm run dev on this device to connect the local runner."}</p></div><button onClick={()=>void connectRunner()} disabled={runnerBusy} className="code-runner-action">{runnerBusy?<LoaderCircle size={13} className="animate-spin"/>:<TerminalSquare size={13}/>}Connect</button></div>
       <div className="code-runner-toolbar"><button onClick={()=>void runWorkspaceChecks(virtualChanges(files,ops))} disabled={!runnerConnected||runnerBusy||!folder} className="code-runner-action"><FlaskConical size={13}/>Run checks</button><button onClick={()=>void startPreview()} disabled={runnerBusy||!folder} className="code-runner-action"><Play size={13}/>Preview</button></div>
       {testResults.length>0&&<div className="code-test-results">{testResults.map(result=><div key={result.script} className="flex items-center justify-between gap-2"><span>{result.script}</span><span className={result.ok?"code-test-pass":"code-test-fail"}>{result.ok?"Passed":"Failed"}</span></div>)}</div>}
       {runnerNotice&&<p className="code-runner-status">{runnerNotice}</p>}
