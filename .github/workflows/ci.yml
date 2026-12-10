@@ -42,6 +42,8 @@ jobs:
       - name: Production build
         run: npm run build
       - name: Run development server smoke test
+        env:
+          NODE_OPTIONS: --trace-deprecation
         run: |
           set -euo pipefail
           npm run dev -- --hostname 127.0.0.1 > /tmp/tutor-next-dev.log 2>&1 &
@@ -51,6 +53,10 @@ jobs:
             if curl --fail --silent --show-error http://127.0.0.1:3000/ --output /tmp/tutor-home.html 2>/dev/null; then
               if grep -q '<html' /tmp/tutor-home.html; then
                 echo "Development server started and returned the Tutor homepage."
+                if grep -q "DEP0169" /tmp/tutor-next-dev.log; then
+                  echo "Deprecation trace detected during development startup:"
+                  grep -A 14 -B 2 "DEP0169" /tmp/tutor-next-dev.log || true
+                fi
                 exit 0
               fi
             fi
