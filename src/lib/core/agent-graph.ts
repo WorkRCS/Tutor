@@ -1,5 +1,5 @@
 import "server-only";
-import { AIMessage } from "@langchain/core/messages";
+import { AIMessage, type AIMessageChunk } from "@langchain/core/messages";
 import { END, MessagesAnnotation, START, StateGraph } from "@langchain/langgraph";
 import { ToolNode, toolsCondition } from "@langchain/langgraph/prebuilt";
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
@@ -32,7 +32,7 @@ export function createTutorAgent(
       throw new Error("The configured AI model does not support tool calling.");
     }
     const runnable = model.bindTools(tools);
-    let aggregate: any;
+    let aggregate: AIMessageChunk | undefined;
 
     for await (const chunk of await runnable.stream(state.messages)) {
       aggregate = aggregate ? aggregate.concat(chunk) : chunk;
