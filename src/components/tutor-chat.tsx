@@ -853,15 +853,15 @@ export default function TutorChat({initialConversationId}:{initialConversationId
             <ChevronDown size={14} className="ml-auto shrink-0 text-neutral-500"/>
           </button>
           {modeMenuOpen&&<div role="menu" aria-label="Workspace selector" className="tutor-mode-popover absolute left-0 top-[calc(100%+8px)] z-[90] w-[236px] rounded-2xl border border-white/10 p-1.5 shadow-2xl">
-            <button role="menuitem" onClick={()=>{changeAppMode("chat");setModeMenuOpen(false);}} className="tutor-mode-option" aria-current={appMode==="chat"?"page":undefined}>
+            <button role="menuitem" onClick={()=>{changeAppMode("chat");setModeMenuOpen(false);}} className="tutor-mode-option" aria-current="page">
               <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-300/10 text-sky-200"><Sparkles size={16}/></span>
               <span className="min-w-0 flex-1"><span className="block text-xs font-semibold">Tutor</span><span className="mt-0.5 block text-[10px] text-neutral-500">Chat and learning</span></span>
-              {appMode==="chat"&&<Check size={14} className="text-sky-200"/>}
+              <Check size={14} className="text-sky-200"/>
             </button>
-            <button role="menuitem" aria-current={appMode==="code"?"page":undefined} onClick={()=>{changeAppMode("code");setModeMenuOpen(false);setSidebarOpen(false);}} className="tutor-mode-option">
+            <button role="menuitem" onClick={()=>{changeAppMode("code");setModeMenuOpen(false);setSidebarOpen(false);}} className="tutor-mode-option">
               <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-violet-300/10 text-violet-200"><Code2 size={16}/></span>
               <span className="min-w-0 flex-1"><span className="block text-xs font-semibold">Tutor X</span><span className="mt-0.5 block text-[10px] text-neutral-500">Agentic code workspace</span></span>
-              {appMode==="code"?<Check size={14} className="text-violet-200"/>:<ChevronRight size={14} className="text-neutral-500"/>}
+              <ChevronRight size={14} className="text-neutral-500"/>
             </button>
           </div>}
         </div>
