@@ -52,6 +52,7 @@ function FileGlyph({path}:{path:string}){
 function FolderGlyph({open=false}:{open?:boolean}){
  return <svg aria-hidden="true" className="code-file-type-icon" viewBox="0 0 32 32"><use href={"/file-icons/vscode-icons.svg#"+(open?"default-folder-opened":"default-folder")}/></svg>;
 }
+// Edit mode stays on one visible native textarea so browser caret and selection hit-testing remain exact.
 function EditorSurface({path,content,editing,onChange}:{path:string;content:string;editing:boolean;onChange:(value:string)=>void}){
  const inputRef=useRef<HTMLTextAreaElement|null>(null),gutterRef=useRef<HTMLDivElement|null>(null);
  const language=codeLanguage(path);
