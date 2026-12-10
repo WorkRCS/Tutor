@@ -4,22 +4,126 @@ import {tavily} from "@tavily/core";
 import {env,requireEnv} from "@/lib/config/env";
 import {cached} from "@/lib/core/cache-engine";
 import type {ChatSource} from "@/lib/types";
+
+type SearchOptions={cache?:boolean};
+type TavilyResult={title?:string;url:string;content?:string;raw_content?:string;rawContent?:string;score?:number;published_date?:string};
+type TavilyPage={url:string;content:string};
+
 function client(){return tavily({apiKey:requireEnv(env.tavilyApiKey,"TAVILY_API_KEY")});}
-export async function searchWeb(query:string){
-  const key=createHash("sha256").update(query.trim().toLowerCase()).digest("hex");
-  return cached("tutor:search:"+key,900,async()=>{
-    const result=await client().search(query,{searchDepth:"advanced",maxResults:5,includeAnswer:false});
-    return {results:result.results.map(item=>({title:item.title,url:item.url,content:item.content,score:item.score}))};
+function keyFor(kind:string,value:string){return "tutor:"+kind+":"+createHash("sha256").update(value.trim().toLowerCase()).digest("hex");}
+async function withOptionalCache<T>(key:string,cache:boolean,ttl:number,load:()=>Promise<T>){return cache?cached(key,ttl,load):load();}
+
+export async function searchWeb(query:string,options:SearchOptions={}){
+  const normalized=query.trim().slice(0,500);
+  if(normalized.length<3)throw new Error("Please provide a focused search query.");
+  return withOptionalCache(keyFor("search",normalized),options.cache!==false,900,async()=>{
+    // Basic depth is one credit per request. Result snippets are already useful context;
+    // do not launch a second extraction request unless the user explicitly asks to read a URL.
+    const result=await client().search(normalized,{searchDepth:"basic",maxResults:4,includeAnswer:false});
+    return {results:(result.results??[]).map(item=>({
+      title:item.title??"",
+      url:item.url,
+      content:(item.content??"").slice(0,1100),
+      score:item.score
+    }))};
   });
 }
-export async function extractWebPages(urls:string[]){
-  if(!urls.length)return [];
-  const result=await client().extract(urls,{format:"markdown"});
-  return result.results.map(item=>({url:item.url,content:item.rawContent??""}));
+
+export async function extractWebPages(urls:string[],options:SearchOptions={}):Promise<TavilyPage[]>{
+  const unique=Array.from(new Set(urls.map(value=>value.trim()).filter(Boolean))).slice(0,3);
+  if(!unique.length)return [];
+  const cacheKey=keyFor("extract",unique.join("|"));
+  return withOptionalCache(cacheKey,options.cache!==false,900,async()=>{
+    const result=await client().extract(unique,{extractDepth:"basic",format:"markdown"});
+    return (result.results??[]).map(item=>({url:item.url,content:(item.rawContent??"").slice(0,5000)}));
+  });
 }
-export function toSources(results:Array<{title:string;url:string;content?:string}>):ChatSource[]{
+
+async function tavilyPost<T>(endpoint:"crawl"|"research",body:Record<string,unknown>,timeoutMs:number):Promise<T>{
+  const response=await fetch("https://api.tavily.com/"+endpoint,{
+    method:"POST",
+    headers:{"Authorization":"Bearer "+requireEnv(env.tavilyApiKey,"TAVILY_API_KEY"),"Content-Type":"application/json"},
+    body:JSON.stringify(body),
+    cache:"no-store",
+    signal:AbortSignal.timeout(timeoutMs)
+  });
+  const data=await response.json().catch(()=>({})) as T & {detail?:{error?:string};message?:string};
+  if(!response.ok)throw new Error(data.detail?.error??data.message??"The requested web task could not be completed.");
+  return data;
+}
+
+function safeWebsiteUrl(value:string){
+  let url:URL;
+  try{url=new URL(value.trim());}catch{throw new Error("Provide a complete website URL, including https://.");}
+  if(!["http:","https:"].includes(url.protocol)||!url.hostname||url.username||url.password){
+    throw new Error("Only public http or https website URLs can be processed.");
+  }
+  if(["localhost","127.0.0.1","::1"].includes(url.hostname.toLowerCase()))throw new Error("Private local addresses cannot be crawled.");
+  return url.toString();
+}
+
+export async function crawlWebsite(value:string,options:SearchOptions={}){
+  const url=safeWebsiteUrl(value);
+  return withOptionalCache(keyFor("crawl",url),options.cache!==false,600,async()=>{
+    const result=await tavilyPost<{results?:TavilyResult[]}>("crawl",{
+      url,
+      max_depth:1,
+      max_breadth:3,
+      limit:5,
+      extract_depth:"basic",
+      format:"markdown",
+      allow_external:false,
+      timeout:30
+    },38_000);
+    const pages=(result.results??[]).slice(0,5).map(item=>({
+      url:item.url,
+      title:item.title??"",
+      content:(item.raw_content??item.rawContent??item.content??"").slice(0,2200)
+    }));
+    return {pages};
+  });
+}
+
+export async function researchWeb(query:string,options:SearchOptions={}){
+  const normalized=query.trim().slice(0,1000);
+  if(normalized.length<6)throw new Error("Describe the research question more specifically.");
+  return withOptionalCache(keyFor("research",normalized),options.cache!==false,1800,async()=>{
+    const created=await tavilyPost<{request_id:string;status:string}>("research",{
+      input:normalized,
+      model:"mini",
+      stream:false,
+      output_length:"standard",
+      citation_format:"numbered"
+    },15_000);
+    if(!created.request_id)throw new Error("The research task could not be started.");
+    const deadline=Date.now()+48_000;
+    let latest:{status?:string;content?:string|Record<string,unknown>;sources?:Array<{title?:string;url?:string}>;usage?:{credits?:number}}={};
+    while(Date.now()<deadline){
+      await new Promise(resolve=>setTimeout(resolve,1400));
+      const response=await fetch("https://api.tavily.com/research/"+encodeURIComponent(created.request_id),{
+        headers:{"Authorization":"Bearer "+requireEnv(env.tavilyApiKey,"TAVILY_API_KEY")},
+        cache:"no-store",
+        signal:AbortSignal.timeout(8_000)
+      });
+      latest=await response.json().catch(()=>({})) as typeof latest & {detail?:{error?:string}};
+      if(!response.ok)throw new Error("The research result could not be retrieved.");
+      if(latest.status==="completed"){
+        const content=typeof latest.content==="string"?latest.content:JSON.stringify(latest.content??{});
+        return {
+          content:content.slice(0,14_000),
+          sources:(latest.sources??[]).filter(item=>item.url).slice(0,12).map(item=>({title:item.title??"",url:item.url!}))
+        };
+      }
+      if(latest.status==="failed")throw new Error("The research task could not be completed.");
+    }
+    throw new Error("The research task is still processing. Please retry it shortly; no partial report will be presented as complete.");
+  });
+}
+
+export function toSources(results:Array<{title?:string;url:string;content?:string}>):ChatSource[]{
   return results.map(item=>{
-    let domain="";try{domain=new URL(item.url).hostname.replace(/^www\./,"");}catch{domain=item.url;}
-    return {title:item.title||domain,url:item.url,domain,snippet:(item.content??"").slice(0,220),status:"found"};
+    let domain="";
+    try{domain=new URL(item.url).hostname.replace(/^www\./,"");}catch{domain=item.url;}
+    return {title:item.title||domain,url:item.url,domain,snippet:(item.content??"").slice(0,220),status:"read"};
   });
 }
