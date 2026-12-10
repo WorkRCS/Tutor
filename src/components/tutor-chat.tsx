@@ -2,11 +2,11 @@
 import {useCallback,useEffect,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import {ArrowUp,AudioLines,Check,ChevronDown,ChevronRight,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,Plus,Settings2,Sparkles,X,LoaderCircle,Copy} from "lucide-react";
+import {ArrowUp,AudioLines,Check,ChevronDown,ChevronRight,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,Plus,Settings2,Sparkles,X,LoaderCircle,Copy,Square} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import type {ChatMessage,ChatSource} from "@/lib/types";
 type HistoryItem={id:string;title:string;updatedAt?:string};
-type UiMessage=ChatMessage&{pending?:boolean};
+type UiMessage=ChatMessage&{pending?:boolean;stopped?:boolean};
 type Activity={label:string;status:string};
 const suggestions=[
   {title:"Explain a complex topic",prompt:"Explain a complex topic in simple terms."},
@@ -33,7 +33,7 @@ export default function TutorChat(){
   const [conversationId,setConversationId]=useState("");
   const [input,setInput]=useState("");
   const [files,setFiles]=useState<File[]>([]);
-  const [activities,setActivities]=useState<Activity[]>([]);
+  const [activity,setActivity]=useState<Activity|null>(null);
   const [busy,setBusy]=useState(false);
   const [sidebarOpen,setSidebarOpen]=useState(false);
   const [liveOpen,setLiveOpen]=useState(false);
@@ -48,6 +48,7 @@ export default function TutorChat(){
   const shouldStickToBottom=useRef(true);
   const textareaRef=useRef<HTMLTextAreaElement>(null);
   const fileRef=useRef<HTMLInputElement>(null);
+  const abortControllerRef=useRef<AbortController|null>(null);
   const refreshHistory=useCallback(async()=>{
     try{const response=await fetch("/api/conversations");if(response.ok)setHistory(await response.json());}catch{}
   },[]);
@@ -102,21 +103,22 @@ export default function TutorChat(){
   };
   const newChat=()=>{
     if(busy)return;
-    setMessages([]);setConversationId("");setInput("");setFiles([]);setActivities([]);setNotice("");setSidebarOpen(false);textareaRef.current?.focus();
+    setMessages([]);setConversationId("");setInput("");setFiles([]);setActivity(null);setNotice("");setSidebarOpen(false);textareaRef.current?.focus();
   };
   const openConversation=async(id:string)=>{
     if(busy)return;
     try{
       const response=await fetch("/api/conversations/"+id);
       if(!response.ok)throw new Error("Unable to open conversation");
-      const data=await response.json();setConversationId(id);setMessages(data.messages??[]);setActivities([]);setSidebarOpen(false);
+      const data=await response.json();setConversationId(id);setMessages(data.messages??[]);setActivity(null);setSidebarOpen(false);
     }catch{setNotice("Conversation couldn't be opened. Check the database connection.");}
   };
   const sendMessage=async(override?:string)=>{
     const text=(override??input).trim();
     if((!text&&!files.length)||busy)return;
     const id=conversationId||crypto.randomUUID();shouldStickToBottom.current=true;setConversationId(id);setBusy(true);setNotice("");
-    setActivities([{label:files.length?"Preparing attachments":"Thinking",status:"active"}]);
+    const abortController=new AbortController();abortControllerRef.current=abortController;
+    setActivity({label:files.length?"Preparing attachments":"Thinking",status:"active"});
     const selected=[...files];
     const user:UiMessage={id:crypto.randomUUID(),role:"user",content:text,createdAt:new Date().toISOString(),attachments:selected.map(file=>({name:file.name,type:file.type,size:file.size}))};
     const assistant:UiMessage={id:crypto.randomUUID(),role:"assistant",content:"",createdAt:new Date().toISOString(),pending:true,sources:[]};
@@ -124,7 +126,7 @@ export default function TutorChat(){
     if(textareaRef.current)textareaRef.current.style.height="auto";
     try{
       const form=new FormData();form.append("message",text);form.append("conversationId",id);selected.forEach(file=>form.append("files",file));
-      const response=await fetch("/api/chat",{method:"POST",body:form});
+      const response=await fetch("/api/chat",{method:"POST",body:form,signal:abortController.signal});
       if(!response.ok||!response.body){const data=await response.json().catch(()=>({}));throw new Error(data.error||"Request failed.");}
       const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="";
       while(true){
@@ -135,9 +137,9 @@ export default function TutorChat(){
           const line=frame.split("\n").find(item=>item.startsWith("data: "));
           if(!line)continue;
           const event=JSON.parse(line.slice(6));
-          if(event.type==="status")setActivities(current=>[...current.slice(-3),{label:event.label,status:event.status}]);
+          if(event.type==="status")setActivity({label:String(event.label??"Working"),status:String(event.status??"active")});
           else if(event.type==="sources")setMessages(current=>current.map(item=>item.id===assistant.id?{...item,sources:event.sources}:item));
-          else if(event.type==="token")setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:item.content+event.token}:item));
+          else if(event.type==="token"){setActivity({label:"Writing response",status:"writing"});setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:item.content+event.token}:item));}
           else if(event.type==="warning")setNotice(event.message);
           else if(event.type==="error")throw new Error(event.message);
         }
@@ -145,10 +147,18 @@ export default function TutorChat(){
       setMessages(current=>current.map(item=>item.id===assistant.id?{...item,pending:false}:item));
       await refreshHistory();
     }catch(error){
-      const message=error instanceof Error?error.message:"Something went wrong.";
-      setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:message,pending:false}:item));
-    }finally{setBusy(false);setActivities([]);textareaRef.current?.focus();}
+      const aborted=abortController.signal.aborted||(error instanceof Error&&error.name==="AbortError");
+      if(aborted){
+        setMessages(current=>current.map(item=>item.id===assistant.id?{...item,pending:false,stopped:true}:item));
+      }else{
+        const message=error instanceof Error?error.message:"Something went wrong.";
+        setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:item.content?item.content+"\\n\\n"+message:message,pending:false}:item));
+      }
+    }finally{
+      if(abortControllerRef.current===abortController)abortControllerRef.current=null;
+      setBusy(false);setActivity(null);textareaRef.current?.focus();}
   };
+  const stopGeneration=()=>{abortControllerRef.current?.abort();};
   const addFiles=(incoming:FileList|null)=>{
     if(!incoming)return;
     const next=files.concat(Array.from(incoming));
@@ -195,10 +205,10 @@ export default function TutorChat(){
                 {item.content&&<div className={"message-content text-sm leading-7 "+(item.role==="user"?"whitespace-pre-wrap text-neutral-100":"text-neutral-200")}>{item.role==="assistant"?<ReactMarkdown remarkPlugins={[remarkGfm]}>{item.content}</ReactMarkdown>:item.content}</div>}
                 {item.role==="assistant"&&item.sources&&<SourceList sources={item.sources}/>}
                 {item.role==="assistant"&&item.content&&!item.pending&&<div className="mt-3 flex items-center gap-2"><button onClick={()=>void copyMessage(item.content)} className="tutor-icon-button inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] text-neutral-500 hover:bg-white/[0.06] hover:text-neutral-200"><Copy size={13}/> Copy</button></div>}
-                {item.pending&&!item.content&&<div className="flex items-center gap-2 py-2 text-xs text-neutral-500"><span className="h-2 w-2 animate-pulse rounded-full bg-neutral-400"/> Tutor is thinking…</div>}
+                {item.stopped&&<p className="mt-2 text-[11px] text-neutral-500">Generation stopped.</p>}
               </div>
             </article>)}
-            {activities.length>0&&busy&&<div className="tutor-activity ml-1 max-w-sm rounded-2xl border border-white/[0.08] bg-white/[0.025] p-3"><div className="space-y-2">{activities.map((activity,index)=><div key={activity.label+"-"+index} className="flex items-center gap-2 text-xs text-neutral-400"><span className={"h-2 w-2 rounded-full "+(["searching","reading","analysing"].includes(activity.status)?"animate-pulse bg-neutral-200":"bg-neutral-600")}/>{activity.label}</div>)}</div></div>}
+            {activity&&busy&&<div className="tutor-activity ml-1 flex max-w-sm items-center gap-2 rounded-2xl border border-white/[0.08] bg-white/[0.025] px-3 py-2.5 text-xs text-neutral-400"><LoaderCircle size={14} className="shrink-0 animate-spin text-neutral-300"/><span>{activity.label}</span></div>}
           </div>}
         </div>
       </div>
@@ -210,7 +220,7 @@ export default function TutorChat(){
             <textarea ref={textareaRef} value={input} onChange={event=>setInput(event.target.value)} onKeyDown={handleKeyDown} onInput={event=>{const target=event.currentTarget;target.style.height="auto";target.style.height=Math.min(target.scrollHeight,180)+"px";}} placeholder="Message Tutor" rows={1} className="tutor-input max-h-44 min-h-11 w-full resize-none bg-transparent px-3 py-3 text-sm leading-6 text-neutral-100 outline-none placeholder:text-neutral-500"/>
             <div className="flex items-center justify-between px-1 pb-0.5">
               <div className="flex items-center gap-1"><input ref={fileRef} type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf,.docx,.txt,.md,.csv" className="hidden" onChange={event=>{addFiles(event.target.files);event.target.value="";}}/><button onClick={()=>fileRef.current?.click()} disabled={busy} className="flex h-9 w-9 items-center justify-center rounded-full text-neutral-400 transition hover:bg-white/[0.08] hover:text-white disabled:opacity-40" aria-label="Attach a file"><Paperclip size={18}/></button><span className="hidden text-[10px] text-neutral-600 sm:inline">Upload image or document</span></div>
-              <div className="flex items-center gap-2"><button onClick={()=>setLiveOpen(true)} className="flex h-9 items-center gap-2 rounded-full px-3 text-xs text-neutral-400 transition hover:bg-white/[0.07] hover:text-white"><AudioLines size={16}/><span className="hidden sm:inline">Voice</span></button><button onClick={()=>void sendMessage()} disabled={busy||(!input.trim()&&!files.length)} className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-black transition hover:bg-neutral-200 disabled:cursor-not-allowed disabled:bg-neutral-700 disabled:text-neutral-500" aria-label="Send message">{busy?<LoaderCircle size={17} className="animate-spin"/>:<ArrowUp size={19}/>}</button></div>
+              <div className="flex items-center gap-2"><button onClick={()=>setLiveOpen(true)} className="flex h-9 items-center gap-2 rounded-full px-3 text-xs text-neutral-400 transition hover:bg-white/[0.07] hover:text-white"><AudioLines size={16}/><span className="hidden sm:inline">Voice</span></button><button onClick={()=>busy?stopGeneration():void sendMessage()} disabled={!busy&&!input.trim()&&!files.length} className={"relative flex h-9 w-9 items-center justify-center rounded-full transition "+(busy?"bg-[#343a44] text-white hover:bg-[#454d59]":"bg-white text-black hover:bg-neutral-200 disabled:cursor-not-allowed disabled:bg-neutral-700 disabled:text-neutral-500")} aria-label={busy?"Stop response":"Send message"} title={busy?"Stop response":"Send message"}>{busy?<span className="relative flex h-8 w-8 items-center justify-center"><LoaderCircle size={32} strokeWidth={1.7} className="absolute inset-0 animate-spin"/><Square size={10} fill="currentColor" strokeWidth={1.5}/></span>:<ArrowUp size={19}/>}</button></div>
             </div>
           </div>
           <p className="mt-2 text-center text-[10px] text-neutral-600">Tutor can make mistakes. Check important information.</p>
