@@ -65,7 +65,7 @@ export default function TutorDiagram({source}:Props){
     data-export-error={current?.failed?"true":undefined}
   >
     {current?.failed
-      ?<div className="space-y-2"><p className="text-xs text-amber-300">This diagram's syntax could not be repaired automatically. The original diagram source is included below.</p><pre className="message-code-frame"><code>{source}</code></pre></div>
+      ?<div className="space-y-2"><p className="text-xs text-amber-300">The diagram syntax could not be repaired automatically. The original diagram source is included below.</p><pre className="message-code-frame"><code>{source}</code></pre></div>
       :!current?.svg
         ?<div className="flex items-center gap-2 py-4 text-xs text-neutral-400"><LoaderCircle size={14} className="animate-spin"/> Preparing diagram…</div>
         :<div className="mx-auto w-full [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full" dangerouslySetInnerHTML={{__html:current.svg}}/>
