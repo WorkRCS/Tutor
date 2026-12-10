@@ -28,7 +28,9 @@
     "unpdf": "^1.4.0",
     "zod": "^4.0.0",
     "@langchain/langgraph": "^1.7.7",
-    "@langchain/google": "^0.2.19"
+    "@langchain/google": "^0.2.19",
+    "html-to-image": "^1.11.13",
+    "jspdf": "^3.0.4"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.0",
