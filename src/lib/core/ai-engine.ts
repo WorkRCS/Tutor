@@ -5,6 +5,7 @@ import Groq from "groq-sdk";
 import {env} from "@/lib/config/env";
 import type {BaseChatModel} from "@langchain/core/language_models/chat_models";
 
+export type TutorEffort="low"|"medium"|"high";
 export type TutorModelCandidate={
   model:BaseChatModel;
   provider:"Groq"|"Gemini";
@@ -55,11 +56,13 @@ async function availableGeminiModels(apiKey:string):Promise<string[]>{
 
 /** Discover models at runtime and interleave providers so a provider outage
  * can fail over to the other brain without cycling every model of one provider. */
-export async function getAIEngineCandidates(thinking=true):Promise<TutorModelCandidate[]>{
+export async function getAIEngineCandidates(thinking:boolean|TutorEffort=true):Promise<TutorModelCandidate[]>{
+  const effort: "none"|TutorEffort=typeof thinking==="string"?thinking:thinking?"low":"none";
+  const useThinking=effort!=="none";
   const groqApiKey=env.groqApiKey;
   const geminiApiKey=env.geminiApiKey;
   const groqPreferred=Array.from(new Set([env.groqModel,...GROQ_CHAT_FALLBACKS].filter(Boolean)));
-  if(!thinking)groqPreferred.sort((a,b)=>Number(/qwen3/i.test(b))-Number(/qwen3/i.test(a)));
+  if(!useThinking)groqPreferred.sort((a,b)=>Number(/qwen3/i.test(b))-Number(/qwen3/i.test(a)));
   const geminiPreferred=Array.from(new Set([env.geminiChatModel,env.geminiDocumentModel,...GEMINI_CHAT_FALLBACKS].filter(Boolean)));
   let groqModels:string[]=[];
   let geminiModels:string[]=[];
@@ -70,7 +73,7 @@ export async function getAIEngineCandidates(thinking=true):Promise<TutorModelCan
   ]);
   if(groqApiKey){
     const compatible=availableGroq.filter(model=>!/(whisper|guard|embedding|speech|tts|audio|transcribe)/i.test(model));
-    if(!thinking)compatible.sort((a,b)=>Number(/qwen3/i.test(b))-Number(/qwen3/i.test(a)));
+    if(!useThinking)compatible.sort((a,b)=>Number(/qwen3/i.test(b))-Number(/qwen3/i.test(a)));
     groqModels=compatible.length
       ?[...groqPreferred.filter(model=>compatible.includes(model)),...compatible.filter(model=>!groqPreferred.includes(model))]
       :groqPreferred;
@@ -83,11 +86,11 @@ export async function getAIEngineCandidates(thinking=true):Promise<TutorModelCan
   }
 
   const groqCandidates:TutorModelCandidate[]=groqModels.map(model=>({
-    model:new ChatGroq({apiKey:groqApiKey,model,temperature:0.35,maxTokens:4096,timeout:12000,maxRetries:0,...(/qwen3/i.test(model)?{reasoningEffort:thinking?"low":"none",reasoningFormat:"hidden" as const}:/gpt-oss|muse-spark/i.test(model)?{...(thinking?{reasoningEffort:"low" as const}:{}),reasoningFormat:"hidden" as const}:{})}),
+    model:new ChatGroq({apiKey:groqApiKey,model,temperature:0.35,maxTokens:4096,timeout:12000,maxRetries:0,...(/qwen3/i.test(model)?{reasoningEffort:effort,reasoningFormat:"hidden" as const}:/gpt-oss|muse-spark/i.test(model)?{...(useThinking?{reasoningEffort:effort as "low"|"medium"|"high"}:{}),reasoningFormat:"hidden" as const}:{})}),
     provider:"Groq",modelId:model
   }));
   const geminiCandidates:TutorModelCandidate[]=geminiModels.map(model=>({
-    model:new ChatGoogle({apiKey:geminiApiKey,model,temperature:0.35,maxOutputTokens:4096,maxRetries:0,...(/gemini-3/i.test(model)?{thinkingLevel:thinking?"LOW":"MINIMAL"}:/gemini-2\.5/i.test(model)?{thinkingBudget:thinking?512:0}:{})}),
+    model:new ChatGoogle({apiKey:geminiApiKey,model,temperature:0.35,maxOutputTokens:4096,maxRetries:0,...(/gemini-3/i.test(model)?{thinkingLevel:effort==="high"?"HIGH":effort==="medium"?"MEDIUM":effort==="low"?"LOW":"MINIMAL"}:/gemini-2\.5/i.test(model)?{thinkingBudget:effort==="high"?2048:effort==="medium"?1024:effort==="low"?512:0}:{})}),
     provider:"Gemini",modelId:model
   }));
 
