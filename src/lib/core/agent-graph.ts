@@ -1,4 +1,5 @@
 import "server-only";
+import { AIMessage } from "@langchain/core/messages";
 import { END, MessagesAnnotation, START, StateGraph } from "@langchain/langgraph";
 import { ToolNode, toolsCondition } from "@langchain/langgraph/prebuilt";
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
@@ -37,7 +38,14 @@ export function createTutorAgent(
     }
 
     if (!aggregate) throw new Error("The assistant did not return a message.");
-    return { messages: [aggregate] };
+    const finalMessage = new AIMessage({
+      content: aggregate.content,
+      tool_calls: aggregate.tool_calls ?? [],
+      invalid_tool_calls: aggregate.invalid_tool_calls ?? [],
+      additional_kwargs: aggregate.additional_kwargs ?? {},
+      response_metadata: aggregate.response_metadata ?? {},
+    });
+    return { messages: [finalMessage] };
   };
 
   return new StateGraph(MessagesAnnotation)
