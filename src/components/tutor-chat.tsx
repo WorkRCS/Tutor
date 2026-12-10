@@ -70,7 +70,7 @@ export default function TutorChat(){
   const mediaRecorderRef=useRef<MediaRecorder|null>(null);
   const recordingStreamRef=useRef<MediaStream|null>(null);
   const recordingChunksRef=useRef<Blob[]>([]);
-  useEffect(()=>()=>{abortControllerRef.current?.abort();},[]);
+  useEffect(()=>()=>{abortControllerRef.current?.abort();mediaRecorderRef.current?.stop();recordingStreamRef.current?.getTracks().forEach(track=>track.stop());},[]);
   const refreshHistory=useCallback(async()=>{
     try{const response=await fetch("/api/conversations");if(response.ok)setHistory(await response.json());}catch{}
   },[]);
@@ -126,7 +126,7 @@ export default function TutorChat(){
   const submitFeedback=async(messageId:string,rating:"up"|"down")=>{
     const next=feedback[messageId]===rating?undefined:rating;
     setFeedback(current=>{const copy={...current};if(next)copy[messageId]=next;else delete copy[messageId];return copy;});
-    try{await fetch("/api/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({conversationId,messageId,rating:next??rating})});}
+    try{const response=await fetch("/api/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({conversationId,messageId,rating:next??rating})});if(!response.ok)throw new Error("Feedback service unavailable");}
     catch{setNotice("Your feedback could not be saved.");}
   };
   const downloadMessage=async(messageId:string,format:ExportFormat)=>{
@@ -178,7 +178,7 @@ export default function TutorChat(){
           const form=new FormData();form.append("audio",blob,"voice-note."+(blob.type.includes("mp4")?"mp4":"webm"));
           const response=await fetch("/api/transcribe",{method:"POST",body:form});
           const data=await response.json();if(!response.ok)throw new Error(data.error||"Voice transcription failed.");
-          setInput(current=>current?(current.endsWith(" ")?"":" ")+current+data.text:data.text);
+          setInput(current=>current.trimEnd()?current.trimEnd()+" "+data.text:data.text);
           setNotice("Speech added to your message ("+String(data.language??"auto")+").");
           textareaRef.current?.focus();
         }catch(error){setNotice(error instanceof Error?error.message:"Voice transcription failed.");}
@@ -196,7 +196,7 @@ export default function TutorChat(){
     try{
       const response=await fetch("/api/conversations/"+id);
       if(!response.ok)throw new Error("Unable to open conversation");
-      const data=await response.json();setConversationId(id);setMessages(data.messages??[]);setActivity(null);setSidebarOpen(false);
+      const data=await response.json();setConversationId(id);setMessages(data.messages??[]);setActivity(null);setActivitySteps([]);setActivityOpen(false);setSidebarOpen(false);
     }catch{setNotice("Conversation couldn't be opened. Check the database connection.");}
   };
   const sendMessage=async(override?:string)=>{
@@ -295,7 +295,7 @@ export default function TutorChat(){
                 {item.attachments&&item.attachments.length>0&&<div className="mb-3 flex flex-wrap gap-2">{item.attachments.map(file=><div key={file.name} className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs"><FileText size={15}/><span className="max-w-40 truncate">{file.name}</span></div>)}</div>}
                 {item.role==="assistant"?<div id={"message-export-"+item.id} className="tutor-export-surface rounded-2xl p-3 sm:p-4">
                   {item.content&&<div className="message-content text-sm leading-7 text-neutral-200"><ReactMarkdown remarkPlugins={[remarkGfm]} components={{
-                    code({className,children,...props}){const language=/language-([\w-]+)/.exec(className??"")?.[1];if(language==="chart"){try{return <TutorChart spec={JSON.parse(String(children).replace(/\n$/,""))}/>;}catch{return <pre className="message-code-error">This chart data could not be rendered.</pre>;}}return <code className={className} {...props}>{children}</code>;},
+                    code({className,children}){const language=/language-([\w-]+)/.exec(className??"")?.[1];if(language==="chart"){try{return <TutorChart spec={JSON.parse(String(children).replace(/\n$/,""))}/>;}catch{return <pre className="message-code-error">This chart data could not be rendered.</pre>;}}return <code className={className}>{children}</code>;},
                     pre({children}){const child=Children.toArray(children)[0];if(isValidElement(child)&&child.type===TutorChart)return <>{children}</>;return <pre className="message-code-frame">{children}</pre>;}
                   }}>{item.content}</ReactMarkdown></div>}
                   {item.sources&&<SourceList sources={item.sources}/>}
