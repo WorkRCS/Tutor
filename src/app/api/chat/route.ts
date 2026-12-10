@@ -10,11 +10,6 @@ import {appendConversationMessage,loadConversation} from "@/lib/db/mongodb";
 import type {ChatAttachment,ChatMessage,ChatSource} from "@/lib/types";
 export const runtime="nodejs";
 export const maxDuration=60;
-function textOf(content:unknown):string{
-  if(typeof content==="string")return content;
-  if(Array.isArray(content))return content.map(part=>typeof part==="string"?part:part&&typeof part==="object"&&"text" in part?String((part as {text:unknown}).text):"").join("");
-  return "";
-}
 export async function POST(request:Request){
   const form=await request.formData();
   const message=String(form.get("message")??"").trim();
