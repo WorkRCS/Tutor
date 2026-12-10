@@ -220,7 +220,7 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
       const excluded:string[]=[];
       let session:LiveSession|null=null;
       let model="";
-      for(let attempt=0;attempt<3&&!session;attempt++){
+      for(let attempt=0;attempt<12&&!session;attempt++){
         const response=await fetch("/api/live/token",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({excludeModels:excluded,voiceName})});
         const data=await response.json();
         if(!response.ok)throw new Error(data.error||"Could not start live conversation.");
