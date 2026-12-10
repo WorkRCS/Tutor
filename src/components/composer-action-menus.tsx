@@ -1,6 +1,6 @@
 "use client";
 
-import {useCallback,useRef,useState} from "react";
+import {useCallback,useRef,useState,type ChangeEvent} from "react";
 import {
   BrainCircuit,ChevronRight,ImagePlus,Paperclip,Plus,Search,Settings2,X
 } from "lucide-react";
@@ -27,7 +27,7 @@ export default function ComposerActionMenus({
   const [menu,setMenu]=useState<"add"|"tools"|null>(null);
   const closeMenu=useCallback(()=>setMenu(null),[]);
 
-  const handleFileChange=(event:React.ChangeEvent<HTMLInputElement>)=>{
+  const handleFileChange=(event:ChangeEvent<HTMLInputElement>)=>{
     onFilesSelected(event.target.files);
     event.target.value="";
     closeMenu();
@@ -62,6 +62,7 @@ export default function ComposerActionMenus({
       </div>
 
       <ResponsivePopover
+        key={menu??"closed"}
         anchorRef={anchorRef}
         open={menu!==null}
         onClose={closeMenu}
@@ -82,7 +83,7 @@ export default function ComposerActionMenus({
             </div>
             <button
               type="button"
-              onClick={()=>fileInputRef.current?.click()}
+              onClick={()=>{closeMenu();fileInputRef.current?.click();}}
               disabled={disabled}
               className={itemClass}
             >
