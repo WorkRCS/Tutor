@@ -10,7 +10,8 @@ A lightweight, ChatGPT-style AI chat application built with Next.js. The applica
 - PDF, DOCX, TXT, Markdown and CSV attachments. Text PDFs are extracted before analysis; scanned PDFs can use the existing document-analysis integration.
 - Gemini Live one-to-one voice sessions using short-lived ephemeral tokens and the Live API v1beta protocol.
 - MongoDB conversation history and Upstash Redis search caching.
-- Responsive desktop/mobile chat UI.
+- Responsive mobile, tablet and desktop chat UI with compact-density and reduced-motion preferences.
+- LangGraph `StateGraph` + `ToolNode` loop with a bounded recursion limit and streamed model output.
 
 ## Requirements
 
