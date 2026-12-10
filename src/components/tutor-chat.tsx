@@ -43,6 +43,7 @@ export default function TutorChat(){
   const [compactMode,setCompactMode]=useState(false);
   const [reduceMotion,setReduceMotion]=useState(false);
   const scrollRef=useRef<HTMLDivElement>(null);
+  const shouldStickToBottom=useRef(true);
   const textareaRef=useRef<HTMLTextAreaElement>(null);
   const fileRef=useRef<HTMLInputElement>(null);
   const refreshHistory=useCallback(async()=>{
@@ -55,7 +56,7 @@ export default function TutorChat(){
     }catch{}
   },[]);
   useEffect(()=>{void refreshHistory();},[refreshHistory]);
-  useEffect(()=>{scrollRef.current?.scrollTo({top:scrollRef.current.scrollHeight,behavior:"smooth"});},[messages,activities]);
+  useEffect(()=>{const element=scrollRef.current;if(element&&shouldStickToBottom.current)element.scrollTop=element.scrollHeight;},[messages,activities]);
   useEffect(()=>{
     const handler=(event:KeyboardEvent)=>{
       if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="k"){event.preventDefault();textareaRef.current?.focus();}
@@ -85,7 +86,7 @@ export default function TutorChat(){
   const sendMessage=async(override?:string)=>{
     const text=(override??input).trim();
     if((!text&&!files.length)||busy)return;
-    const id=conversationId||crypto.randomUUID();setConversationId(id);setBusy(true);setNotice("");
+    const id=conversationId||crypto.randomUUID();shouldStickToBottom.current=true;setConversationId(id);setBusy(true);setNotice("");
     setActivities([{label:files.length?"Preparing attachments":"Thinking",status:"active"}]);
     const selected=[...files];
     const user:UiMessage={id:crypto.randomUUID(),role:"user",content:text,createdAt:new Date().toISOString(),attachments:selected.map(file=>({name:file.name,type:file.type,size:file.size}))};
@@ -157,7 +158,7 @@ export default function TutorChat(){
         <div className="flex items-center gap-2"><button onClick={()=>setSidebarOpen(true)} className="tutor-icon-button rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06] lg:hidden" aria-label="Open sidebar"><Menu size={18}/></button><span className="text-sm font-medium text-neutral-200">Tutor</span><ChevronDown size={14} className="text-neutral-600"/></div>
         <div className="flex items-center gap-2"><button onClick={()=>setLiveOpen(true)} className="flex items-center gap-2 rounded-full border border-white/10 px-3 py-2 text-xs text-neutral-300 transition hover:bg-white/[0.06]"><AudioLines size={15}/><span className="hidden sm:inline">Live</span></button><button onClick={newChat} className="rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06]" aria-label="New chat"><Plus size={18}/></button></div>
       </header>
-      <div className="chat-scroll min-h-0 flex-1 overflow-y-auto" ref={scrollRef}>
+      <div className="chat-scroll min-h-0 flex-1 overflow-y-auto" ref={scrollRef} onScroll={event=>{const element=event.currentTarget;shouldStickToBottom.current=element.scrollHeight-element.scrollTop-element.clientHeight<120;}}>
         <div className={"mx-auto w-full max-w-3xl px-4 sm:px-6 "+(messages.length?"pb-10 pt-7":"flex min-h-full flex-col justify-center pb-20 pt-10")}>
           {!messages.length?<div className="mx-auto w-full max-w-2xl">
             <div className="mb-8 text-center"><div className="tutor-home-orb mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-[22px] border border-white/10 bg-white/[0.04]"><Sparkles size={25}/></div><h1 className="tutor-home-title text-3xl font-semibold tracking-tight sm:text-[42px]">What can I help with?</h1><p className="tutor-home-subtitle mt-3 text-sm sm:text-[15px]">Ask anything, explore the web, or share a file.</p></div>
