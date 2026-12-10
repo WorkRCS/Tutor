@@ -42,6 +42,16 @@ function progress(percent:number,stage:string,extra:Record<string,unknown>={}){
   return {type:"progress",progress:{percent,stage,...extra}};
 }
 
+function withTimeout<T>(promise:Promise<T>,milliseconds:number,message:string):Promise<T>{
+  return new Promise<T>((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(new Error(message)),milliseconds);
+    promise.then(
+      value=>{clearTimeout(timer);resolve(value);},
+      error=>{clearTimeout(timer);reject(error);}
+    );
+  });
+}
+
 function readBase64Image(value:string):{buffer:Buffer;mimeType:string}|null{
   const match=/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(value);
   if(!match)return null;
@@ -211,7 +221,15 @@ export async function POST(request:Request){
             references.push({buffer:saved.buffer,mimeType:saved.image.mimeType,name:saved.image.filename});
           }
           request.signal.throwIfAborted();
-          const previous=incognito?null:await loadConversation(conversationId);
+          let previous:Awaited<ReturnType<typeof loadConversation>>=null;
+          if(!incognito){
+            try{
+              previous=await withTimeout(loadConversation(conversationId),7_000,"Chat history is temporarily unavailable.");
+            }catch(error){
+              logTutorError(diagnosticId,"load image conversation history (continuing without history)",error);
+              send({type:"warning",message:"Your image is being created, but chat history is temporarily unavailable. It will still be shown here."});
+            }
+          }
           const title=previous?.title||prompt.slice(0,72);
           const userAttachments:ChatAttachment[]=uploads.map(file=>({name:file.name,type:file.type,size:file.size}));
           const userMessage:ChatMessage={
@@ -220,8 +238,13 @@ export async function POST(request:Request){
           };
           if(!incognito){
             stage="saving image prompt";
-            sendProgress(8,"Saving your prompt",{detail:"Keeping this image request in the conversation"});
-            await appendConversationMessage(conversationId,title,userMessage);
+            sendProgress(8,"Preparing your request",{detail:"Adding this image request to chat history"});
+            try{
+              await withTimeout(appendConversationMessage(conversationId,title,userMessage),7_000,"Chat history is temporarily unavailable.");
+            }catch(error){
+              logTutorError(diagnosticId,"save image prompt (continuing without history)",error);
+              send({type:"warning",message:"Your image is being created, but chat history is temporarily unavailable. It will still be shown here."});
+            }
           }
 
           const models=references.length?editingModels:generationModels;
@@ -234,8 +257,8 @@ export async function POST(request:Request){
             request.signal.throwIfAborted();
             stage="generating with "+model.label;
             const percent=Math.min(34,16+index*6);
-            sendProgress(percent,index===0?(references.length?"Editing with "+model.label:"Generating with "+model.label):"Switching to "+model.label,{
-              model:model.label,attempt:index+1,attempts:models.length,
+            sendProgress(percent,references.length?"Preparing your image edit":"Creating your image",{
+              attempt:index+1,attempts:models.length,
               detail:references.length?"Using your reference image(s)":"Building the requested composition"
             });
             try{
@@ -246,19 +269,19 @@ export async function POST(request:Request){
               lastError=error;
               const status=error&&typeof error==="object"&&"status" in error?Number((error as {status?:unknown}).status):0;
               logTutorError(diagnosticId,"Cloudflare image model "+model.label,error);
-              if(status===401)throw new Error("Cloudflare rejected the API token. Check the token and account settings.");
+              if(status===401)throw new Error("Image generation is temporarily unavailable. Please check the connection settings.");
               if(index<models.length-1){
-                sendProgress(Math.min(42,24+index*6),model.label+" is unavailable · switching model",{
-                  model:model.label,nextModel:models[index+1].label,attempt:index+1,attempts:models.length
+                sendProgress(Math.min(42,24+index*6),"Optimising your image request",{
+                  attempt:index+1,attempts:models.length
                 });
               }
             }
           }
-          if(!generated)throw new Error(lastError instanceof Error?"All available Cloudflare image models failed. "+lastError.message:"All available Cloudflare image models failed.");
+          if(!generated)throw new Error("Tutor could not generate this image right now. Please try again in a moment.");
           request.signal.throwIfAborted();
 
           stage="applying Tutor watermark";
-          sendProgress(82,"Image ready · applying Tutor watermark",{model:selectedModel});
+          sendProgress(82,"Finishing your image",{detail:"Applying the final visual polish"});
           const watermarked=await applyTutorWatermark(generated.buffer);
           const imageId=crypto.randomUUID();
           const filename=sanitizeFilename("Tutor-"+prompt.slice(0,30)+"-"+imageId.slice(0,8))+".png";
@@ -267,26 +290,30 @@ export async function POST(request:Request){
             aspectRatio:size.aspectRatio,mimeType:"image/png",filename,createdAt:new Date().toISOString(),url:"/api/images/"+imageId
           };
 
+          const dataUrl="data:image/png;base64,"+watermarked.toString("base64");
           if(incognito){
-            const dataUrl="data:image/png;base64,"+watermarked.toString("base64");
-            sendProgress(100,"Your private image is ready",{model:selectedModel});
+            sendProgress(100,"Your private image is ready",{detail:"Ready to view and download"});
             send({type:"complete",content:"Your image is ready.",image:{...image,url:dataUrl,dataUrl}});
           }else{
             stage="saving generated image";
-            sendProgress(91,"Saving image to Tutor history",{model:selectedModel});
-            await storeGeneratedImage(image,conversationId,watermarked);
+            sendProgress(92,"Making your image available",{detail:"Preparing it for this conversation"});
             const assistantMessage:ChatMessage={
               id:crypto.randomUUID(),role:"assistant",content:"Your image is ready.",createdAt:new Date().toISOString(),
               images:[image]
             };
+            let responseImage:GeneratedImage={...image,url:dataUrl,dataUrl};
+            let savedToHistory=false;
             try{
-              await appendConversationMessage(conversationId,title,assistantMessage);
+              await withTimeout(storeGeneratedImage(image,conversationId,watermarked),15_000,"Image history storage timed out.");
+              await withTimeout(appendConversationMessage(conversationId,title,assistantMessage),8_000,"Image history update timed out.");
+              responseImage=image;
+              savedToHistory=true;
             }catch(error){
-              logTutorError(diagnosticId,"saving image result to conversation",error);
-              throw new Error("The image was generated, but Tutor could not attach it to chat history. Please retry after checking MongoDB.");
+              logTutorError(diagnosticId,"save generated image to conversation history (image remains available)",error);
+              send({type:"warning",message:"Your image is ready, but chat history is temporarily unavailable. You can still view and download it here."});
             }
-            sendProgress(100,"Image saved and ready to download",{model:selectedModel});
-            send({type:"complete",content:assistantMessage.content,image});
+            sendProgress(100,"Your image is ready",{detail:savedToHistory?"Saved to this conversation":"Ready to view and download"});
+            send({type:"complete",content:assistantMessage.content,image:responseImage});
           }
         }catch(error){
           if(request.signal.aborted||(error instanceof Error&&error.name==="AbortError"))return;
