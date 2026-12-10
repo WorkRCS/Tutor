@@ -237,7 +237,7 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
       const output="Tutor could not complete the requested web operation. Do not claim it succeeded or invent sources. Answer using only available information and state that live verification was unavailable.";
       webSearchResultRef.current=output;
       sessionRef.current?.sendToolResponse({functionResponses:[{id:call.id,name:call.name,response:{output}}]});
-      setNotice(output);
+      setNotice("Web access is temporarily unavailable. Tutor will continue with the information already available.");
     }
   },[incognito]);
 
@@ -268,7 +268,7 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
               tools:[{functionDeclarations:[{
                 name:"web_search",
                 description:"Search the public web for recent facts, external verification, and source-backed answers. Call only when live web information is necessary.",
-                parameters:{type:Type.OBJECT,properties:{query:{type:Type.STRING,description:"A focused web search query"}},required:["query"]}
+                parameters:{type:Type.OBJECT,properties:{query:{type:Type.STRING,description:"A focused request"},mode:{type:Type.STRING,enum:["search","extract","crawl","research"]},url:{type:Type.STRING,description:"Exact website URL for extraction or crawl"}},required:["query"]}
               }]}]
             },
             callbacks:{
@@ -295,7 +295,7 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
                 const calls=(message.toolCall?.functionCalls??[]) as LiveToolCall[];
                 for(const call of calls)void handleToolCall(call);
               },
-              onerror:(event)=>setError(event instanceof Error?event.message:"The live connection encountered an error."),
+              onerror:()=>setError("Tutor voice is temporarily unavailable. Check the connection and try again."),
               onclose:()=>{setConnected(false);setActivity("Connection closed");}
             }
           });
@@ -345,7 +345,7 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
     }catch(caught){
       media?.getTracks().forEach(track=>track.stop());mediaRef.current=null;
       sessionRef.current?.close();sessionRef.current=null;
-      setError(caught instanceof Error?caught.message:"Could not connect to live voice.");
+      setError("Tutor could not start the voice session. Check the connection and service settings.");
       setActivity("Connection failed");
     }finally{setConnecting(false);}
   },[flushPendingTranscripts,handleToolCall,persistTranscript,playPcm,voiceName]);
