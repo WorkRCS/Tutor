@@ -6,6 +6,7 @@ import {logTutorError,safeTutorError} from "@/lib/core/error-handler";
 export const runtime="nodejs";
 
 const LIVE_VOICE="Aoede";
+const LIVE_THINKING_MODEL="gemini-3.8-live-extended-thinking";
 const LIVE_MODEL_FALLBACKS=["gemini-3.8-live","gemini-live-2.5-flash-native-audio"];
 type LiveModelInfo={name?:string;supportedGenerationMethods?:string[]};
 let liveModelsCache:{expiresAt:number;models:string[]}|null=null;
@@ -40,12 +41,13 @@ export async function POST(request:Request){
   try{
     const apiKey=requireEnv(env.geminiApiKey,"GEMINI_API_KEY");
     const body=await request.json().catch(()=>({})) as {
-      webSearch?:unknown;preview?:unknown;incognito?:unknown;
+      webSearch?:unknown;thinking?:unknown;preview?:unknown;incognito?:unknown;
       resumptionHandle?:unknown;resumptionModel?:unknown;excludedModels?:unknown;
     };
     const preview=body.preview===true;
     const incognito=body.incognito===true;
-    const webSearch=!preview&&body.webSearch!==false;
+    const webSearch=!preview&&body.webSearch===true;
+    const thinking=!preview&&body.thinking===true;
     const resumptionHandle=!preview&&!incognito&&typeof body.resumptionHandle==="string"?body.resumptionHandle.trim():"";
     const resumptionModel=!preview&&!incognito&&typeof body.resumptionModel==="string"?body.resumptionModel.trim():"";
     const excludedModels=Array.isArray(body.excludedModels)
@@ -57,11 +59,13 @@ export async function POST(request:Request){
     const liveFunctionDeclarations:FunctionDeclaration[]=[
       ...(webSearch?[{
         name:"web_search",
+        behavior:"NON_BLOCKING",
         description:"One web operation per user turn. Use search by default. Use extract only for one explicit URL, crawl only when asked to crawl a site, and research only when explicitly asked for deep research. Never repeat an operation in the same turn.",
         parameters:{type:Type.OBJECT,properties:{query:{type:Type.STRING,description:"A focused request"},mode:{type:Type.STRING,enum:["search","extract","crawl","research"]},url:{type:Type.STRING,description:"Exact website URL for extraction or crawl"}},required:["query"]}
       }]:[]),
       {
         name:"generate_image",
+        behavior:"NON_BLOCKING",
         description:"Generate an image only when the user explicitly asks for an image or visual. Use a detailed, self-contained image prompt. Tutor uses Cloudflare Workers AI with automatic fallback between Cloudflare image models. Wait for the tool result before saying the image is ready.",
         parameters:{type:Type.OBJECT,properties:{prompt:{type:Type.STRING,description:"A detailed prompt describing the image to create"}},required:["prompt"]}
       }
@@ -71,13 +75,15 @@ export async function POST(request:Request){
     // Keep the known supported fallback even if the model catalogue is
     // temporarily incomplete; unavailable IDs are skipped by token-create
     // errors before a session is exposed to the browser.
-    const available=Array.from(new Set([...preferred,...LIVE_MODEL_FALLBACKS,...discovered]));
+    const baseCandidates=Array.from(new Set([...preferred,...LIVE_MODEL_FALLBACKS,...discovered])).filter(model=>model!==LIVE_THINKING_MODEL);
+    const available=thinking?[LIVE_THINKING_MODEL,...baseCandidates]:baseCandidates;
     const candidates=available.filter(model=>!excludedModels.includes(model));
     if(!candidates.length)throw new Error("All available Gemini Live models have failed in this session. Please start a new Live conversation.");
     const ai=new GoogleGenAI({apiKey,httpOptions:{apiVersion:"v1alpha"}});
     let lastError:unknown;
     for(let index=0;index<candidates.length;index++){
       const model=candidates[index];
+      const thinkingForModel=thinking&&model===LIVE_THINKING_MODEL;
       try{
         const token=await ai.authTokens.create({
           config:{
@@ -99,12 +105,13 @@ export async function POST(request:Request){
                   }
                 }:{}),
                 systemInstruction,
+                ...(thinkingForModel?{thinkingConfig:{thinkingLevel:"MEDIUM"}}:{}),
                 ...(!preview?{tools:[{functionDeclarations:liveFunctionDeclarations}]}:{})
               }
             }
           }
         });
-        return NextResponse.json({token:token.name,model,voiceName:LIVE_VOICE,modelAttempt:index+1,modelAttempts:candidates.length});
+        return NextResponse.json({token:token.name,model,voiceName:LIVE_VOICE,thinkingEnabled:thinkingForModel,modelAttempt:index+1,modelAttempts:candidates.length});
       }catch(error){
         lastError=error;
         logTutorError(diagnosticId,"Live voice model "+model,error);
