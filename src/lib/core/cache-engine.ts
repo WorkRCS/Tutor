@@ -7,6 +7,7 @@ export function getCache():Redis|null{
   redis=env.upstashUrl&&env.upstashToken?new Redis({url:env.upstashUrl,token:env.upstashToken}):null;
   return redis;
 }
+export function getRedisClient():Redis|null{return getCache();}
 export async function cached<T>(key:string,ttlSeconds:number,load:()=>Promise<T>):Promise<T>{
   const store=getCache();if(!store)return load();
   try{const hit=await store.get<T>(key);if(hit!==null&&hit!==undefined)return hit;}catch{}
