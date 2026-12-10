@@ -128,7 +128,7 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
       });
       previewSessionRef.current=previewSession;
       previewSession.sendClientContent({turns:[{role:"user",parts:[{text:"Say: Hello, this is Tutor. How can I help you today?"}]}],turnComplete:true});
-    }catch(caught){
+    }catch{
       setNotice("Tutor could not preview this voice. Please try another option.");
       setPreviewingVoice(false);
       previewSessionRef.current?.close();previewSessionRef.current=null;
@@ -234,7 +234,7 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
       webSearchResultRef.current=output;
       sessionRef.current?.sendToolResponse({functionResponses:[{id:call.id,name:call.name,response:{output}}]});
       setActivity("Preparing your spoken answer");
-    }catch(caught){
+    }catch{
       webSearchPromiseRef.current=null;
       const output="Tutor could not complete the requested web operation. Do not claim it succeeded or invent sources. Answer using only available information and state that live verification was unavailable.";
       webSearchResultRef.current=output;
@@ -344,13 +344,13 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
       };
       animationRef.current=requestAnimationFrame(animate);
       setConnected(true);setActivity("Listening");setError("");
-    }catch(caught){
+    }catch{
       media?.getTracks().forEach(track=>track.stop());mediaRef.current=null;
       sessionRef.current?.close();sessionRef.current=null;
       setError("Tutor could not start the voice session. Check the connection and service settings.");
       setActivity("Connection failed");
     }finally{setConnecting(false);}
-  },[flushPendingTranscripts,handleToolCall,persistTranscript,playPcm,voiceName]);
+  },[flushPendingTranscripts,handleToolCall,incognito,persistTranscript,playPcm,voiceName]);
 
   const toggleMute=()=>{mutedRef.current=!mutedRef.current;setMuted(mutedRef.current);};
   useEffect(()=>()=>{if(previewTimerRef.current)clearTimeout(previewTimerRef.current);previewSessionRef.current?.close();void previewContextRef.current?.close();if(attachmentPreviewRef.current)URL.revokeObjectURL(attachmentPreviewRef.current);},[]);
@@ -393,9 +393,9 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
       sessionRef.current?.sendClientContent({turns:[{role:"user",parts:[{text:prompt}]}],turnComplete:true});
       persistTranscript("user","Shared file: "+attachment.name,[attachment]);
       setActivity("File added to live context");setNotice(incognito?"File analysed and added to this private live session.":"File analysed and added to this live conversation.");
-    }catch(caught){setNotice("Tutor could not analyse this file. Check the file format and try again.");setActivity("Listening");}
+    }catch{setNotice("Tutor could not analyse this file. Check the file format and try again.");setActivity("Listening");}
     finally{setAnalysing(false);}
-  },[persistTranscript]);
+  },[incognito,persistTranscript]);
 
   const endConversation=useCallback(async()=>{
     flushPendingTranscripts();
