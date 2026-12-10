@@ -14,12 +14,10 @@ function downsample(input:Float32Array,sourceRate:number,targetRate:number){
   }
   return output;
 }
-function encode(samples:Float32Array){
+function encode(samples:Float32Array):Blob{
   const pcm=new Int16Array(samples.length);
   for(let i=0;i<samples.length;i++){const value=Math.max(-1,Math.min(1,samples[i]));pcm[i]=value<0?value*0x8000:value*0x7fff;}
-  const bytes=new Uint8Array(pcm.buffer);let binary="";
-  for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
-  return btoa(binary);
+  return new Blob([pcm.buffer as ArrayBuffer],{type:"audio/pcm;rate=16000"});
 }
 export default function LiveVoice({onClose}:Props){
   const [connecting,setConnecting]=useState(false);
@@ -56,7 +54,7 @@ export default function LiveVoice({onClose}:Props){
       const response=await fetch("/api/live/token",{method:"POST"});
       const data=await response.json();
       if(!response.ok)throw new Error(data.error||"Could not start live conversation.");
-      const ai=new GoogleGenAI({apiKey:data.token,apiVersion:"v1alpha"});
+      const ai=new GoogleGenAI({apiKey:data.token,httpOptions:{apiVersion:"v1beta"}});
       const session=await ai.live.connect({
         model:data.model,
         config:{responseModalities:[Modality.AUDIO],inputAudioTranscription:{},outputAudioTranscription:{}},
