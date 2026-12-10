@@ -20,7 +20,7 @@ async function listLiveModels(apiKey:string):Promise<string[]>{
     const models=(data.models??[])
       .filter(model=>model.supportedGenerationMethods?.includes("bidiGenerateContent")&&model.name)
       .map(model=>String(model.name).replace(/^models\//,""))
-      .filter(name=>/live/i.test(name)&&!/translate|transcribe/i.test(name));
+      .filter(name=>!/translate|transcribe/i.test(name));
     cachedLiveModels={expiresAt:Date.now()+45_000,models};
     return models;
   }catch{return [];}
