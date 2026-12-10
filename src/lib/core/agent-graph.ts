@@ -4,6 +4,7 @@ import { END, MessagesAnnotation, START, StateGraph } from "@langchain/langgraph
 import { ToolNode, toolsCondition } from "@langchain/langgraph/prebuilt";
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import type { StructuredTool } from "@langchain/core/tools";
+import type { RunnableConfig } from "@langchain/core/runnables";
 
 function textDelta(content: unknown): string {
   if (typeof content === "string") return content;
@@ -27,14 +28,14 @@ export function createTutorAgent(
   tools: StructuredTool[],
   emitToken: (token: string) => void,
 ) {
-  const callBrain = async (state: typeof MessagesAnnotation.State) => {
+  const callBrain = async (state: typeof MessagesAnnotation.State, config: RunnableConfig) => {
     if (typeof model.bindTools !== "function") {
       throw new Error("The configured AI model does not support tool calling.");
     }
     const runnable = model.bindTools(tools);
     let aggregate: AIMessageChunk | undefined;
 
-    for await (const chunk of await runnable.stream(state.messages)) {
+    for await (const chunk of await runnable.stream(state.messages, { signal: config.signal })) {
       aggregate = aggregate ? aggregate.concat(chunk) : chunk;
       const delta = textDelta(chunk.content);
       if (delta) emitToken(delta);
