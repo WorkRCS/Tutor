@@ -100,7 +100,7 @@ export async function POST(request:Request){
           };
           await appendConversationMessage(conversationId,title,assistantMessage);
           send({type:"done",conversationId,messageId:assistantMessage.id});
-        }catch(error){
+        }catch{
           send({type:"error",message:"Tutor couldn't complete that request. Check the server configuration and try again."});
         }finally{controller.close();}
       })();
