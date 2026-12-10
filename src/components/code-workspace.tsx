@@ -141,7 +141,7 @@ function virtualChanges(files:WorkspaceFile[],ops:Operation[]){const map=new Map
 function sizeText(size:number){return size<1024?size+" B":size<1048576?(size/1024).toFixed(1)+" KB":(size/1048576).toFixed(1)+" MB";}
 
 export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liveOpen,onCloseLive,webSearchEnabled,thinkingEnabled}:Props){
- const root=useRef<DirectoryLike|null>(null),recorder=useRef<MediaRecorder|null>(null),media=useRef<MediaStream|null>(null),chunks=useRef<Blob[]>([]),uploadRef=useRef<HTMLInputElement>(null),previewFrame=useRef<HTMLIFrameElement|null>(null),speechRecognition=useRef<SpeechRecognitionLike|null>(null),dictationBase=useRef("");
+ const root=useRef<DirectoryLike|null>(null),recorder=useRef<MediaRecorder|null>(null),media=useRef<MediaStream|null>(null),chunks=useRef<Blob[]>([]),uploadRef=useRef<HTMLInputElement>(null),taskInputRef=useRef<HTMLTextAreaElement>(null),previewFrame=useRef<HTMLIFrameElement|null>(null),speechRecognition=useRef<SpeechRecognitionLike|null>(null),dictationBase=useRef("");
  const [folder,setFolder]=useState(""),[files,setFiles]=useState<WorkspaceFile[]>([]),[activePath,setActivePath]=useState(""),[editor,setEditor]=useState(""),[ops,setOps]=useState<Operation[]>([]),[openTabs,setOpenTabs]=useState<string[]>([]),[editingFile,setEditingFile]=useState(false),[autoSave,setAutoSave]=useState(false),[dirtyPaths,setDirtyPaths]=useState<Set<string>>(()=>new Set()),[fileSaving,setFileSaving]=useState(false);
  const [filter,setFilter]=useState(""),[task,setTask]=useState(""),[effort,setEffort]=useState<"low"|"medium"|"high">("medium"),[search,setSearch]=useState(webSearchEnabled);
  const [messages,setMessages]=useState<AgentMessage[]>([]),[steps,setSteps]=useState<AgentStep[]>([]),[sources,setSources]=useState<ChatSource[]>([]),[attachments,setAttachments]=useState<File[]>([]);
@@ -210,6 +210,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
   finally{setHistoryLoading(false);}
  };
  useEffect(()=>{void refreshTaskHistory();},[]);
+ useEffect(()=>{const input=taskInputRef.current;if(!input)return;input.style.height="auto";const maxHeight=176;input.style.height=Math.min(input.scrollHeight,maxHeight)+"px";input.style.overflowY=input.scrollHeight>maxHeight?"auto":"hidden";},[task]);
  const changedPaths=useMemo(()=>new Set(ops.map(op=>op.path)),[ops]);
  const summary=useMemo(()=>ops.reduce((acc,op)=>{acc[op.type]=(acc[op.type]??0)+1;return acc;},{} as Record<string,number>),[ops]);
  const hasPendingApply=ops.some(op=>op.type!=="write"||!op.saved);
@@ -533,10 +534,15 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
 
  return <main className="code-workspace flex h-[100svh] min-h-0 w-full flex-col overflow-hidden" data-theme={theme}>
   <header className="code-topbar flex h-14 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-5">
-   <div className="flex min-w-0 items-center gap-2.5"><button onClick={onExit} className="code-icon-button" aria-label="Back to Tutor"><ArrowLeft size={18}/></button><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-violet-400/15 text-violet-200"><Code2 size={17}/></span><div className="min-w-0"><p className="text-sm font-semibold">Tutor X</p><p className="truncate text-[10px] text-[var(--code-muted)]" title={folder?folder+(activePath?" / "+activePath:""):"No folder selected"}>{folder?"Device folder: "+folder+(activePath?" / "+activePath:"")+" · path relative to selected root":"Agentic code workspace"}</p></div></div>
-   <div className="flex shrink-0 items-center gap-1.5">
+   <div className="code-topbar-brand flex min-w-0 items-center gap-2.5"><button onClick={onExit} className="code-icon-button" aria-label="Back to Tutor"><ArrowLeft size={18}/></button><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-violet-400/15 text-violet-200"><Code2 size={17}/></span><div className="min-w-0"><p className="text-sm font-semibold">Tutor X</p><p className="truncate text-[10px] text-[var(--code-muted)]">Agentic code workspace</p></div></div>
+   <div className="code-topbar-actions">
+    <button type="button" onClick={openFolder} disabled={scanning} className="code-location-button" title={folder?"Folder-relative path. Browsers do not expose the absolute device path. Click to choose another folder.":"Choose a device folder"} aria-label={folder?"Selected device location: "+[folder,activePath].filter(Boolean).join(" / ")+". Click to change folder.":"Choose a device folder"}>
+     {activePath?<FileGlyph path={activePath}/>:<FolderGlyph open={Boolean(folder)}/>}
+     <span className="code-location-copy"><span className="code-location-label">{activePath?"Selected file":"Device folder"}</span><span className="code-location-path">{folder?[folder,activePath].filter(Boolean).join(" / "):"Choose a device folder"}</span></span>
+     {scanning?<LoaderCircle size={14} className="animate-spin"/>:<ChevronDown size={14}/>}
+    </button>
     <button onClick={onOpenLive} className="code-toolbar-button" title="Live voice"><AudioLines size={16}/><span className="hidden sm:inline">Live</span></button>
-    <button onClick={openFolder} disabled={scanning} className="code-primary-button">{scanning?<LoaderCircle size={14} className="animate-spin"/>:<FolderOpen size={15}/>}<span className="hidden sm:inline">{folder?"Change folder":"Open folder"}</span><span className="sm:hidden">Folder</span></button>
+    <button type="button" onClick={onToggleTheme} className="code-theme-toggle" title={theme==="dark"?"Switch to light appearance":"Switch to dark appearance"} aria-label="Toggle appearance" aria-pressed={theme==="dark"}>{theme==="dark"?<Sun size={16}/>:<Moon size={16}/>}</button>
    </div>
   </header>
   <div className="code-mobile-tabs flex shrink-0 items-center gap-1 border-b px-2 py-1.5 lg:hidden">{(["files","editor","agent"] as const).map(item=><button key={item} onClick={()=>setMobileTab(item)} aria-pressed={mobileTab===item} className="code-mobile-tab">{item==="files"?"Files":item==="editor"?"Editor":"Agent"}</button>)}</div>
@@ -576,7 +582,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
     {notice&&<div className="code-notice mx-3 mb-3 flex items-start gap-2 rounded-xl px-3 py-2.5 text-[11px] leading-5"><CircleAlert size={14} className="mt-0.5 shrink-0"/><span>{notice}</span><button onClick={()=>setNotice("")} className="ml-auto"><X size={13}/></button></div>}
    </section>
    <aside className={"code-agent-panel min-h-0 flex-col border-l "+(mobileTab==="agent"?"flex":"hidden lg:flex")}>
-    <div className="code-panel-heading flex h-11 shrink-0 items-center justify-between border-b px-3"><span className="flex items-center gap-2 text-xs font-semibold"><Sparkles size={14} className="text-violet-300"/>Agent workspace</span><div className="flex items-center gap-1"><label className="code-effort-mobile sm:hidden">Effort<select value={effort} onChange={e=>setEffort(e.target.value as "low"|"medium"|"high")}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label><button onClick={()=>void connectRunner()} disabled={runnerBusy} className="code-small-icon" title="Connect device terminal"><TerminalSquare size={14}/></button><button onClick={()=>setMessages([])} disabled={busy} className="code-small-icon" title="Clear agent chat"><RefreshCw size={13}/></button></div></div>
+    <div className="code-panel-heading flex h-11 shrink-0 items-center justify-between border-b px-3"><span className="flex items-center gap-2 text-xs font-semibold"><Sparkles size={14} className="text-violet-300"/>Agent workspace</span><div className="flex items-center gap-1"><button onClick={()=>void connectRunner()} disabled={runnerBusy} className="code-small-icon" title="Connect device terminal"><TerminalSquare size={14}/></button><button onClick={()=>setMessages([])} disabled={busy} className="code-small-icon" title="Clear agent chat"><RefreshCw size={13}/></button></div></div>
     <div className="code-runner-tabs"><button onClick={()=>setRightTab("agent")} aria-pressed={rightTab==="agent"}>Agent</button><button onClick={()=>setRightTab("browser")} aria-pressed={rightTab==="browser"}>Browser</button><button onClick={()=>setRightTab("terminal")} aria-pressed={rightTab==="terminal"}>Terminal {runnerConnected&&<span className="code-connected-dot"/>}</button></div>
     <div className="code-agent-feed min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
      {rightTab==="agent"?<>
@@ -601,7 +607,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
       {attachments.length>0&&<div className="code-upload-previews">{attachments.map((file,i)=><WorkspaceAttachment key={file.name+i} file={file} onRemove={()=>setAttachments(current=>current.filter((_,index)=>index!==i))}/>)}</div>}
       {recording&&<div className="code-composer-recording"><span/>Listening — words will appear in the task box. Press the microphone to finish.</div>}
       {transcribing&&<div className="code-composer-recording is-transcribing"><LoaderCircle size={13} className="animate-spin"/>Transcribing voice input…</div>}
-      <textarea value={task} onChange={e=>setTask(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}} placeholder={folder?"Ask Tutor X to inspect or change this project…":"Open a project folder to begin…"} rows={3} className="code-task-input"/>
+      <textarea ref={taskInputRef} value={task} onChange={event=>setTask(event.target.value)} onKeyDown={event=>{if(event.key==="Enter"&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();void send();}}} placeholder={folder?"Ask Tutor X to inspect, build, or change this project…":"Choose a project folder to get started…"} aria-label="Coding task prompt" rows={1} className="code-task-input"/>
       <div className="code-composer-toolbar">
        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
         <input ref={uploadRef} type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf,audio/*,.docx,.txt,.md,.csv,.json" className="hidden" onChange={e=>{addAttachments(e.target.files);e.target.value="";}}/>
@@ -609,7 +615,6 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
         <button type="button" onClick={()=>void voiceInput()} disabled={transcribing||busy} className={"code-composer-tool "+(recording?"is-recording":"")} title={recording?"Stop voice input":"Voice input"} aria-label={recording?"Stop voice input":"Voice input"}>{recording?<MicOff size={15}/>:transcribing?<LoaderCircle size={14} className="animate-spin"/>:<Mic size={15}/>}</button>
         <label className="code-composer-effort" title="Reasoning effort"><SlidersHorizontal size={14}/><span>Effort</span><select value={effort} onChange={event=>setEffort(event.target.value as "low"|"medium"|"high")} aria-label="Reasoning effort"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
         <button type="button" onClick={()=>setSearch(value=>!value)} aria-pressed={search} className={"code-composer-tool "+(search?"is-active":"")} title={search?"Web search enabled":"Enable web search"} aria-label="Toggle web search"><Search size={15}/></button>
-        <button type="button" onClick={onToggleTheme} className="code-composer-tool" title={theme==="dark"?"Switch to light appearance":"Switch to dark appearance"} aria-label="Toggle appearance">{theme==="dark"?<Sun size={15}/>:<Moon size={15}/>}</button>
        </div>
        <button disabled={!task.trim()||busy||!folder} onClick={()=>void send()} className="code-send-button" aria-label="Send coding task">{busy?<LoaderCircle size={16} className="animate-spin"/>:<ArrowUp size={17}/>}</button>
       </div>
