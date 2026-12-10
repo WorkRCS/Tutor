@@ -80,7 +80,7 @@ export function createTutorAgent(
 
   return new StateGraph(MessagesAnnotation)
     .addNode("agent",callBrain)
-    .addNode("tools",new ToolNode(tools))
+    .addNode("tools",new ToolNode(tools,{handleToolErrors:true}))
     .addEdge(START,"agent")
     .addConditionalEdges("agent",toolsCondition,["tools",END])
     .addEdge("tools","agent")

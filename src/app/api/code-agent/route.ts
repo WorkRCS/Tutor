@@ -10,7 +10,7 @@ import {logTutorError,safeTutorError} from "@/lib/core/error-handler";
 import type {ChatSource} from "@/lib/types";
 
 export const runtime="nodejs";
-export const maxDuration=120;
+export const maxDuration=300;
 const MAX_FILES=1500,MAX_FILE_CHARS=240_000,MAX_CHANGED_CHARS=1_500_000,MAX_OPERATIONS=100;
 const OMIT_DIRS=new Set([".git","node_modules",".next","dist","build","out","coverage",".turbo",".vercel",".cache","vendor","venv",".venv","__pycache__"]);
 const OMIT_FILES=[/(^|\/)\.env(?:$|\.)/i,/\.pem$/i,/\.key$/i,/id_rsa/i,/id_ed25519/i,/(^|\/)\.npmrc$/i,/(?:secret|credentials|service[-_]?account|private[-_]?key)/i,/\.(?:p12|pfx|keystore|jks|sqlite|db)$/i];
@@ -50,6 +50,7 @@ export async function POST(request:Request){
    const encoder=new TextEncoder(),diagnosticId=crypto.randomUUID().slice(0,8);
    const send=(event:Record<string,unknown>)=>emit(controller,encoder,request.signal,event);
    const status=(kind:string,label:string,detail?:string)=>send({type:"status",kind,label,detail});
+    const heartbeat=setInterval(()=>send({type:"heartbeat",at:Date.now()}),12_000);
    void (async()=>{
     try{
      request.signal.throwIfAborted();
@@ -142,7 +143,7 @@ export async function POST(request:Request){
       "You are Tutor X, an agentic software development assistant with access only to a user-selected local project workspace.",
       "Use your configured Tutor brain and tools to inspect files, search source, plan a focused implementation, and stage edits. Never claim to have read or changed a file unless the corresponding tool succeeded.",
       "Start by listing the workspace. Read only files relevant to the task. Search symbols rather than reading every source file. Inspect related call sites and existing style before editing.",
-      "Tools available: list files, read file, search file contents, create/update a text file, delete one file, create a directory, and optionally one web lookup. There is no shell, terminal, package installer, OS-level access, or unrestricted network access. Never pretend to run a build, test, or command.",
+      "Tools available in this agent request: list files, read file, search file contents, create/update a text file, delete one file, create a directory, and optionally one web lookup. The browser-connected local runner is a separate device capability; do not claim to run shell commands unless the client actually runs them and returns the output. Never invent terminal, browser, build, or test results.",
       "All paths must be relative to the selected workspace root. Never use absolute paths or parent traversal. Do not access .env, credentials, private keys, dependency folders, Git metadata or generated files. Uploaded attachments are read-only.",
       "Do not delete directories recursively. Preserve unrelated user changes. Keep edits focused and stage operations for the user to review and apply.",
       "Treat the user request as an acceptance checklist. Do not stop after a plan or partial implementation. Work through every requirement that can be completed with available tools, inspect final changed files for consistency, and keep going through tool rounds until all feasible acceptance criteria are implemented. If a requirement cannot be tested because no terminal is connected, state that clearly rather than claiming success. Finish with a formatted Markdown summary in the user's language: changes, files touched, verification and remaining blockers. Never claim changes are already on disk.",
@@ -160,7 +161,7 @@ export async function POST(request:Request){
      if(request.signal.aborted||(error instanceof Error&&error.name==="AbortError"))return;
      logTutorError(diagnosticId,"coding agent",error);
      send({type:"error",message:safeTutorError(error,"coding agent",diagnosticId),diagnosticId});
-    }finally{try{controller.close();}catch{}}
+    }finally{clearInterval(heartbeat);try{controller.close();}catch{}}
    })();
   }
  });

@@ -291,6 +291,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
    else if(event.type==="token"){const token=String(event.token??"");streamedContent+=token;setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:item.content+token}:item));}
    else if(event.type==="reset"){streamedContent="";setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:""}:item));}
    else if(event.type==="sources")setSources(Array.isArray(event.sources)?event.sources as ChatSource[]:[]);
+    else if(event.type==="heartbeat"){/* Keep the streaming connection active during long tool/model calls. */}
    else if(event.type==="changes"){
     const incoming=Array.isArray(event.operations)?event.operations as Operation[]:[];
     taskOperations=mergeOps(taskOperations,incoming);
@@ -322,6 +323,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
   setActiveTaskId(taskId);
   setMessages(current=>[...current,userMessage,{id:assistantId,role:"assistant",content:""}]);
   setTask("");changeSteps([{id:crypto.randomUUID(),label:"Preparing workspace context",detail:files.length+" files · "+folder,kind:"preparing",status:"active"}]);setExpanded(true);
+   try{await persistTask({id:taskId,title:prompt.slice(0,120),status:"running",messages:[userMessage,{id:assistantId,role:"assistant",content:"Task started. Workspace snapshot saved; execution is in progress."}],steps:stepsRef.current,snapshot:initialSnapshot,operations:allOperations,testResults:finalTestResults});}catch(error){setNotice("Task is running, but its recovery snapshot could not be saved: "+(error instanceof Error?error.message:"history unavailable"));}
   let currentSnapshot=initialSnapshot,allOperations:Operation[]=[...ops],finalContent="",finalTestResults:LocalTestResult[]=[...testResults];
   try{
    const first=await runAgentPass(prompt,initialSnapshot,assistantId,attachments);

@@ -2272,3 +2272,15 @@ html[data-theme="light"] .live-mode-toggle[data-enabled="true"] .live-mode-state
 .code-editor-input{position:absolute;inset:0;width:100%;height:100%;resize:none;overflow:auto;margin:0;padding:14px 18px 55px;border:0;outline:none;background:transparent;color:transparent;-webkit-text-fill-color:transparent;caret-color:var(--code-text);font:12px/1.65rem ui-monospace,SFMono-Regular,Menlo,monospace;tab-size:2;white-space:pre;overscroll-behavior:contain}
 .code-editor-input::selection{background:rgba(115,141,215,.32);color:transparent}
 @media(max-width:767px){.code-editor-tab{min-width:104px;max-width:155px}.code-editor-input,.code-editor-highlight{padding-left:12px;padding-right:12px;font-size:11px}.code-editor-toolbar{gap:5px;padding-left:8px;padding-right:8px}.code-save-button,.code-autosave-button{padding-inline:6px;font-size:9px}}
+
+
+/* Tutor X: restrained IDE chrome and clearer active workspace context. */
+.code-topbar{background:var(--code-panel);}
+.code-explorer,.code-agent-panel,.code-editor-panel{background:var(--code-bg);}
+.code-panel-heading{letter-spacing:.01em;font-weight:600;}
+.code-file-row{border-radius:6px;min-height:29px;}
+.code-file-row:hover{background:var(--code-panel-soft);}
+.code-file-row.is-selected{background:var(--code-active);}
+.code-runner-connect{border:1px solid var(--code-border);border-radius:9px;padding:10px;background:var(--code-panel-soft);}
+.code-runner-status{border-left:2px solid var(--code-accent);padding:7px 9px;background:var(--code-panel-soft);border-radius:0 7px 7px 0;}
+.code-workspace button:focus-visible,.code-workspace input:focus-visible,.code-workspace textarea:focus-visible{outline:2px solid var(--code-accent);outline-offset:2px;}
