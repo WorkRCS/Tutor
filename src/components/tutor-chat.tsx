@@ -32,6 +32,32 @@ function ActivityGlyph({kind,complete=false}:{kind?:string;complete?:boolean}){
     default:return <Sparkles {...props}/>;
   }
 }
+function WorkFeed({activity,steps,open,onToggle,compact=false}:{activity:Activity|null;steps:Activity[];open:boolean;onToggle:()=>void;compact?:boolean}){
+  const current=activity??steps.at(-1)??null;
+  if(!current)return null;
+  if(compact)return <div className="tutor-workfeed-compact my-2 flex items-center gap-2 text-[11px] text-neutral-500" role="status" aria-live="polite"><LoaderCircle size={13} className="animate-spin text-sky-300"/><span>{current.label||"Writing response"}</span></div>;
+  return <div className="tutor-workflow my-2 w-full max-w-lg overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.025]" role="status" aria-live="polite">
+    <button onClick={onToggle} className="flex w-full items-center gap-3 px-3 py-3 text-left" aria-expanded={open}>
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-300/10"><ActivityGlyph kind={current.kind}/></span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-xs font-medium text-neutral-200">{current.label||"Working on your request"}</span>
+        <span className="mt-0.5 block truncate text-[10px] text-neutral-500">{current.detail||"Working through the task"}</span>
+      </span>
+      <span className="shrink-0 text-[10px] tabular-nums text-neutral-500">{steps.length} {steps.length===1?"step":"steps"}</span>
+      {open?<ChevronUp size={14} className="shrink-0 text-neutral-500"/>:<ChevronDown size={14} className="shrink-0 text-neutral-500"/>}
+    </button>
+    {open&&<ol className="space-y-0 border-t border-white/[0.07] px-3 py-2.5">
+      {steps.map((step,index)=><li key={step.id??step.label+"-"+index} className="flex min-w-0 items-start gap-3 py-2">
+        <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-white/[0.045]">{step.status==="complete"?<ActivityGlyph kind={step.kind} complete/>:<ActivityGlyph kind={step.kind}/>}</span>
+        <span className="min-w-0 flex-1">
+          <span className={"block text-xs "+(step.status==="active"?"font-medium text-neutral-200":"text-neutral-500")}>{step.label}</span>
+          {step.detail&&<span className="mt-0.5 block break-words text-[10px] leading-4 text-neutral-500">{step.detail}</span>}
+        </span>
+        {step.status==="active"&&<LoaderCircle size={13} className="mt-1 shrink-0 animate-spin text-sky-300"/>}
+      </li>)}
+    </ol>}
+  </div>;
+}
 function FilePreview({file,onRemove,uploading}:{file:File;onRemove:()=>void;uploading:boolean}){
   const [preview,setPreview]=useState("");
   useEffect(()=>{
@@ -482,15 +508,15 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       uploadFiles.forEach(file=>form.append("files",file));
       const response=await fetch("/api/chat",{method:"POST",body:form,signal:abortController.signal});
       if(!response.ok||!response.body){const data=await response.json().catch(()=>({}));throw new Error(data.error||"Request failed.");}
-      const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="";
-      while(true){
-        const part=await reader.read();if(part.done)break;
-        buffer+=decoder.decode(part.value,{stream:true});
-        const frames=buffer.split("\n\n");buffer=frames.pop()??"";
-        for(const frame of frames){
-          const line=frame.split("\n").find(item=>item.startsWith("data: "));
-          if(!line)continue;
-          const event=JSON.parse(line.slice(6));
+      const reader=response.body.getReader(),decoder=new TextDecoder();
+      let buffer="";
+      let writingStarted=false;
+      const processFrame=(frame:string)=>{
+        const dataLines=frame.split(/\\r?\\n/).filter(line=>line.startsWith("data:"));
+        for(const dataLine of dataLines){
+          const raw=dataLine.slice(5).trim();
+          if(!raw)continue;
+          const event=JSON.parse(raw);
           if(event.type==="status"){
             const kind=String(event.status??"preparing");
             const next={id:crypto.randomUUID(),label:String(event.label??"Working"),status:"active",kind,detail:typeof event.detail==="string"?event.detail:""};
@@ -502,13 +528,30 @@ export default function TutorChat({initialConversationId}:{initialConversationId
               }
               return [...current.map(step=>({...step,status:"complete"})),next].slice(-8);
             });
+          }else if(event.type==="sources"){
+            setMessages(current=>current.map(item=>item.id===assistant.id?{...item,sources:event.sources}:item));
+          }else if(event.type==="token"){
+            if(!writingStarted){writingStarted=true;setActivityOpen(false);}
+            setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:item.content+event.token}:item));
+          }else if(event.type==="warning"){
+            setNotice(event.message);
+          }else if(event.type==="error"){
+            throw new Error(event.message);
+          }else if(event.type==="done"){
+            setMessages(current=>current.map(item=>item.id===assistant.id?{...item,pending:false}:item));
           }
-          else if(event.type==="sources")setMessages(current=>current.map(item=>item.id===assistant.id?{...item,sources:event.sources}:item));
-          else if(event.type==="token"){setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:item.content+event.token}:item));}
-          else if(event.type==="warning")setNotice(event.message);
-          else if(event.type==="error")throw new Error(event.message);
         }
+      };
+      while(true){
+        const part=await reader.read();
+        if(part.done)break;
+        buffer+=decoder.decode(part.value,{stream:true});
+        const frames=buffer.split(/\\r?\\n\\r?\\n/);
+        buffer=frames.pop()??"";
+        for(const frame of frames)processFrame(frame);
       }
+      buffer+=decoder.decode();
+      if(buffer.trim())processFrame(buffer);
       setMessages(current=>current.map(item=>item.id===assistant.id?{...item,pending:false}:item));
       if(!incognito)await refreshHistory();
     }catch(error){
@@ -568,7 +611,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
             {messages.map(item=><article key={item.id} className={item.role==="user"?"flex justify-end":"flex justify-start"}>
               <div className={"min-w-0 "+(item.role==="user"?"tutor-user-bubble max-w-[88%] rounded-3xl bg-[#242424] px-4 py-3.5 sm:max-w-[82%]":"w-full max-w-full")}>
                 {item.attachments&&item.attachments.length>0&&<div className="mb-3 flex flex-wrap gap-2">{item.attachments.map(file=><div key={file.name} className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs"><FileText size={15}/><span className="max-w-40 truncate">{file.name}</span></div>)}</div>}
-                {item.role==="assistant"?<div id={"message-export-"+item.id} className="tutor-export-surface">
+                {item.role==="assistant"?<div id={"message-export-"+item.id} className="tutor-export-surface">\n                  {item.pending&&<WorkFeed activity={activity} steps={activitySteps} open={activityOpen} onToggle={()=>setActivityOpen(value=>!value)} compact={!!item.content}/>}
                   {item.content&&<div className="message-content text-sm leading-7 text-neutral-200"><TutorMarkdown content={item.content} isStreaming={!!item.pending}/></div>}
                   {item.sources&&<SourceList sources={item.sources}/>}
                 </div>:<>{item.content&&<div className="message-content whitespace-pre-wrap text-sm leading-7 text-neutral-100">{item.content}</div>}</>}
@@ -581,7 +624,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
                 {item.stopped&&<p className="mt-2 text-[11px] text-neutral-500">Generation stopped.</p>}
               </div>
             </article>)}
-            {activitySteps.length>0&&busy&&<div className="tutor-activity tutor-workflow ml-1 w-full max-w-lg overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.025]" role="status" aria-live="polite">
+            {activitySteps.length>0&&busy&&!messages.some(item=>item.role==="assistant"&&item.pending)&&<div className="tutor-activity tutor-workflow ml-1 w-full max-w-lg overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.025]" role="status" aria-live="polite">
               <button onClick={()=>setActivityOpen(value=>!value)} className="flex w-full items-center gap-3 px-3 py-3 text-left" aria-expanded={activityOpen}>
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-300/10"><ActivityGlyph kind={activity?.kind??activitySteps.at(-1)?.kind}/></span>
                 <span className="min-w-0 flex-1">
