@@ -9,12 +9,11 @@ type Props={source:string};
 function normalizeMermaidSource(source:string){
   return source
     .replace(/₹/g,"#8377;")
-    .replace(/-->\\s*\\|([^|\\r\\n]+)\\|\\s*/g,(_match,label:string)=>{
-      const safe=label.trim().replace(/\\\\/g,"\\\\\\\\").replace(/"/g,"\\\\\"");
-      return ` -- "${safe}" --> `;
+    .replace(/-->\s*\|([^|\r\n]+)\|\s*/g,(_match,label:string)=>{
+      const safe=label.trim().replace(/\\/g,"\\\\").replace(/"/g,'\\"');
+      return \` -- "\${safe}" --> \`;
     });
 }
-
 export default function TutorDiagram({source}:Props){
   const id="tutor-diagram-"+useId().replace(/[^a-zA-Z0-9_-]/g,"");
   const [rendered,setRendered]=useState<RenderedDiagram>({source:"",svg:"",failed:false});
