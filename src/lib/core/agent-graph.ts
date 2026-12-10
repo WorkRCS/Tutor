@@ -1,7 +1,7 @@
 import "server-only";
-import {AIMessage,type AIMessageChunk} from "@langchain/core/messages";
+import {AIMessage,SystemMessage,type AIMessageChunk} from "@langchain/core/messages";
 import {END,MessagesAnnotation,START,StateGraph} from "@langchain/langgraph";
-import {ToolNode,toolsCondition} from "@langchain/langgraph/prebuilt";
+import {ToolNode} from "@langchain/langgraph/prebuilt";
 import type {StructuredTool} from "@langchain/core/tools";
 import type {RunnableConfig} from "@langchain/core/runnables";
 import type {TutorModelCandidate} from "@/lib/core/ai-engine";
@@ -35,9 +35,11 @@ export function createTutorAgent(
   tools:StructuredTool[],
   emitToken:(token:string)=>void,
   emitStatus?:(label:string,kind?:string,detail?:string)=>void,
-  resetResponse?:()=>void
+  resetResponse?:()=>void,
+  completionApproved?:()=>boolean
 ){
   let agentRound=0;
+  let completionReviewAttempts=0;
   const callBrain=async(state:typeof MessagesAnnotation.State,config:RunnableConfig)=>{
     const followUp=agentRound++>0;
     emitStatus?.(followUp?"Reviewing retrieved information":"Thinking through your request",followUp?"reviewing":"thinking",followUp?"Connecting the retrieved material to your question":"Working through your request and available context");
@@ -78,11 +80,28 @@ export function createTutorAgent(
     throw lastError??new Error("No available AI model could complete the request.");
   };
 
+  const reviewTaskCompletion=async()=>{
+    completionReviewAttempts++;
+    if(completionReviewAttempts>2)throw new Error("Tutor X paused because the task did not pass its completion review. The staged changes have been preserved; continue the task with the remaining acceptance criteria.");
+    resetResponse?.();
+    emitStatus?.("Checking task completion","reviewing","The implementation is being checked against the user's acceptance criteria before Tutor X finishes.");
+    return {messages:[new SystemMessage(
+      "COMPLETION REVIEW REQUIRED: You tried to finish without an accepted finish_task tool result. Continue the actual work; do not repeat a final summary. Inspect the workspace and make any remaining changes. After your last write, use read_file with full=true on every changed file. Then call finish_task with a concrete checklist of the user's requirements, each marked complete only when supported by tool evidence, and an empty remaining list. If anything remains incomplete, keep working. Do not claim terminal tests ran unless the client provided their real output."
+    )]};
+  };
+
   return new StateGraph(MessagesAnnotation)
     .addNode("agent",callBrain)
     .addNode("tools",new ToolNode(tools,{handleToolErrors:true}))
+    .addNode("completion_review",reviewTaskCompletion)
     .addEdge(START,"agent")
-    .addConditionalEdges("agent",toolsCondition,["tools",END])
+    .addConditionalEdges("agent",(state)=>{
+      const latest=state.messages.at(-1) as AIMessage|undefined;
+      if((latest?.tool_calls?.length??0)>0)return "tools";
+      if(completionApproved&&!completionApproved())return "completion_review";
+      return END;
+    },["tools","completion_review",END])
     .addEdge("tools","agent")
+    .addEdge("completion_review","agent")
     .compile();
 }
