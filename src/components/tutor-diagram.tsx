@@ -11,7 +11,7 @@ function normalizeMermaidSource(source:string){
     .replace(/₹/g,"#8377;")
     .replace(/-->\s*\|([^|\r\n]+)\|\s*/g,(_match,label:string)=>{
       const safe=label.trim().replace(/\\/g,"\\\\").replace(/"/g,'\\"');
-      return \` -- "\${safe}" --> \`;
+      return ' -- "'+safe+'" --> ';
     });
 }
 export default function TutorDiagram({source}:Props){
