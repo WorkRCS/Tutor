@@ -65,7 +65,7 @@ export async function POST(request:Request){
      const initialPaths=new Set(workspace.keys()),operations=new Map<string,Operation>();
      const readFiles=new Set<string>(),reviewedWrites=new Set<string>();
      let changedChars=0,toolCalls=0,searchResult:string|null=null,workspaceListed=false,completionApproved=false;
-     const ensureBudget=()=>{request.signal.throwIfAborted();toolCalls++;if(toolCalls>160)throw new Error("This task exceeded the safe 160-tool execution budget. Continue from the saved task history.");};
+     const ensureBudget=()=>{request.signal.throwIfAborted();toolCalls++;if(toolCalls>160)throw new Error("This task reached the safe 160-tool-call budget. The partial changes are saved so the task can be continued without losing work.");};
      const listFiles=tool(async({path,filter})=>{
       ensureBudget();workspaceListed=true;status("tool","Listing project files",path||"Project root");
       const prefix=path?safePath(path):"";
@@ -107,7 +107,7 @@ export async function POST(request:Request){
       const previous=operations.get(safe);
       if(!previous&&operations.size>=MAX_OPERATIONS)throw new Error("The task reached the safe "+MAX_OPERATIONS+" staged-operation limit.");
       const previousSize=previous?.type==="write"?previous.content.length:0,nextSize=changedChars-previousSize+content.length;
-      if(nextSize>MAX_CHANGED_CHARS)throw new Error("Staged changes exceed the 850 KB safety limit.");
+      if(nextSize>MAX_CHANGED_CHARS)throw new Error("Staged changes exceed the safe 1.5 MB change budget.");
       changedChars=nextSize;
       completionApproved=false;reviewedWrites.delete(safe);
       const created=!initialPaths.has(safe);workspace.set(safe,content);operations.set(safe,{type:"write",path:safe,content,created});
@@ -179,7 +179,7 @@ export async function POST(request:Request){
      const candidates=await getAIEngineCandidates(effort);
      status("thinking","Connecting the configured coding brain",effort.toUpperCase()+" effort · "+candidates.length+" model candidates");
      const agent=createTutorAgent(candidates,tools,token=>send({type:"token",token}),(label,kind="thinking",detail)=>status(kind,label,detail),()=>send({type:"reset"}),()=>completionApproved);
-     await agent.invoke({messages:[new SystemMessage(system),new HumanMessage(task)]},{recursionLimit:120,signal:request.signal});
+     await agent.invoke({messages:[new SystemMessage(system),new HumanMessage(task)]},{recursionLimit:360,signal:request.signal});
      request.signal.throwIfAborted();
      if(!completionApproved)throw new Error("The coding agent stopped before passing its acceptance checklist.");
      const staged=[...operations.values()];
