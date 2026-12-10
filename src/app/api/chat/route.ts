@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { AIMessage, HumanMessage, SystemMessage, type BaseMessage } from "@langchain/core/messages";
 import { tool } from "@langchain/core/tools";
 import { z } from "zod";
-import { getAIEngine } from "@/lib/core/ai-engine";
+import { getAIEngineCandidates } from "@/lib/core/ai-engine";
 import { createTutorAgent } from "@/lib/core/agent-graph";
 import { searchWeb, extractWebPages, toSources } from "@/lib/core/search-engine";
 import { analyseUpload, attachmentPrompt } from "@/lib/core/vision-engine";
@@ -162,13 +162,14 @@ export async function POST(request: Request) {
           });
 
           stage = "AI response generation";
-          const agent = createTutorAgent(getAIEngine(), [searchTool], (token) => {
+          const modelCandidates = await getAIEngineCandidates();
+          const agent = createTutorAgent(modelCandidates, [searchTool], (token) => {
             if (!writingStatusSent) {
               writingStatusSent = true;
               send({ type: "status", status: "writing", label: "Writing response" });
             }
             send({ type: "token", token });
-          });
+          }, (label) => send({ type: "status", status: "switching", label }));
           const result = await agent.invoke(
             { messages: [new SystemMessage(systemText), ...historyMessages, new HumanMessage(prompt)] },
             { recursionLimit: 8, signal: request.signal },
