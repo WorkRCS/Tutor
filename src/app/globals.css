@@ -276,7 +276,7 @@ textarea,input,[contenteditable="true"],.message-content,.tutor-export-surface{
 textarea,input{cursor:text}
 button{cursor:pointer}
 @media(max-width:640px){
-  .tutor-scroll-popup{max-height:min(60dvh,420px)}
+  .tutor-scroll-popup{max-height:min(60svh,420px)}
   .tutor-file-preview{height:60px}
 }
 

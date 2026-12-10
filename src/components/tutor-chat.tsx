@@ -672,7 +672,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       </section>
     </div>}
     {settingsOpen&&<div className="tutor-dialog-backdrop fixed inset-0 z-[60] flex items-center justify-center p-4" onClick={()=>setSettingsOpen(false)}>
-      <section role="dialog" aria-modal="true" aria-labelledby="tutor-settings-title" className="tutor-dialog max-h-[min(90dvh,800px)] w-full max-w-md overflow-y-auto rounded-3xl p-5 sm:p-6" onClick={event=>event.stopPropagation()}>
+      <section role="dialog" aria-modal="true" aria-labelledby="tutor-settings-title" className="tutor-dialog max-h-[min(90svh,800px)] w-full max-w-md overflow-y-auto rounded-3xl p-5 sm:p-6" onClick={event=>event.stopPropagation()}>
         <div className="mb-5 flex items-start justify-between">
           <div><h2 id="tutor-settings-title" className="text-lg font-semibold tracking-tight">Appearance & settings</h2><p className="mt-1 text-xs text-neutral-500">Tune the chat interface for your device.</p></div>
           <button onClick={()=>setSettingsOpen(false)} className="rounded-xl p-2 text-neutral-400 hover:bg-white/[0.07]" aria-label="Close settings"><X size={18}/></button>
