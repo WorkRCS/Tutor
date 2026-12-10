@@ -163,6 +163,33 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     window.addEventListener("keydown",handler);
     return ()=>window.removeEventListener("keydown",handler);
   },[]);
+  useEffect(()=>{
+    let request:AbortController|null=null;
+    const restoreFromUrl=()=>{
+      const match=window.location.pathname.match(/^\/chat\/([^/]+)$/);
+      request?.abort();
+      request=null;
+      abortControllerRef.current?.abort();
+      setActivity(null);setActivitySteps([]);setWritingAnswer(false);
+      if(!match){
+        setConversationId("");setMessages([]);setIncognito(false);setFiles([]);
+        return;
+      }
+      const id=decodeURIComponent(match[1]);
+      const controller=new AbortController();request=controller;
+      setConversationId(id);setIncognito(false);shouldStickToBottom.current=true;
+      void fetch("/api/conversations/"+encodeURIComponent(id),{signal:controller.signal}).then(async response=>{
+        if(!response.ok)throw new Error("Conversation not found");
+        return response.json();
+      }).then(data=>{
+        if(!controller.signal.aborted)setMessages(data.messages??[]);
+      }).catch(error=>{
+        if(!controller.signal.aborted)setNotice(error instanceof Error?error.message:"Conversation could not be restored.");
+      });
+    };
+    window.addEventListener("popstate",restoreFromUrl);
+    return()=>{window.removeEventListener("popstate",restoreFromUrl);request?.abort();};
+  },[]);
   const toggleCompact=()=>setCompactMode(value=>{const next=!value;try{localStorage.setItem("tutor:compact",String(next));}catch{}return next;});
   const toggleReduceMotion=()=>setReduceMotion(value=>{const next=!value;try{localStorage.setItem("tutor:reduce-motion",String(next));}catch{}return next;});
   const checkServices=async()=>{
@@ -383,7 +410,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
                 {item.role==="assistant"?<div id={"message-export-"+item.id} className="tutor-export-surface">
                   {item.content&&<div className="message-content text-sm leading-7 text-neutral-200"><TutorMarkdown content={item.content}/></div>}
                   {item.sources&&<SourceList sources={item.sources}/>}
-                </div>:<>{item.attachments&&item.attachments.length>0&&<div className="mb-3 flex flex-wrap gap-2">{item.attachments.map(file=><div key={file.name} className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs"><FileText size={15}/><span className="max-w-40 truncate">{file.name}</span></div>)}</div>}{item.content&&<div className="message-content whitespace-pre-wrap text-sm leading-7 text-neutral-100">{item.content}</div>}</>}
+                </div>:<>{item.content&&<div className="message-content whitespace-pre-wrap text-sm leading-7 text-neutral-100">{item.content}</div>}</>}
                 {item.role==="assistant"&&item.content&&!item.pending&&<div className="relative mt-3 flex flex-wrap items-center gap-1.5">
                   <button onClick={()=>void copyMessage(item.content)} className="tutor-icon-button inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] text-neutral-500 hover:bg-white/[0.06] hover:text-neutral-200"><Copy size={13}/> Copy</button>
                   <button onClick={()=>void submitFeedback(item.id,"up")} aria-label="Like response" title="Helpful" className={"tutor-icon-button rounded-lg p-2 "+(feedback[item.id]==="up"?"bg-emerald-400/10 text-emerald-300":"text-neutral-500 hover:bg-white/[0.06] hover:text-neutral-200")}><ThumbsUp size={14}/></button>
