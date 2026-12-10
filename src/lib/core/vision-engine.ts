@@ -12,6 +12,27 @@ const allowedTypes=new Set([
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "text/plain","text/markdown","text/csv"
 ]);
+const extensionTypes:Record<string,string>={
+  ".jpg":"image/jpeg",
+  ".jpeg":"image/jpeg",
+  ".png":"image/png",
+  ".webp":"image/webp",
+  ".pdf":"application/pdf",
+  ".docx":"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".txt":"text/plain",
+  ".md":"text/markdown",
+  ".markdown":"text/markdown",
+  ".csv":"text/csv"
+};
+function resolveMimeType(file:File):string{
+  const raw=(file.type||"").split(";")[0].trim().toLowerCase();
+  if(raw==="image/jpg")return "image/jpeg";
+  if(raw==="text/x-markdown")return "text/markdown";
+  if(allowedTypes.has(raw))return raw;
+  const dot=file.name.lastIndexOf(".");
+  const ext=dot>=0?file.name.slice(dot).toLowerCase():"";
+  return extensionTypes[ext]??raw;
+}
 const GROQ_VISION_FALLBACKS=["qwen/qwen3.8-27b","meta-models/muse-spark-open"];
 type GeminiModel={name?:string;supportedGenerationMethods?:string[]};
 let geminiGenerateCache:{expiresAt:number;models:string[]}|null=null;
@@ -54,7 +75,7 @@ async function groqVisionModels(){
     return models;
   }catch{return Array.from(new Set([env.groqVisionModel,...GROQ_VISION_FALLBACKS].filter(Boolean)));}
 }
-async function analyseImageWithGroq(file:File,bytes:Buffer,instruction:string){
+async function analyseImageWithGroq(mimeType:string,bytes:Buffer,instruction:string){
   let lastError:unknown;
   const models=await groqVisionModels();
   for(const [index,model] of models.entries()){
@@ -63,7 +84,7 @@ async function analyseImageWithGroq(file:File,bytes:Buffer,instruction:string){
         model,temperature:0.2,max_completion_tokens:1600,
         messages:[{role:"user",content:[
           {type:"text",text:instruction||"Describe this image accurately. Extract visible text, identify important objects, explain diagrams or charts, and mention uncertainty."},
-          {type:"image_url",image_url:{url:"data:"+file.type+";base64,"+bytes.toString("base64")}}
+          {type:"image_url",image_url:{url:"data:"+mimeType+";base64,"+bytes.toString("base64")}}
         ]}]
       });
       const content=response.choices[0]?.message?.content;
@@ -101,10 +122,10 @@ async function analyseImageWithGemini(bytes:Buffer,mimeType:string,instruction:s
   }
   throw lastError??new Error("No active Gemini vision model is available.");
 }
-async function analyseImage(file:File,bytes:Buffer,instruction:string){
-  try{return await analyseImageWithGroq(file,bytes,instruction);}
+async function analyseImage(mimeType:string,bytes:Buffer,instruction:string){
+  try{return await analyseImageWithGroq(mimeType,bytes,instruction);}
   catch(groqError){
-    try{return await analyseImageWithGemini(bytes,file.type,instruction);}
+    try{return await analyseImageWithGemini(bytes,mimeType,instruction);}
     catch(geminiError){
       const groqMessage=groqError instanceof Error?groqError.message:"Groq vision is unavailable.";
       const geminiMessage=geminiError instanceof Error?geminiError.message:"Gemini vision is unavailable.";
@@ -117,21 +138,22 @@ async function analyseScannedPdf(bytes:Buffer,instruction:string){
 }
 export async function analyseUpload(file:File,instruction:string):Promise<ChatAttachment>{
   if(file.size>MAX_FILE_BYTES)throw new Error(file.name+" is larger than the 10 MB file limit.");
-  if(!allowedTypes.has(file.type))throw new Error(file.name+" has an unsupported file type.");
+  const mimeType=resolveMimeType(file);
+  if(!allowedTypes.has(mimeType))throw new Error(file.name+" has an unsupported file type.");
   const bytes=Buffer.from(await file.arrayBuffer());
   let analysis="";
-  if(file.type.startsWith("image/"))analysis=await analyseImage(file,bytes,instruction);
-  else if(file.type==="application/pdf"){
+  if(mimeType.startsWith("image/"))analysis=await analyseImage(mimeType,bytes,instruction);
+  else if(mimeType==="application/pdf"){
     const parsed=await extractText(new Uint8Array(bytes),{mergePages:true});
     const extracted=typeof parsed.text==="string"?parsed.text.trim():"";
     analysis=extracted.length>80
       ?"Extracted PDF text (first 24,000 characters):\n"+extracted.slice(0,24000)
       :await analyseScannedPdf(bytes,instruction);
-  }else if(file.type==="application/vnd.openxmlformats-officedocument.wordprocessingml.document"){
+  }else if(mimeType==="application/vnd.openxmlformats-officedocument.wordprocessingml.document"){
     const parsed=await mammoth.extractRawText({buffer:bytes});
     analysis=parsed.value.trim().slice(0,24000);
   }else analysis=bytes.toString("utf8").slice(0,24000);
-  return {name:file.name,type:file.type,size:file.size,analysis:analysis||"No readable text was found in this file."};
+  return {name:file.name,type:mimeType,size:file.size,analysis:analysis||"No readable text was found in this file."};
 }
 export function attachmentPrompt(attachments:ChatAttachment[]){
   return attachments.map(file=>

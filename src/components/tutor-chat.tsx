@@ -96,6 +96,60 @@ const SourceList=memo(function SourceList({sources}:{sources:ChatSource[]}){
     </div>
   </div>;
 });
+type MessageItemProps={
+  item:UiMessage;
+  isLast:boolean;
+  feedbackValue?:"up"|"down";
+  exporting:boolean;
+  imageGenerating:boolean;
+  imageProgress:number;
+  imageAspect:string;
+  activity:Activity|null;
+  activitySteps:Activity[];
+  activityOpen:boolean;
+  onToggleActivity:()=>void;
+  onCopy:(content:string)=>void;
+  onEditUser:(message:UiMessage)=>void;
+  onFeedback:(messageId:string,rating:"up"|"down")=>void;
+  onDownloadMessage:(messageId:string)=>void;
+  onEditImage:(image:{url?:string;dataUrl?:string})=>void;
+  onDownloadImage:(image:{url?:string;dataUrl?:string;filename?:string})=>void;
+};
+const EMPTY_STEPS:Activity[]=[];
+const MessageItem=memo(function MessageItem({
+  item,isLast,feedbackValue,exporting,imageGenerating,imageProgress,imageAspect,
+  activity,activitySteps,activityOpen,onToggleActivity,onCopy,onEditUser,
+  onFeedback,onDownloadMessage,onEditImage,onDownloadImage
+}:MessageItemProps){
+  return <article className={"tutor-message group "+(item.role==="user"?"tutor-message-user flex justify-end":"tutor-message-assistant flex justify-start")}>
+    <div className={"min-w-0 "+(item.role==="user"?"flex max-w-[88%] flex-col items-end sm:max-w-[82%]":"w-full max-w-full")}>
+      {item.role==="assistant"?<div id={"message-export-"+item.id} className="tutor-export-surface">
+        {item.pending&&imageGenerating&&<div className="tutor-image-skeleton my-4 overflow-hidden rounded-2xl border border-white/10" style={{aspectRatio:imageAspect}} role="status" aria-label="Creating your image"><div className="tutor-image-skeleton-shimmer absolute inset-0"/><span className="absolute right-3 top-3 rounded-lg border border-white/15 bg-black/50 px-2 py-1 text-xs font-semibold tabular-nums text-white">{imageProgress}%</span><div className="tutor-image-skeleton-meta absolute inset-x-0 bottom-0 flex flex-col gap-3 px-3 pb-3 pt-10 text-xs text-neutral-200"><span className="inline-flex items-center gap-2"><LoaderCircle size={14} className="animate-spin"/> {activity?.label||"Creating your image…"}</span><span className="block h-1.5 overflow-hidden rounded-full bg-white/15"><span className="block h-full rounded-full bg-sky-300 transition-[width] duration-300" style={{width:imageProgress+"%"}}/></span></div></div>}
+        {item.pending&&!imageGenerating&&<WorkFeed activity={activity} steps={activitySteps} open={activityOpen} onToggle={onToggleActivity} compact={!!item.content}/>}
+        {item.content&&<div className="tutor-assistant-response message-content text-sm leading-7"><TutorMarkdown content={item.content} isStreaming={!!item.pending}/></div>}
+        {item.images?.map(image=><div key={image.id} className="tutor-generated-image my-4 w-full min-w-0 max-w-3xl overflow-hidden rounded-2xl border border-white/10">
+          <div className="relative"><Image src={image.url||image.dataUrl||""} alt={image.prompt} width={image.width} height={image.height} sizes="(max-width: 768px) 100vw, 768px" loading={isLast?"eager":"lazy"} unoptimized className="block h-auto max-h-[72svh] w-full object-contain"/></div>
+          <div className="flex items-center justify-between gap-3 border-t border-white/10 px-3 py-2.5"><span className="min-w-0 truncate text-[11px] text-neutral-400">{image.width} × {image.height}</span><div className="flex shrink-0 items-center gap-1"><button onClick={()=>onEditImage(image)} className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-neutral-300 hover:bg-white/10"><PenLine size={14}/> Edit</button><button onClick={()=>onDownloadImage(image)} className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-neutral-300 hover:bg-white/10"><Download size={14}/> Download</button></div></div>
+        </div>)}
+        {item.sources&&<SourceList sources={item.sources}/>}
+      </div>:<div className="tutor-user-bubble w-full rounded-3xl bg-[#242424] px-4 py-3.5">
+        {item.attachments&&item.attachments.length>0&&<div className="mb-3 flex flex-wrap gap-2">{item.attachments.map(file=><div key={file.name} className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs"><FileText size={15}/><span className="max-w-40 truncate">{file.name}</span></div>)}</div>}
+        {item.content&&<div className="message-content whitespace-pre-wrap text-sm leading-7 text-neutral-100">{item.content}</div>}
+      </div>}
+      {item.role==="user"&&item.content&&!item.pending&&<div className="mt-1 flex items-center justify-end gap-1 opacity-80 transition">
+        <button type="button" onClick={()=>onCopy(item.content)} className="tutor-icon-button inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[10px] text-neutral-500 transition hover:bg-white/[0.06] hover:text-neutral-200" aria-label="Copy your message" title="Copy message"><Copy size={12}/> Copy</button>
+        {!item.attachments?.length&&!isImageGenerationPrompt(item.content)&&<button type="button" onClick={()=>onEditUser(item)} className="tutor-icon-button inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[10px] text-neutral-500 transition hover:bg-white/[0.06] hover:text-neutral-200" aria-label="Edit your message" title="Edit message"><PenLine size={12}/> Edit</button>}
+      </div>}
+      {item.role==="assistant"&&item.content&&!item.pending&&<div className="relative mt-3 flex flex-wrap items-center gap-1.5">
+        <button onClick={()=>onCopy(item.content)} className="tutor-icon-button inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] text-neutral-500 hover:bg-white/[0.06] hover:text-neutral-200"><Copy size={13}/> Copy</button>
+        <button onClick={()=>onFeedback(item.id,"up")} aria-label="Like response" title="Helpful" className={"tutor-icon-button rounded-lg p-2 "+(feedbackValue==="up"?"bg-emerald-400/10 text-emerald-300":"text-neutral-500 hover:bg-white/[0.06] hover:text-neutral-200")}><ThumbsUp size={14}/></button>
+        <button onClick={()=>onFeedback(item.id,"down")} aria-label="Dislike response" title="Not helpful" className={"tutor-icon-button rounded-lg p-2 "+(feedbackValue==="down"?"bg-rose-400/10 text-rose-300":"text-neutral-500 hover:bg-white/[0.06] hover:text-neutral-200")}><ThumbsDown size={14}/></button>
+        <button onClick={()=>onDownloadMessage(item.id)} disabled={exporting} aria-label="Download response image" title="Download complete response as PNG" className="tutor-icon-button inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] text-neutral-500 hover:bg-white/[0.06] hover:text-neutral-200 disabled:opacity-50">{exporting?<LoaderCircle size={14} className="animate-spin"/>:<Download size={14}/>} {exporting?"Preparing image…":"Download image"}</button>
+      </div>}
+      {item.stopped&&<p className="mt-2 text-[11px] text-neutral-500">Generation stopped.</p>}
+    </div>
+  </article>;
+});
 export default function TutorChat({initialConversationId}:{initialConversationId?:string}={}){
   const [messages,setMessages]=useState<UiMessage[]>([]);
   const [history,setHistory]=useState<HistoryItem[]>([]);
@@ -136,6 +190,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const [recording,setRecording]=useState(false);
   const [transcribing,setTranscribing]=useState(false);
   const toggleActivityOpen=useCallback(()=>setActivityOpen(value=>!value),[]);
+  const closeLive=useCallback(()=>setLiveOpen(false),[]);
   const scrollRef=useRef<HTMLDivElement>(null);
   const messageContentRef=useRef<HTMLDivElement>(null);
   const shouldStickToBottom=useRef(true);
@@ -339,31 +394,31 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       setHealthChecks([{id:"api",label:"Tutor server",status:"error",message:"Cannot reach the local server. Restart npm run dev and try again."}]);
     }finally{setHealthLoading(false);}
   };
-  const copyMessage=async(content:string)=>{
+  const copyMessage=useCallback(async(content:string)=>{
     try{await navigator.clipboard.writeText(content);setNotice("Copied to clipboard.");}
     catch{setNotice("Clipboard access is unavailable in this browser.");}
-  };
-  const editUserMessage=(message:UiMessage)=>{
+  },[]);
+  const editUserMessage=useCallback((message:UiMessage)=>{
     if(busy||message.role!=="user"||message.attachments?.length||isImageGenerationPrompt(message.content))return;
     setInput(message.content);
     setEditingMessageId(message.id);
     setImageMode(false);setImageReference(undefined);
     setNotice("");
     requestAnimationFrame(()=>textareaRef.current?.focus());
-  };
+  },[busy]);
   const cancelMessageEdit=()=>{
     setEditingMessageId(null);
     setInput("");
     textareaRef.current?.focus();
   };
-  const submitFeedback=async(messageId:string,rating:"up"|"down")=>{
+  const submitFeedback=useCallback(async(messageId:string,rating:"up"|"down")=>{
     const next=feedback[messageId]===rating?undefined:rating;
     setFeedback(current=>{const copy={...current};if(next)copy[messageId]=next;else delete copy[messageId];return copy;});
     if(incognito)return;
     try{const response=await fetch("/api/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({conversationId,messageId,rating:next??null})});if(!response.ok)throw new Error("Feedback service unavailable");}
     catch{setNotice("Your feedback could not be saved.");}
-  };
-  const downloadMessage=async(messageId:string)=>{
+  },[conversationId,feedback,incognito]);
+  const downloadMessage=useCallback(async(messageId:string)=>{
     const node=document.getElementById("message-export-"+messageId);
     if(!node){setNotice("This response is not ready to export.");return;}
     setExportingId(messageId);
@@ -400,7 +455,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
         clonedMessage.style.setProperty("overflow","visible","important");
       }
 
-      const expandableSelectors=[".message-code-frame",".message-content pre",".message-content table",".tutor-canvas-table",".tutor-diagram",".tutor-chart",".tutor-chart .overflow-x-auto"];
+      const expandableSelectors=[".tutor-code-editor",".message-code-frame",".message-content pre",".message-content table",".tutor-canvas-table",".tutor-diagram",".tutor-chart",".tutor-chart .overflow-x-auto"];
       for(const selector of expandableSelectors){
         const originals=Array.from(node.querySelectorAll<HTMLElement>(selector));
         const copies=Array.from(clone.querySelectorAll<HTMLElement>(selector));
@@ -439,7 +494,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       }
     }catch(error){setNotice(error instanceof Error?error.message:"Could not export this response.");}
     finally{setExportingId("");}
-  };
+  },[]);
   const startDictation=async()=>{
     if(recording){mediaRecorderRef.current?.stop();return;}
     if(transcribing)return;
@@ -581,13 +636,13 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       setBusy(false);setImageGenerating(false);setActivity(null);setActivitySteps([]);setFiles([]);
     }
   };
-  const editGeneratedImage=async(image:{url?:string;dataUrl?:string})=>{
+  const editGeneratedImage=useCallback(async(image:{url?:string;dataUrl?:string})=>{
     try{const source=image.url||image.dataUrl;if(!source)throw new Error("Image is not available.");const response=await fetch(source);if(!response.ok)throw new Error("Image could not be loaded for editing.");const blob=await response.blob();const reader=new FileReader();const data=await new Promise<string>((resolve,reject)=>{reader.onload=()=>resolve(String(reader.result));reader.onerror=reject;reader.readAsDataURL(blob);});setImageReference(data);setImageMode(true);setInput("Edit this image: ");textareaRef.current?.focus();setNotice("Describe the changes you want to make.");}catch(error){setNotice(error instanceof Error?error.message:"Could not prepare the image for editing.");}
-  };
-  const downloadGeneratedImage=async(image:{url?:string;dataUrl?:string;filename?:string})=>{
+  },[]);
+  const downloadGeneratedImage=useCallback((image:{url?:string;dataUrl?:string;filename?:string})=>{
     const source=image.url||image.dataUrl;if(!source){setNotice("This image is not available to download.");return;}
     const link=document.createElement("a");link.href=source+(source.startsWith("/api/images/")?"?download=1":"");link.download=image.filename||("Tutor-image-"+Date.now()+".png");document.body.appendChild(link);link.click();link.remove();
-  };
+  },[]);
   const sendMessage=async(override?:string)=>{
     const text=(override??input).trim();
     const editedId=override?null:editingMessageId;
@@ -755,34 +810,26 @@ export default function TutorChat({initialConversationId}:{initialConversationId
             <div className="tutor-welcome-hero mb-8 text-center"><div className="tutor-home-orb mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-[22px] border border-white/10 bg-white/[0.04]"><Sparkles size={25}/></div><h1 className="tutor-home-title text-3xl font-semibold tracking-tight sm:text-[42px]">What can I help with?</h1><p className="tutor-home-subtitle mt-3 text-sm sm:text-[15px]">Ask anything, explore the web, or share a file.</p></div>
             <div className="tutor-suggestion-grid grid gap-2 sm:grid-cols-3">{suggestions.map(item=><button key={item.title} onClick={()=>void sendMessage(item.prompt)} className="tutor-suggestion rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 text-left transition hover:border-white/20 hover:bg-white/[0.05]"><Sparkles size={17} className="mb-4 text-neutral-400"/><p className="text-xs font-medium text-neutral-200">{item.title}</p><p className="mt-1.5 text-[11px] leading-5 text-neutral-500">{item.prompt}</p></button>)}</div>
           </div>:<div className="tutor-message-stack flex flex-col">
-            {messages.map(item=><article key={item.id} className={"tutor-message group "+(item.role==="user"?"tutor-message-user flex justify-end":"tutor-message-assistant flex justify-start")}>
-              <div className={"min-w-0 "+(item.role==="user"?"flex max-w-[88%] flex-col items-end sm:max-w-[82%]":"w-full max-w-full")}>
-                {item.role==="assistant"?<div id={"message-export-"+item.id} className="tutor-export-surface">
-                  {item.pending&&imageGenerating&&<div className="tutor-image-skeleton my-4 overflow-hidden rounded-2xl border border-white/10" style={{aspectRatio:imageAspect}} role="status" aria-label="Creating your image"><div className="tutor-image-skeleton-shimmer absolute inset-0"/><span className="absolute right-3 top-3 rounded-lg border border-white/15 bg-black/50 px-2 py-1 text-xs font-semibold tabular-nums text-white">{imageProgress}%</span><div className="tutor-image-skeleton-meta absolute inset-x-0 bottom-0 flex flex-col gap-3 px-3 pb-3 pt-10 text-xs text-neutral-200"><span className="inline-flex items-center gap-2"><LoaderCircle size={14} className="animate-spin"/> {activity?.label||"Creating your image…"}</span><span className="block h-1.5 overflow-hidden rounded-full bg-white/15"><span className="block h-full rounded-full bg-sky-300 transition-[width] duration-300" style={{width:imageProgress+"%"}}/></span></div></div>}
-                  {item.pending&&!imageGenerating&&<WorkFeed activity={activity} steps={activitySteps} open={activityOpen} onToggle={toggleActivityOpen} compact={!!item.content}/>}
-                  {item.content&&<div className="tutor-assistant-response message-content text-sm leading-7"><TutorMarkdown content={item.content} isStreaming={!!item.pending}/></div>}
-                  {item.images?.map(image=><div key={image.id} className="tutor-generated-image my-4 w-full min-w-0 max-w-3xl overflow-hidden rounded-2xl border border-white/10">
-                    <div className="relative"><Image src={image.url||image.dataUrl||""} alt={image.prompt} width={image.width} height={image.height} sizes="(max-width: 768px) 100vw, 768px" loading={item.id===messages[messages.length-1]?.id?"eager":"lazy"} unoptimized className="block h-auto max-h-[72svh] w-full object-contain"/></div>
-                    <div className="flex items-center justify-between gap-3 border-t border-white/10 px-3 py-2.5"><span className="min-w-0 truncate text-[11px] text-neutral-400">{image.width} × {image.height}</span><div className="flex shrink-0 items-center gap-1"><button onClick={()=>void editGeneratedImage(image)} className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-neutral-300 hover:bg-white/10"><PenLine size={14}/> Edit</button><button onClick={()=>void downloadGeneratedImage(image)} className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-neutral-300 hover:bg-white/10"><Download size={14}/> Download</button></div></div>
-                  </div>)}
-                  {item.sources&&<SourceList sources={item.sources}/>}
-                </div>:<div className="tutor-user-bubble w-full rounded-3xl bg-[#242424] px-4 py-3.5">
-                  {item.attachments&&item.attachments.length>0&&<div className="mb-3 flex flex-wrap gap-2">{item.attachments.map(file=><div key={file.name} className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs"><FileText size={15}/><span className="max-w-40 truncate">{file.name}</span></div>)}</div>}
-                  {item.content&&<div className="message-content whitespace-pre-wrap text-sm leading-7 text-neutral-100">{item.content}</div>}
-                </div>}
-                {item.role==="user"&&item.content&&!item.pending&&<div className="mt-1 flex items-center justify-end gap-1 opacity-80 transition">
-                  <button type="button" onClick={()=>void copyMessage(item.content)} className="tutor-icon-button inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[10px] text-neutral-500 transition hover:bg-white/[0.06] hover:text-neutral-200" aria-label="Copy your message" title="Copy message"><Copy size={12}/> Copy</button>
-                  {!item.attachments?.length&&!isImageGenerationPrompt(item.content)&&<button type="button" onClick={()=>editUserMessage(item)} className="tutor-icon-button inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[10px] text-neutral-500 transition hover:bg-white/[0.06] hover:text-neutral-200" aria-label="Edit your message" title="Edit message"><PenLine size={12}/> Edit</button>}
-                </div>}
-                {item.role==="assistant"&&item.content&&!item.pending&&<div className="relative mt-3 flex flex-wrap items-center gap-1.5">
-                  <button onClick={()=>void copyMessage(item.content)} className="tutor-icon-button inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] text-neutral-500 hover:bg-white/[0.06] hover:text-neutral-200"><Copy size={13}/> Copy</button>
-                  <button onClick={()=>void submitFeedback(item.id,"up")} aria-label="Like response" title="Helpful" className={"tutor-icon-button rounded-lg p-2 "+(feedback[item.id]==="up"?"bg-emerald-400/10 text-emerald-300":"text-neutral-500 hover:bg-white/[0.06] hover:text-neutral-200")}><ThumbsUp size={14}/></button>
-                  <button onClick={()=>void submitFeedback(item.id,"down")} aria-label="Dislike response" title="Not helpful" className={"tutor-icon-button rounded-lg p-2 "+(feedback[item.id]==="down"?"bg-rose-400/10 text-rose-300":"text-neutral-500 hover:bg-white/[0.06] hover:text-neutral-200")}><ThumbsDown size={14}/></button>
-                  <button onClick={()=>void downloadMessage(item.id)} disabled={exportingId===item.id} aria-label="Download response image" title="Download complete response as PNG" className="tutor-icon-button inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] text-neutral-500 hover:bg-white/[0.06] hover:text-neutral-200 disabled:opacity-50">{exportingId===item.id?<LoaderCircle size={14} className="animate-spin"/>:<Download size={14}/>} {exportingId===item.id?"Preparing image…":"Download image"}</button>
-                </div>}
-                {item.stopped&&<p className="mt-2 text-[11px] text-neutral-500">Generation stopped.</p>}
-              </div>
-            </article>)}
+            {messages.map((item,index)=><MessageItem
+              key={item.id}
+              item={item}
+              isLast={index===messages.length-1}
+              feedbackValue={feedback[item.id]}
+              exporting={exportingId===item.id}
+              imageGenerating={item.pending?imageGenerating:false}
+              imageProgress={item.pending?imageProgress:0}
+              imageAspect={item.pending?imageAspect:"1 / 1"}
+              activity={item.pending?activity:null}
+              activitySteps={item.pending?activitySteps:EMPTY_STEPS}
+              activityOpen={item.pending?activityOpen:false}
+              onToggleActivity={toggleActivityOpen}
+              onCopy={copyMessage}
+              onEditUser={editUserMessage}
+              onFeedback={submitFeedback}
+              onDownloadMessage={downloadMessage}
+              onEditImage={editGeneratedImage}
+              onDownloadImage={downloadGeneratedImage}
+            />)}
             {activitySteps.length>0&&busy&&!messages.some(item=>item.role==="assistant"&&item.pending)&&<div className="tutor-activity tutor-workflow ml-1 w-full max-w-lg overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.025]" role="status" aria-live="polite">
               <button onClick={toggleActivityOpen} className="flex w-full items-center gap-3 px-3 py-3 text-left" aria-expanded={activityOpen}>
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-300/10"><ActivityGlyph kind={activity?.kind??activitySteps.at(-1)?.kind}/></span>
@@ -918,6 +965,6 @@ export default function TutorChat({initialConversationId}:{initialConversationId
         <button onClick={()=>setSettingsOpen(false)} className="mt-5 w-full rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-neutral-200">Done</button>
       </section>
     </div>}
-    {liveOpen&&<LiveVoice incognito={incognito} webSearchEnabled={webSearchEnabled} onClose={()=>setLiveOpen(false)} onHistorySaved={()=>void refreshHistory()}/>}
+    {liveOpen&&<LiveVoice incognito={incognito} webSearchEnabled={webSearchEnabled} onClose={closeLive} onHistorySaved={refreshHistory}/>}
   </main>;
 }
