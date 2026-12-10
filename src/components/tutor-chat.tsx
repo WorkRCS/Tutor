@@ -4,6 +4,7 @@ import Image from "next/image";
 import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,ChevronUp,FileSearch,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,PenLine,Plus,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,EyeOff,PanelLeftClose,PanelLeftOpen,VenetianMask,AppWindow,Monitor,Sun,Moon,ImagePlus,AlignJustify,Accessibility} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import TutorMarkdown from "@/components/tutor-markdown";
+import ComposerActionMenus from "@/components/composer-action-menus";
 import type {ChatMessage,ChatSource} from "@/lib/types";
 type HistoryItem={id:string;title:string;updatedAt?:string};
 type UiMessage=ChatMessage&{pending?:boolean;stopped?:boolean;imageProgress?:{percent:number;stage:string;width?:number;height?:number;aspectRatio?:string}};
@@ -107,8 +108,6 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const [incognito,setIncognito]=useState(false);
   const [thinkingEnabled,setThinkingEnabled]=useState(false);
   const [webSearchEnabled,setWebSearchEnabled]=useState(false);
-  const [attachMenuOpen,setAttachMenuOpen]=useState(false);
-  const [toolsMenuOpen,setToolsMenuOpen]=useState(false);
   const [theme,setTheme]=useState<ThemePreference>("system");
   const [sidebarOpen,setSidebarOpen]=useState(false);
   const [liveOpen,setLiveOpen]=useState(false);
@@ -139,8 +138,6 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const messageContentRef=useRef<HTMLDivElement>(null);
   const shouldStickToBottom=useRef(true);
   const textareaRef=useRef<HTMLTextAreaElement>(null);
-  const fileRef=useRef<HTMLInputElement>(null);
-  const composerMenuRef=useRef<HTMLDivElement>(null);
   const abortControllerRef=useRef<AbortController|null>(null);
   const mediaRecorderRef=useRef<MediaRecorder|null>(null);
   const recordingStreamRef=useRef<MediaStream|null>(null);
@@ -277,16 +274,6 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     };
   },[]);
   useEffect(()=>{
-    const closeOnOutside=(event:PointerEvent)=>{
-      if(!composerMenuRef.current?.contains(event.target as Node)){
-        setAttachMenuOpen(false);
-        setToolsMenuOpen(false);
-      }
-    };
-    document.addEventListener("pointerdown",closeOnOutside);
-    return()=>document.removeEventListener("pointerdown",closeOnOutside);
-  },[]);
-  useEffect(()=>{
     const handler=(event:KeyboardEvent)=>{
       if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="k"){event.preventDefault();textareaRef.current?.focus();}
       if(event.key==="Escape"){
@@ -294,8 +281,6 @@ export default function TutorChat({initialConversationId}:{initialConversationId
         setDeleteTarget(null);
         setInstallHelpOpen(false);
         setSettingsOpen(false);
-        setAttachMenuOpen(false);
-        setToolsMenuOpen(false);
       }
     };
     window.addEventListener("keydown",handler);
@@ -592,7 +577,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     const text=(override??input).trim();
     if(!override&&text&&(imageMode||isImageGenerationPrompt(text))){await generateImageFromPrompt(text);return;}
     if((!text&&!files.length)||busy)return;
-    const id=conversationId||crypto.randomUUID();shouldStickToBottom.current=true;setConversationId(id);if(!incognito)syncConversationUrl(id);setBusy(true);setNotice("");setAttachMenuOpen(false);setToolsMenuOpen(false);
+    const id=conversationId||crypto.randomUUID();shouldStickToBottom.current=true;setConversationId(id);if(!incognito)syncConversationUrl(id);setBusy(true);setNotice("");
     const abortController=new AbortController();abortControllerRef.current=abortController;
     const audioFiles=files.filter(file=>file.type.startsWith("audio/"));
     const uploadFiles=files.filter(file=>!file.type.startsWith("audio/"));
@@ -781,43 +766,16 @@ export default function TutorChat({initialConversationId}:{initialConversationId
             <textarea ref={textareaRef} value={input} onChange={event=>setInput(event.target.value)} onKeyDown={handleKeyDown} aria-label="Message Tutor" placeholder={imageMode?"Describe the image you want Tutor to create…":"Message Tutor"} enterKeyHint="send" autoComplete="off" autoCorrect="on" spellCheck rows={1} className="tutor-input max-h-36 min-h-9 w-full resize-none bg-transparent px-2.5 py-2 text-sm leading-6 text-neutral-100 outline-none placeholder:text-neutral-500"/>
             <div className="tutor-composer-toolbar flex items-center justify-between gap-2">
               <div className="flex min-w-0 flex-nowrap items-center gap-1.5">
-                <div ref={composerMenuRef} className="relative shrink-0">
-                  <input ref={fileRef} type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf,audio/*,.docx,.txt,.md,.csv" className="hidden" onChange={event=>{addFiles(event.target.files);event.target.value="";setAttachMenuOpen(false);setToolsMenuOpen(false);}}/>
-                  <button type="button" onClick={()=>{setToolsMenuOpen(false);setAttachMenuOpen(value=>!value);}} disabled={busy} aria-expanded={attachMenuOpen||toolsMenuOpen} aria-label="Open add menu" title="Add files, tools or create an image" className={"flex h-9 w-9 items-center justify-center rounded-full transition "+(attachMenuOpen||toolsMenuOpen||imageMode?"bg-white/[0.09] text-white":"text-neutral-400 hover:bg-white/[0.08] hover:text-white")+" disabled:opacity-40"}><Plus size={19}/></button>
-                  {attachMenuOpen&&<div className="tutor-composer-popover absolute bottom-[calc(100%+10px)] left-0 z-[60] w-[min(18rem,calc(100vw-2rem))] max-h-[min(65svh,420px)] overflow-y-auto rounded-2xl border border-white/10 bg-[#1b212b] p-2 shadow-2xl">
-                    <div className="flex items-center justify-between gap-3 px-2 pb-2">
-                      <span className="text-xs font-semibold text-neutral-200">Add to your message</span>
-                      <button type="button" onClick={()=>setAttachMenuOpen(false)} className="flex h-7 w-7 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-white" aria-label="Close add menu" title="Close"><X size={15}/></button>
-                    </div>
-                    <button type="button" onClick={()=>{setAttachMenuOpen(false);fileRef.current?.click();}} disabled={busy} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm text-neutral-200 transition hover:bg-white/[0.08] disabled:opacity-40">
-                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.07]"><Paperclip size={17}/></span>
-                      <span className="min-w-0 flex-1"><span className="block font-medium">Photos & files</span><span className="mt-0.5 block text-[11px] text-neutral-500">Upload images, documents or audio</span></span>
-                    </button>
-                    <button type="button" onClick={()=>{setAttachMenuOpen(false);setToolsMenuOpen(true);}} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm text-neutral-200 transition hover:bg-white/[0.08]">
-                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.07]"><Settings2 size={17}/></span>
-                      <span className="min-w-0 flex-1"><span className="block font-medium">Tools</span><span className="mt-0.5 block text-[11px] text-neutral-500">Thinking and web search</span></span>
-                      <ChevronRight size={15} className="text-neutral-500"/>
-                    </button>
-                    <button type="button" onClick={()=>{setImageMode(true);setAttachMenuOpen(false);setToolsMenuOpen(false);textareaRef.current?.focus();}} disabled={busy} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm text-neutral-200 transition hover:bg-white/[0.08] disabled:opacity-40">
-                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-300/10 text-sky-200"><ImagePlus size={17}/></span>
-                      <span className="min-w-0 flex-1"><span className="block font-medium">Create image</span><span className="mt-0.5 block text-[11px] text-neutral-500">Generate a new image or edit a reference</span></span>
-                    </button>
-                  </div>}
-                  {toolsMenuOpen&&<div className="tutor-composer-popover absolute bottom-[calc(100%+10px)] left-0 z-[60] w-[min(18rem,calc(100vw-2rem))] max-h-[min(65svh,420px)] overflow-y-auto rounded-2xl border border-white/10 bg-[#1b212b] p-2 shadow-2xl">
-                    <div className="flex items-center justify-between gap-3 px-2 pb-2">
-                      <div className="flex min-w-0 items-center gap-2"><button type="button" onClick={()=>{setToolsMenuOpen(false);setAttachMenuOpen(true);}} className="flex h-7 w-7 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-white" aria-label="Back to add menu" title="Back"><ChevronRight size={15} className="rotate-180"/></button><span className="text-xs font-semibold text-neutral-200">Tools</span></div>
-                      <button type="button" onClick={()=>setToolsMenuOpen(false)} className="flex h-7 w-7 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-white" aria-label="Close tools menu" title="Close"><X size={15}/></button>
-                    </div>
-                    <button type="button" onClick={()=>setThinkingEnabled(value=>!value)} aria-pressed={thinkingEnabled} className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-3 text-left transition hover:bg-white/[0.06]">
-                      <span className="flex min-w-0 items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.07]"><BrainCircuit size={17}/></span><span className="min-w-0"><span className="block text-sm font-medium text-neutral-200">Thinking</span><span className="mt-0.5 block text-[11px] text-neutral-500">Deeper reasoning for this chat</span></span></span>
-                      <span className="tutor-switch shrink-0" data-active={thinkingEnabled}><span/></span>
-                    </button>
-                    <button type="button" onClick={()=>setWebSearchEnabled(value=>!value)} aria-pressed={webSearchEnabled} className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-3 text-left transition hover:bg-white/[0.06]">
-                      <span className="flex min-w-0 items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.07]"><Search size={17}/></span><span className="min-w-0"><span className="block text-sm font-medium text-neutral-200">Search</span><span className="mt-0.5 block text-[11px] text-neutral-500">Allow web lookup when needed</span></span></span>
-                      <span className="tutor-switch shrink-0" data-active={webSearchEnabled}><span/></span>
-                    </button>
-                  </div>}
-                </div>
+                <ComposerActionMenus
+                  disabled={busy}
+                  imageMode={imageMode}
+                  thinkingEnabled={thinkingEnabled}
+                  webSearchEnabled={webSearchEnabled}
+                  onFilesSelected={addFiles}
+                  onCreateImage={()=>{setImageMode(true);textareaRef.current?.focus();}}
+                  onToggleThinking={()=>setThinkingEnabled(value=>!value)}
+                  onToggleWebSearch={()=>setWebSearchEnabled(value=>!value)}
+                />
                 <button type="button" onClick={()=>void startDictation()} disabled={busy||transcribing} className={"flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition "+(recording?"bg-rose-400/15 text-rose-200":"text-neutral-400 hover:bg-white/[0.08] hover:text-white disabled:opacity-40")} aria-label={recording?"Stop voice input":transcribing?"Transcribing voice":"Voice typing"} title={recording?"Stop recording":transcribing?"Transcribing…":"Voice typing"}>{recording?<MicOff size={17}/>:transcribing?<LoaderCircle size={16} className="animate-spin"/>:<Mic size={17}/>}</button>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
