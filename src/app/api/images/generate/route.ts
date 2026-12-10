@@ -1,4 +1,5 @@
 import {NextResponse} from "next/server";
+import {randomInt} from "node:crypto";
 import sharp from "sharp";
 import {env,requireEnv} from "@/lib/config/env";
 import {appendConversationMessage,loadConversation,loadGeneratedImage,storeGeneratedImage} from "@/lib/db/mongodb";
@@ -63,7 +64,7 @@ async function imageFromCloudflareResponse(response:Response,signal:AbortSignal)
   let payload:unknown;
   try{payload=JSON.parse(text);}catch{throw new Error("Cloudflare returned an unsupported image response.");}
   if(!payload||typeof payload!=="object")throw new Error("Cloudflare returned an empty image response.");
-  const body=payload as {success?:boolean;errors?:Array<{message?:string}>;result?:{image?:unknown;output?:unknown;url?:unknown};image?:unknown;output?:unknown;state?:string};
+  const body=payload as {success?:boolean;errors?:Array<{message?:string}>;result?:{image?:unknown;output?:unknown;url?:unknown};image?:unknown;output?:unknown;url?:unknown;state?:string};
   if(body.success===false)throw new Error(body.errors?.[0]?.message||"Cloudflare could not complete the image request.");
   if(body.state&&body.state.toLowerCase()!=="completed")throw new Error("The image model did not return a completed result.");
   const result=body.result??body;
@@ -192,7 +193,7 @@ export async function POST(request:Request){
           request.signal.throwIfAborted();
           const accountId=requireEnv(env.cloudflareAccountId,"CLOUDFLARE_ACCOUNT_ID");
           const token=requireEnv(env.cloudflareApiToken,"CLOUDFLARE_API_TOKEN");
-          sendProgress(4,"Preparing your image","Checking the requested format and quality");
+          sendProgress(4,"Preparing your image",{detail:"Checking the requested format and quality"});
           const references:ReferenceImage[]=[];
           for(const file of uploads){
             references.push({buffer:Buffer.from(await file.arrayBuffer()),mimeType:file.type,name:file.name});
@@ -213,12 +214,12 @@ export async function POST(request:Request){
           };
           if(!incognito){
             stage="saving image prompt";
-            sendProgress(8,"Saving your prompt","Keeping this image request in the conversation");
+            sendProgress(8,"Saving your prompt",{detail:"Keeping this image request in the conversation"});
             await appendConversationMessage(conversationId,title,userMessage);
           }
 
           const models=references.length?editingModels:generationModels;
-          const seed=crypto.randomInt(1,2_147_483_647);
+          const seed=randomInt(1,2_147_483_647);
           let generated:{buffer:Buffer;mimeType:string}|null=null;
           let selectedModel="";
           let lastError:unknown=null;
