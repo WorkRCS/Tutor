@@ -25,12 +25,14 @@ function modelSafeContent(content:unknown):string{
 }
 
 /** Strip provider-specific content blocks without losing LangGraph tool-call history. */
-function sanitizeModelHistory(messages:BaseMessage[]):BaseMessage[]{
+function sanitizeModelHistory(messages:BaseMessage[],preserveProviderMetadata=false):BaseMessage[]{
   return messages.map(message=>{
     const content=modelSafeContent(message.content);
     const metadata={
-      additional_kwargs:message.additional_kwargs,
-      response_metadata:message.response_metadata,
+      ...(preserveProviderMetadata?{
+        additional_kwargs:message.additional_kwargs,
+        response_metadata:message.response_metadata
+      }:{}),
       name:message.name,
       id:message.id
     };
@@ -42,7 +44,7 @@ function sanitizeModelHistory(messages:BaseMessage[]):BaseMessage[]{
         content,
         tool_calls:message.tool_calls??[],
         invalid_tool_calls:[],
-        usage_metadata:message.usage_metadata
+        ...(preserveProviderMetadata?{usage_metadata:message.usage_metadata}:{})
       });
     }
     if(message instanceof ToolMessage){
@@ -107,7 +109,7 @@ export function createTutorAgent(
       try{
         const runnable=tools.length?candidate.model.bindTools?.(tools):candidate.model;
         if(!runnable)throw new Error(candidate.provider+" model "+candidate.modelId+" cannot attach the requested Tutor tools.");
-        for await(const chunk of await runnable.stream(sanitizeModelHistory(state.messages),{signal:config.signal})){
+        for await(const chunk of await runnable.stream(sanitizeModelHistory(state.messages,candidate.provider==="Gemini"),{signal:config.signal})){
           aggregate=aggregate?aggregate.concat(chunk):chunk;
           const delta=textDelta(chunk.content);
           if(delta){emittedVisibleText=true;emitToken(delta);}
