@@ -3,7 +3,7 @@ import {useCallback,useEffect,useMemo,useRef,useState,type UIEvent} from "react"
 import TutorMarkdown from "@/components/tutor-markdown";
 import hljs from "highlight.js/lib/common";
 import Image from "next/image";
-import {ArrowLeft,ArrowUp,AudioLines,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,CircleAlert,Code2,Copy,ExternalLink,FileCode2,FlaskConical,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Mic,MicOff,Paperclip,PenLine,Play,RefreshCw,Save,Search,ShieldCheck,Sparkles,TerminalSquare,Trash2,X} from "lucide-react";
+import {ArrowLeft,ArrowUp,AudioLines,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,CircleAlert,Code2,Copy,ExternalLink,FileCode2,FlaskConical,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Mic,MicOff,Paperclip,PenLine,Play,RefreshCw,Save,Search,ShieldCheck,SlidersHorizontal,Sparkles,Sun,Moon,TerminalSquare,Trash2,X} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import type {ChatSource} from "@/lib/types";
 type SpeechRecognitionAlternativeLike={transcript:string};
@@ -23,7 +23,7 @@ type AgentMessage={id:string;role:"user"|"assistant";content:string};
 type AgentStep={id:string;label:string;detail?:string;kind:string;status:"active"|"complete"|"error"};
 type FileLike={kind:"file";name:string;getFile:()=>Promise<File>;createWritable:()=>Promise<{write:(value:string)=>Promise<void>;close:()=>Promise<void>}>};
 type DirectoryLike={kind:"directory";name:string;entries:()=>AsyncIterable<[string,DirectoryLike|FileLike]>;getDirectoryHandle:(name:string,options?:{create?:boolean})=>Promise<DirectoryLike>;getFileHandle:(name:string,options?:{create?:boolean})=>Promise<FileLike>;removeEntry:(name:string,options?:{recursive?:boolean})=>Promise<void>};
-type Props={onExit:()=>void;theme:"system"|"light"|"dark";onOpenLive:()=>void;liveOpen:boolean;onCloseLive:()=>void;webSearchEnabled:boolean;thinkingEnabled:boolean};
+type Props={onExit:()=>void;theme:"system"|"light"|"dark";onToggleTheme:()=>void;onOpenLive:()=>void;liveOpen:boolean;onCloseLive:()=>void;webSearchEnabled:boolean;thinkingEnabled:boolean};
 type LocalTestResult={script:string;ok:boolean;exitCode:number;output:string};
 
 
@@ -86,6 +86,48 @@ function WorkspaceAttachment({file,onRemove}:{file:File;onRemove:()=>void}){
   <button type="button" onClick={onRemove} aria-label={"Remove "+file.name} className="code-small-icon"><X size={13}/></button>
  </div>;
 }
+
+type FileTreeNode={kind:"folder"|"file";name:string;path:string;children?:FileTreeNode[];file?:WorkspaceFile};
+function buildFileTree(files:WorkspaceFile[],folders:string[]=[]):FileTreeNode[]{
+ const root={children:new Map<string,{kind:"folder"|"file";name:string;path:string;children:Map<string,unknown>;file?:WorkspaceFile}>()};
+ const ensureFolder=(segments:string[])=>{
+  let parent=root.children;
+  let current:any=null;
+  const built:string[]=[];
+  for(const name of segments){
+   built.push(name);
+   let node=parent.get(name) as {kind:"folder"|"file";name:string;path:string;children:Map<string,unknown>;file?:WorkspaceFile}|undefined;
+   if(!node){node={kind:"folder",name,path:built.join("/"),children:new Map()};parent.set(name,node);}
+   node.kind="folder";current=node;parent=node.children as Map<string,unknown>;
+  }
+  return current;
+ };
+ for(const folder of folders){const safe=safePath(folder);if(safe)ensureFolder(safe.split("/"));}
+ for(const file of files){
+  const parts=file.path.split("/"),leaf=parts.pop();if(!leaf)continue;
+  const parent=parts.length?ensureFolder(parts):null;
+  const map=parent?parent.children as Map<string,unknown>:root.children as Map<string,unknown>;
+  map.set(leaf,{kind:"file",name:leaf,path:file.path,children:new Map(),file});
+ }
+ const convert=(map:Map<string,unknown>):FileTreeNode[]=>{
+  const items=[...map.values()] as Array<{kind:"folder"|"file";name:string;path:string;children:Map<string,unknown>;file?:WorkspaceFile}>;
+  items.sort((a,b)=>a.kind===b.kind?a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:"base"}):a.kind==="folder"?-1:1);
+  return items.map(item=>item.kind==="folder"
+   ?{kind:"folder",name:item.name,path:item.path,children:convert(item.children)}
+   :{kind:"file",name:item.name,path:item.path,file:item.file});
+ };
+ return convert(root.children as Map<string,unknown>);
+}
+function FileTreeRows({entries,depth=0,collapsed,activePath,changedPaths,onToggle,onOpenFile}:{entries:FileTreeNode[];depth?:number;collapsed:Set<string>;activePath:string;changedPaths:Set<string>;onToggle:(path:string)=>void;onOpenFile:(file:WorkspaceFile)=>void}){
+ return <>{entries.map(entry=>entry.kind==="folder"?<div key={entry.path}>
+  <button type="button" onClick={()=>onToggle(entry.path)} aria-expanded={!collapsed.has(entry.path)} className="code-tree-folder" style={{paddingLeft:8+depth*13}}>
+   <ChevronRight size={13} className={"shrink-0 transition-transform "+(collapsed.has(entry.path)?"":"rotate-90")}/><FolderGlyph open={!collapsed.has(entry.path)}/><span className="min-w-0 flex-1 truncate text-left">{entry.name}</span>
+  </button>
+  {!collapsed.has(entry.path)&&<FileTreeRows entries={entry.children??[]} depth={depth+1} collapsed={collapsed} activePath={activePath} changedPaths={changedPaths} onToggle={onToggle} onOpenFile={onOpenFile}/>}
+ </div>:<button type="button" key={entry.path} onClick={()=>entry.file&&onOpenFile(entry.file)} className={"code-file-row "+(activePath===entry.path?"is-selected":"")} style={{paddingLeft:21+depth*13}}>
+  <FileGlyph path={entry.path}/><span className="min-w-0 flex-1 truncate text-left">{entry.name}</span>{changedPaths.has(entry.path)&&<span className="code-change-dot"/>}
+ </button>)}</>;
+}
 function codeLanguage(path:string){const ext=path.split(".").at(-1)?.toLowerCase()??"";const map:Record<string,string>={js:"javascript",jsx:"javascript",mjs:"javascript",cjs:"javascript",ts:"typescript",tsx:"typescript",html:"xml",htm:"xml",css:"css",scss:"scss",json:"json",jsonc:"json",md:"markdown",mdx:"markdown",py:"python",rb:"ruby",go:"go",rs:"rust",java:"java",kt:"kotlin",sql:"sql",sh:"bash",bash:"bash",yml:"yaml",yaml:"yaml",xml:"xml",php:"php",vue:"xml",svelte:"html",c:"c",cpp:"cpp",h:"c",hpp:"cpp",graphql:"graphql",gql:"graphql",toml:"ini",dockerfile:"dockerfile"};return map[ext]??"plaintext";}
 const LOCAL_RUNNER_URL="http://127.0.0.1:43178";
 async function localRunnerRequest(path:string,body?:Record<string,unknown>){const response=await fetch(LOCAL_RUNNER_URL+path,{method:body?"POST":"GET",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined,cache:"no-store"});const data=await response.json().catch(()=>({error:"The local runner returned an unreadable response."})) as Record<string,unknown>;if(!response.ok)throw new Error(String(data.error??"Could not reach the local runner."));return data;}
@@ -109,6 +151,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
  const [expanded,setExpanded]=useState(true),[reviewOpen,setReviewOpen]=useState(true),[sideTab,setSideTab]=useState<"files"|"changes"|"history">("files"),[mobileTab,setMobileTab]=useState<"files"|"editor"|"agent">("editor");
  const [rightTab,setRightTab]=useState<"agent"|"browser"|"terminal">("agent"),[runnerConnected,setRunnerConnected]=useState(false),[runnerSession,setRunnerSession]=useState(""),[runnerProjectRoot,setRunnerProjectRoot]=useState(""),[runnerBusy,setRunnerBusy]=useState(false),[previewUrl,setPreviewUrl]=useState(""),[runnerLogs,setRunnerLogs]=useState<string[]>([]),[testResults,setTestResults]=useState<LocalTestResult[]>([]),[runnerNotice,setRunnerNotice]=useState("");
  const [activeTaskId,setActiveTaskId]=useState(""),[historyItems,setHistoryItems]=useState<TaskHistoryItem[]>([]),[historyLoading,setHistoryLoading]=useState(false),[deletingTaskId,setDeletingTaskId]=useState("");
+ const [collapsedFolders,setCollapsedFolders]=useState<Set<string>>(()=>new Set()),[newFolderOpen,setNewFolderOpen]=useState(false),[newFolderName,setNewFolderName]=useState(""),[confirmDeleteTaskId,setConfirmDeleteTaskId]=useState("");
 
  const refreshTaskHistory=async()=>{setHistoryLoading(true);try{const response=await fetch("/api/code-tasks",{cache:"no-store"});if(response.ok)setHistoryItems(await response.json() as TaskHistoryItem[]);}catch{}finally{setHistoryLoading(false);}};
  const persistTask=async(input:{id:string;title:string;status:"running"|"complete"|"error"|"applied";messages:AgentMessage[];steps:AgentStep[];snapshot:WorkspaceFile[];operations:Operation[];testResults:LocalTestResult[]},refresh=true)=>{
@@ -119,7 +162,6 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
   if(refresh)await refreshTaskHistory();
  };
  const deleteTaskHistory=async(id:string)=>{
-  if(!window.confirm("Delete this saved Tutor X task and its history? This cannot be undone."))return;
   setDeletingTaskId(id);
   try{
    const response=await fetch("/api/code-tasks/"+encodeURIComponent(id),{method:"DELETE"});
@@ -129,7 +171,15 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
    if(activeTaskId===id)setActiveTaskId("");
    setNotice("Deleted the saved Tutor X task history.");
   }catch(error){setNotice(error instanceof Error?error.message:"Task history could not be deleted.");}
-  finally{setDeletingTaskId("");}
+  finally{setDeletingTaskId("");setConfirmDeleteTaskId("");}
+ };
+ const createStagedFolder=()=>{
+  const path=safePath(newFolderName);
+  if(!path){setNotice("Enter a valid folder name or relative path.");return;}
+  if(ops.some(op=>op.type==="mkdir"&&op.path===path)){setNotice("That folder is already staged.");return;}
+  setOps(current=>mergeOps(current,[{type:"mkdir",path}]));
+  setCollapsedFolders(current=>{const next=new Set(current);for(const part of path.split("/"))next.delete(part);return next;});
+  setNewFolderName("");setNewFolderOpen(false);setSideTab("files");setNotice("Folder "+path+" is staged. Approve it in Changes to create it on disk.");
  };
  const discardStagedChanges=async()=>{
   if(!ops.length)return;
@@ -216,7 +266,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
   try{
    const picker=(window as unknown as {showDirectoryPicker?:(options:{mode:"readwrite"})=>Promise<DirectoryLike>}).showDirectoryPicker;
    if(!picker){setNotice("Folder read/write needs Chrome or Edge with File System Access support. Individual files can still be attached.");return;}
-   const handle=await picker({mode:"readwrite"});root.current=handle;setFolder(handle.name);setOps([]);setFiles([]);setMessages([]);setActivePath("");setEditor("");setOpenTabs([]);setEditingFile(false);setDirtyPaths(new Set());await scan(handle);
+   const handle=await picker({mode:"readwrite"});root.current=handle;setFolder(handle.name);setCollapsedFolders(new Set());setOps([]);setFiles([]);setMessages([]);setActivePath("");setEditor("");setOpenTabs([]);setEditingFile(false);setDirtyPaths(new Set());await scan(handle);
   }catch(error){if(error instanceof Error&&error.name==="AbortError")return;setNotice(error instanceof Error?error.message:"Folder access was not granted.");}
  },[scan]);
  useEffect(()=>()=>{try{speechRecognition.current?.abort();recorder.current?.stop();}catch{}media.current?.getTracks().forEach(track=>track.stop());},[]);
@@ -475,14 +525,16 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
   }catch(error){setNotice(error instanceof Error?error.message:"Microphone access is unavailable.");}
  };
  const filteredFiles=filter.trim()?files.filter(file=>file.path.toLowerCase().includes(filter.trim().toLowerCase())):files;
+ const stagedFolders=ops.filter((op):op is Extract<Operation,{type:"mkdir"}>=>op.type==="mkdir").map(op=>op.path);
+ const fileTree=useMemo(()=>buildFileTree(filteredFiles,stagedFolders),[filteredFiles,stagedFolders.join("|")]);
+ const toggleFolder=(path:string)=>setCollapsedFolders(current=>{const next=new Set(current);if(next.has(path))next.delete(path);else next.add(path);return next;});
+ const openTreeFile=(file:WorkspaceFile)=>{setOpenTabs(current=>current.includes(file.path)?current:[...current,file.path]);setActivePath(file.path);const changed=[...ops].reverse().find(op=>op.type==="write"&&op.path===file.path);setEditor(changed&&changed.type==="write"?changed.content:file.content);setEditingFile(false);setMobileTab("editor");};
  const addAttachments=(list:FileList|null)=>{if(!list)return;const next=[...attachments,...Array.from(list)];if(next.length>3||next.some(file=>file.size>10*1024*1024)){setNotice("Attach up to three files, each no larger than 10 MB.");return;}setAttachments(next);};
 
  return <main className="code-workspace flex h-[100svh] min-h-0 w-full flex-col overflow-hidden" data-theme={theme}>
   <header className="code-topbar flex h-14 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-5">
-   <div className="flex min-w-0 items-center gap-2.5"><button onClick={onExit} className="code-icon-button" aria-label="Back to Tutor"><ArrowLeft size={18}/></button><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-violet-400/15 text-violet-200"><Code2 size={17}/></span><div className="min-w-0"><p className="text-sm font-semibold">Tutor X</p><p className="truncate text-[10px] text-[var(--code-muted)]">{folder?"Selected root: "+folder+" · relative paths only":"Agentic code workspace"}</p></div></div>
+   <div className="flex min-w-0 items-center gap-2.5"><button onClick={onExit} className="code-icon-button" aria-label="Back to Tutor"><ArrowLeft size={18}/></button><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-violet-400/15 text-violet-200"><Code2 size={17}/></span><div className="min-w-0"><p className="text-sm font-semibold">Tutor X</p><p className="truncate text-[10px] text-[var(--code-muted)]" title={folder?folder+(activePath?" / "+activePath:""):"No folder selected"}>{folder?"Device folder: "+folder+(activePath?" / "+activePath:"")+" · path relative to selected root":"Agentic code workspace"}</p></div></div>
    <div className="flex shrink-0 items-center gap-1.5">
-    <label className="hidden items-center gap-2 rounded-lg border border-[var(--code-border)] px-2.5 py-1.5 text-[11px] text-[var(--code-muted)] sm:flex">Effort<select value={effort} onChange={e=>setEffort(e.target.value as "low"|"medium"|"high")} className="bg-transparent text-[var(--code-text)] outline-none"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
-    <button onClick={()=>setSearch(value=>!value)} aria-pressed={search} className={"code-toolbar-button "+(search?"is-active":"")} title="Use configured web search"><Globe2 size={15}/><span className="hidden sm:inline">Search</span></button>
     <button onClick={onOpenLive} className="code-toolbar-button" title="Live voice"><AudioLines size={16}/><span className="hidden sm:inline">Live</span></button>
     <button onClick={openFolder} disabled={scanning} className="code-primary-button">{scanning?<LoaderCircle size={14} className="animate-spin"/>:<FolderOpen size={15}/>}<span className="hidden sm:inline">{folder?"Change folder":"Open folder"}</span><span className="sm:hidden">Folder</span></button>
    </div>
@@ -490,15 +542,14 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
   <div className="code-mobile-tabs flex shrink-0 items-center gap-1 border-b px-2 py-1.5 lg:hidden">{(["files","editor","agent"] as const).map(item=><button key={item} onClick={()=>setMobileTab(item)} aria-pressed={mobileTab===item} className="code-mobile-tab">{item==="files"?"Files":item==="editor"?"Editor":"Agent"}</button>)}</div>
   <div className="code-layout grid min-h-0 flex-1">
    <aside className={"code-explorer min-h-0 flex-col border-r "+(mobileTab==="files"?"flex":"hidden lg:flex")}>
-    <div className="code-panel-heading flex h-11 items-center justify-between px-3"><span className="flex items-center gap-2"><FolderGlyph open/>Explorer</span><div className="flex gap-1"><button onClick={()=>{const name=window.prompt("New folder name");if(name){const path=safePath(name);if(path)setOps(current=>mergeOps(current,[{type:"mkdir",path}]));}}} disabled={!folder} className="code-small-icon" title="New folder"><FolderPlus size={14}/></button><button onClick={()=>void refresh()} disabled={!folder||scanning} className="code-small-icon" title="Refresh"><RefreshCw size={13}/></button></div></div>
+    <div className="code-panel-heading flex h-11 items-center justify-between px-3"><span className="flex items-center gap-2"><FolderGlyph open/>Explorer</span><div className="flex gap-1"><button onClick={()=>{setNewFolderName("");setNewFolderOpen(true);}} disabled={!folder} className="code-small-icon" title="New folder"><FolderPlus size={14}/></button><button onClick={()=>void refresh()} disabled={!folder||scanning} className="code-small-icon" title="Refresh"><RefreshCw size={13}/></button></div></div>
     <div className="code-explorer-switch px-2 pb-2"><div className="grid grid-cols-3 rounded-lg bg-[var(--code-panel-soft)] p-1"><button onClick={()=>setSideTab("files")} aria-pressed={sideTab==="files"}>Files</button><button onClick={()=>setSideTab("changes")} aria-pressed={sideTab==="changes"}>Changes {ops.length>0&&<span>{ops.length}</span>}</button><button onClick={()=>setSideTab("history")} aria-pressed={sideTab==="history"}>History</button></div></div>
     {sideTab==="files"?<>
      <div className="px-2 pb-2"><div className="code-filter"><Search size={13}/><input value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Filter files"/></div></div>
      <div className="code-file-list min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-      {!folder?<div className="code-empty-state"><FolderOpen size={24}/><p>Open a project folder</p><span>Choose the folder Tutor X is allowed to change.</span><button onClick={openFolder} className="code-primary-button mt-3">Select folder</button></div>:filteredFiles.map(file=>{const depth=Math.min(file.path.split("/").length-1,5);return <button key={file.path} onClick={()=>{setOpenTabs(current=>current.includes(file.path)?current:[...current,file.path]);setActivePath(file.path);setEditor(file.content);setEditingFile(false);setMobileTab("editor");}} className={"code-file-row "+(activePath===file.path?"is-selected":"")} style={{paddingLeft:10+depth*12}}><FileGlyph path={file.path}/><span className="min-w-0 flex-1 truncate text-left">{file.path.split("/").at(-1)}</span>{changedPaths.has(file.path)&&<span className="code-change-dot"/>}</button>;})}
-      {folder&&!filteredFiles.length&&<p className="px-2 py-5 text-xs text-[var(--code-muted)]">{filter?"No matching files.":"No supported text files found."}</p>}
+      {!folder?<div className="code-empty-state"><FolderOpen size={24}/><p>Open a project folder</p><span>Choose the folder Tutor X is allowed to change.</span><button onClick={openFolder} className="code-primary-button mt-3">Select folder</button></div>:fileTree.length?<FileTreeRows entries={fileTree} collapsed={collapsedFolders} activePath={activePath} changedPaths={changedPaths} onToggle={toggleFolder} onOpenFile={openTreeFile}/>:<p className="px-2 py-5 text-xs text-[var(--code-muted)]">{filter?"No matching files or folders.":"No supported text files found."}</p>}
      </div>
-    </>:sideTab==="changes"?<div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3">{!ops.length?<p className="px-3 py-5 text-xs text-[var(--code-muted)]">No staged changes.</p>:ops.map(op=><button key={op.type+op.path} onClick={()=>{if(op.type==="write"){setOpenTabs(current=>current.includes(op.path)?current:[...current,op.path]);setActivePath(op.path);setEditor(op.content);setEditingFile(false);setMobileTab("editor");}}} className="code-change-row w-full text-left">{op.type==="delete"?<Trash2 size={14} className="text-rose-300"/>:op.type==="mkdir"?<FolderPlus size={14}/>:<FileGlyph path={op.path}/>}<span className="min-w-0 flex-1 truncate">{op.path}</span><span className="code-change-kind">{op.type==="write"&&op.saved?"saved":op.type}</span></button>)}</div>:<div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3">{historyLoading?<p className="px-3 py-5 text-xs text-[var(--code-muted)]">Loading task history…</p>:!historyItems.length?<div className="code-empty-state"><History size={22}/><p>No saved coding tasks yet</p><span>Completed Tutor X tasks and file changes will appear here.</span></div>:historyItems.map(item=><div key={item.id} className="code-history-row flex items-center gap-1"><button type="button" onClick={()=>void loadTaskHistory(item.id)} className="min-w-0 flex-1 text-left"><span className="flex items-center gap-2"><History size={13}/><span className="min-w-0 flex-1 truncate">{item.title}</span></span><span className="mt-1 block truncate text-[10px] text-[var(--code-muted)]">{item.projectRoot} · {item.changeCount} change(s)</span><span className="mt-1 flex items-center justify-between text-[10px] text-[var(--code-muted)]"><span>{item.status}</span><span>{item.updatedAt?new Date(item.updatedAt).toLocaleString():"Saved"}</span></span></button><button type="button" onClick={()=>void deleteTaskHistory(item.id)} disabled={deletingTaskId===item.id||busy} aria-label={"Delete "+item.title} title="Delete saved task" className="code-small-icon shrink-0 text-rose-300 disabled:opacity-40">{deletingTaskId===item.id?<LoaderCircle size={13} className="animate-spin"/>:<Trash2 size={13}/>}</button></div>)}</div>}
+    </>:sideTab==="changes"?<div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3">{!ops.length?<p className="px-3 py-5 text-xs text-[var(--code-muted)]">No staged changes.</p>:ops.map(op=><button key={op.type+op.path} onClick={()=>{if(op.type==="write"){setOpenTabs(current=>current.includes(op.path)?current:[...current,op.path]);setActivePath(op.path);setEditor(op.content);setEditingFile(false);setMobileTab("editor");}}} className="code-change-row w-full text-left">{op.type==="delete"?<Trash2 size={14} className="text-rose-300"/>:op.type==="mkdir"?<FolderPlus size={14}/>:<FileGlyph path={op.path}/>}<span className="min-w-0 flex-1 truncate">{op.path}</span><span className="code-change-kind">{op.type==="write"&&op.saved?"saved":op.type}</span></button>)}</div>:<div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3">{historyLoading?<p className="px-3 py-5 text-xs text-[var(--code-muted)]">Loading task history…</p>:!historyItems.length?<div className="code-empty-state"><History size={22}/><p>No saved coding tasks yet</p><span>Completed Tutor X tasks and file changes will appear here.</span></div>:historyItems.map(item=><div key={item.id} className="code-history-row flex items-center gap-1"><button type="button" onClick={()=>void loadTaskHistory(item.id)} className="min-w-0 flex-1 text-left"><span className="flex items-center gap-2"><History size={13}/><span className="min-w-0 flex-1 truncate">{item.title}</span></span><span className="mt-1 block truncate text-[10px] text-[var(--code-muted)]">{item.projectRoot} · {item.changeCount} change(s)</span><span className="mt-1 flex items-center justify-between text-[10px] text-[var(--code-muted)]"><span>{item.status}</span><span>{item.updatedAt?new Date(item.updatedAt).toLocaleString():"Saved"}</span></span></button><button type="button" onClick={()=>setConfirmDeleteTaskId(item.id)} disabled={deletingTaskId===item.id||busy} aria-label={"Delete "+item.title} title="Delete saved task" className="code-small-icon shrink-0 text-rose-300 disabled:opacity-40">{deletingTaskId===item.id?<LoaderCircle size={13} className="animate-spin"/>:<Trash2 size={13}/>}</button></div>)}</div>}
     <div className="border-t border-[var(--code-border)] p-3"><div className="flex items-center gap-2 text-[10px] text-[var(--code-muted)]"><ShieldCheck size={13}/>Folder-scoped access</div><p className="mt-1 text-[10px] leading-4 text-[var(--code-muted)]">Secrets, Git data, dependencies and generated files are excluded.</p></div>
    </aside>
    <section className={"code-editor-panel min-h-0 min-w-0 flex-col "+(mobileTab==="editor"?"flex":"hidden lg:flex")}>
@@ -546,12 +597,44 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
      </div>}
     </div>
     {rightTab==="agent"&&<div className="code-composer">
-     {attachments.length>0&&<div className="code-upload-previews">{attachments.map((file,i)=><WorkspaceAttachment key={file.name+i} file={file} onRemove={()=>setAttachments(current=>current.filter((_,index)=>index!==i))}/>)}</div>}
-     <textarea value={task} onChange={e=>setTask(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}} placeholder={folder?"Ask Tutor X to inspect or change this project…":"Open a project folder to begin…"} rows={3} className="code-task-input"/>
-     <div className="mt-2 flex items-center justify-between gap-2"><div className="flex items-center gap-1"><input ref={uploadRef} type="file" multiple className="hidden" onChange={e=>{addAttachments(e.target.files);e.target.value="";}}/><button onClick={()=>uploadRef.current?.click()} className="code-composer-tool" title="Attach files"><Paperclip size={15}/></button><button onClick={()=>void voiceInput()} disabled={transcribing} className={"code-composer-tool "+(recording?"is-recording":"")} title={recording?"Stop voice input":"Voice input"}>{recording?<MicOff size={15}/>:transcribing?<LoaderCircle size={14} className="animate-spin"/>:<Mic size={15}/>}</button><span className="hidden text-[10px] text-[var(--code-muted)] sm:inline">{effort.toUpperCase()} effort</span></div><button disabled={!task.trim()||busy||!folder} onClick={()=>void send()} className="code-send-button" aria-label="Send coding task">{busy?<LoaderCircle size={16} className="animate-spin"/>:<ArrowUp size={17}/>}</button></div>
+     <div className="code-composer-shell">
+      {attachments.length>0&&<div className="code-upload-previews">{attachments.map((file,i)=><WorkspaceAttachment key={file.name+i} file={file} onRemove={()=>setAttachments(current=>current.filter((_,index)=>index!==i))}/>)}</div>}
+      {recording&&<div className="code-composer-recording"><span/>Listening — words will appear in the task box. Press the microphone to finish.</div>}
+      {transcribing&&<div className="code-composer-recording is-transcribing"><LoaderCircle size={13} className="animate-spin"/>Transcribing voice input…</div>}
+      <textarea value={task} onChange={e=>setTask(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}} placeholder={folder?"Ask Tutor X to inspect or change this project…":"Open a project folder to begin…"} rows={3} className="code-task-input"/>
+      <div className="code-composer-toolbar">
+       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+        <input ref={uploadRef} type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf,audio/*,.docx,.txt,.md,.csv,.json" className="hidden" onChange={e=>{addAttachments(e.target.files);e.target.value="";}}/>
+        <button type="button" onClick={()=>uploadRef.current?.click()} disabled={busy} className="code-composer-tool" title="Attach photos and documents" aria-label="Attach files"><Paperclip size={15}/></button>
+        <button type="button" onClick={()=>void voiceInput()} disabled={transcribing||busy} className={"code-composer-tool "+(recording?"is-recording":"")} title={recording?"Stop voice input":"Voice input"} aria-label={recording?"Stop voice input":"Voice input"}>{recording?<MicOff size={15}/>:transcribing?<LoaderCircle size={14} className="animate-spin"/>:<Mic size={15}/>}</button>
+        <label className="code-composer-effort" title="Reasoning effort"><SlidersHorizontal size={14}/><span>Effort</span><select value={effort} onChange={event=>setEffort(event.target.value as "low"|"medium"|"high")} aria-label="Reasoning effort"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+        <button type="button" onClick={()=>setSearch(value=>!value)} aria-pressed={search} className={"code-composer-tool "+(search?"is-active":"")} title={search?"Web search enabled":"Enable web search"} aria-label="Toggle web search"><Search size={15}/></button>
+        <button type="button" onClick={onToggleTheme} className="code-composer-tool" title={theme==="dark"?"Switch to light appearance":"Switch to dark appearance"} aria-label="Toggle appearance">{theme==="dark"?<Sun size={15}/>:<Moon size={15}/>}</button>
+       </div>
+       <button disabled={!task.trim()||busy||!folder} onClick={()=>void send()} className="code-send-button" aria-label="Send coding task">{busy?<LoaderCircle size={16} className="animate-spin"/>:<ArrowUp size={17}/>}</button>
+      </div>
+     </div>
     </div>}
    </aside>
   </div>
+
+  {newFolderOpen&&<div className="code-dialog-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)setNewFolderOpen(false);}}>
+   <section role="dialog" aria-modal="true" aria-labelledby="code-new-folder-title" className="code-dialog">
+    <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-violet-400/10 text-violet-200"><FolderPlus size={18}/></div>
+    <h2 id="code-new-folder-title" className="text-sm font-semibold">Create a folder</h2>
+    <p className="mt-1 text-xs leading-5 text-[var(--code-muted)]">Enter a folder name or relative path inside {folder}. It will be staged for approval, not created immediately.</p>
+    <input autoFocus value={newFolderName} onChange={event=>setNewFolderName(event.target.value)} onKeyDown={event=>{if(event.key==="Enter")createStagedFolder();if(event.key==="Escape")setNewFolderOpen(false);}} placeholder="src/components/new-folder" className="code-dialog-input mt-3"/>
+    <div className="mt-4 flex justify-end gap-2"><button type="button" onClick={()=>setNewFolderOpen(false)} className="code-dialog-secondary">Cancel</button><button type="button" onClick={createStagedFolder} disabled={!newFolderName.trim()} className="code-dialog-primary">Stage folder</button></div>
+   </section>
+  </div>}
+  {confirmDeleteTaskId&&<div className="code-dialog-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget&&!deletingTaskId)setConfirmDeleteTaskId("");}}>
+   <section role="alertdialog" aria-modal="true" aria-labelledby="code-delete-title" className="code-dialog">
+    <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-rose-400/10 text-rose-300"><Trash2 size={18}/></div>
+    <h2 id="code-delete-title" className="text-sm font-semibold">Delete saved task?</h2>
+    <p className="mt-1 text-xs leading-5 text-[var(--code-muted)]">{historyItems.find(item=>item.id===confirmDeleteTaskId)?.title??"This Tutor X task"} and its saved history will be permanently deleted. Files in your selected folder will not be changed.</p>
+    <div className="mt-4 flex justify-end gap-2"><button type="button" onClick={()=>setConfirmDeleteTaskId("")} disabled={!!deletingTaskId} className="code-dialog-secondary">Cancel</button><button type="button" onClick={()=>void deleteTaskHistory(confirmDeleteTaskId)} disabled={!!deletingTaskId} className="code-dialog-danger">{deletingTaskId?<LoaderCircle size={13} className="animate-spin"/>:<Trash2 size={13}/>} Delete task</button></div>
+   </section>
+  </div>}
   {liveOpen&&<LiveVoice incognito={false} webSearchEnabled={search} thinkingEnabled={effort!=="low"||thinkingEnabled} onClose={onCloseLive}/>}
  </main>;
 }
