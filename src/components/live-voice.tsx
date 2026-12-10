@@ -1,6 +1,6 @@
 "use client";
 
-import {useCallback,useRef,useState} from "react";
+import {useCallback,useRef,useState,type CSSProperties} from "react";
 import {GoogleGenAI,Modality} from "@google/genai";
 import {AudioLines,Check,Mic,MicOff,MonitorUp,Paperclip,Phone,PhoneOff,ShieldCheck,X} from "lucide-react";
 import type {ChatAttachment,ChatRole} from "@/lib/types";
@@ -71,6 +71,7 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
   const mutedRef=useRef(false);
   const inputLevelRef=useRef(0);
   const animationRef=useRef<number|null>(null);
+  const playbackSourcesRef=useRef<Set<AudioBufferSourceNode>>(new Set());
 
   const persistTranscript=useCallback((role:ChatRole,content:string,attachments?:ChatAttachment[])=>{
     const value=content.trim();
@@ -110,6 +111,8 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
     const source=context.createBufferSource();source.buffer=buffer;
     const analyser=outputAnalyserRef.current;
     if(analyser){source.connect(analyser);}else{source.connect(context.destination);}
+    playbackSourcesRef.current.add(source);
+    source.onended=()=>playbackSourcesRef.current.delete(source);
     source.start(Math.max(context.currentTime+0.025,playAtRef.current));
     const start=Math.max(context.currentTime+0.025,playAtRef.current);
     playAtRef.current=start+buffer.duration;
@@ -127,6 +130,8 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
   const stop=useCallback(()=>{
     flushPendingTranscripts();
     stopScreenShare();
+    for(const source of playbackSourcesRef.current){try{source.stop();}catch{}}
+    playbackSourcesRef.current.clear();playAtRef.current=0;
     processorRef.current?.disconnect();sourceRef.current?.disconnect();
     mediaRef.current?.getTracks().forEach(track=>track.stop());
     if(animationRef.current!==null)cancelAnimationFrame(animationRef.current);
@@ -200,7 +205,7 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
                   if(server.outputTranscription.finished){const value=outputBufferRef.current;outputBufferRef.current="";setInterimOutput("");persistTranscript("assistant",value);}
                 }
                 if(server?.turnComplete)flushPendingTranscripts();
-                if(server?.interrupted){outputBufferRef.current="";setInterimOutput("");}
+                if(server?.interrupted){outputBufferRef.current="";setInterimOutput("");for(const source of playbackSourcesRef.current){try{source.stop();}catch{}}playbackSourcesRef.current.clear();playAtRef.current=0;}
                 if(server?.modelTurn?.parts){
                   for(const part of server.modelTurn.parts){
                     if(part.inlineData?.data&&part.inlineData.mimeType?.startsWith("audio/pcm"))playPcm(part.inlineData.data);
@@ -338,7 +343,7 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
 
       <div className="relative z-10 min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
         <div className="flex flex-col items-center rounded-[26px] border border-white/10 bg-white/[0.035] px-3 py-6 sm:py-8">
-          <div className="live-orb-wrap relative flex h-40 w-40 items-center justify-center sm:h-48 sm:w-48" data-active={connected} style={{"--voice-level":String(level)} as React.CSSProperties}>
+          <div className="live-orb-wrap relative flex h-40 w-40 items-center justify-center sm:h-48 sm:w-48" data-active={connected} style={{"--voice-level":String(level)} as CSSProperties}>
             <div className="live-orb-ring live-orb-ring-one"/>
             <div className="live-orb-ring live-orb-ring-two"/>
             <div className="live-orb-core flex h-28 w-28 items-center justify-center rounded-full border border-white/25 bg-white/[0.11] shadow-[inset_0_1px_18px_rgba(255,255,255,.18),0_15px_55px_rgba(108,176,255,.18)] sm:h-32 sm:w-32">
