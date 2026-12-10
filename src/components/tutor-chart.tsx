@@ -27,7 +27,7 @@ export default function TutorChart({spec}:{spec:ChartSpec}){
   if(spec.type==="flow"&&spec.nodes?.length){
     const nodes=spec.nodes.slice(0,9),height=nodes.length*78+30;
     const positions=new Map(nodes.map((node,index)=>[node.id,{x:380,y:28+index*78}]));
-    const edges=spec.edges?.length?spec.edges:nodes.slice(1).map((node,index)=>({from:nodes[index].id,to:node.id}));
+    const edges:FlowEdge[]=spec.edges?.length?spec.edges:nodes.slice(1).map((node,index)=>({from:nodes[index].id,to:node.id}));
     return <figure className="tutor-chart my-5 overflow-hidden rounded-2xl border border-white/10 bg-[#141a23] p-3.5 sm:p-5">
       {spec.title&&<figcaption className="mb-3 text-sm font-semibold text-neutral-100">{spec.title}</figcaption>}
       {spec.description&&<p className="mb-3 text-xs text-neutral-400">{spec.description}</p>}
