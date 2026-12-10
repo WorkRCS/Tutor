@@ -28,14 +28,20 @@ export default function ResponsivePopover<T extends HTMLElement>({
 }:ResponsivePopoverProps<T>){
   const panelRef=useRef<HTMLDivElement|null>(null);
   const [position,setPosition]=useState<PopoverPosition|null>(null);
+  const positioned=position!==null;
+
+  useEffect(()=>{
+    if(!open||!positioned)return;
+    const frame=requestAnimationFrame(()=>{
+      panelRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({preventScroll:true});
+    });
+    return()=>cancelAnimationFrame(frame);
+  },[open,positioned]);
 
   useEffect(()=>{
     if(!open)return;
 
     let frame=0;
-    const focusFrame=requestAnimationFrame(()=>{
-      panelRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({preventScroll:true});
-    });
     const update=()=>{
       cancelAnimationFrame(frame);
       frame=requestAnimationFrame(()=>{
@@ -105,7 +111,6 @@ export default function ResponsivePopover<T extends HTMLElement>({
 
     return()=>{
       cancelAnimationFrame(frame);
-      cancelAnimationFrame(focusFrame);
       observer?.disconnect();
       window.removeEventListener("resize",update);
       window.removeEventListener("scroll",update,true);
