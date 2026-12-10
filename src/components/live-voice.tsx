@@ -17,6 +17,8 @@ type LiveServerMessage={
     interrupted?:boolean;
     modelTurn?:{parts?:Array<{inlineData?:{data?:string;mimeType?:string}}>};
   };
+  goAway?:{timeLeft?:string};
+  sessionResumptionUpdate?:{newHandle?:string;resumable?:boolean;lastConsumedClientMessageIndex?:string};
   toolCall?:{functionCalls?:LiveToolCall[]};
 };
 type LiveSession={
@@ -46,6 +48,8 @@ function connectLiveSession(
     speechConfig:Record<string,unknown>;
     systemInstruction:string;
     tools?:Array<Record<string,unknown>>;
+    sessionResumption?:{handle?:string};
+    contextWindowCompression?:{triggerTokens:number;slidingWindow:{targetTokens:number}};
   },
   callbacks:LiveCallbacks
 ):Promise<LiveSession>{
@@ -97,6 +101,8 @@ function connectLiveSession(
         inputAudioTranscription:config.inputAudioTranscription,
         outputAudioTranscription:config.outputAudioTranscription,
         systemInstruction:{parts:[{text:config.systemInstruction}]},
+        ...(config.sessionResumption?{sessionResumption:config.sessionResumption}:{}),
+        ...(config.contextWindowCompression?{contextWindowCompression:config.contextWindowCompression}:{}),
         ...(config.tools?{tools:config.tools}:{})
       };
       socket.send(JSON.stringify({setup}));
@@ -110,16 +116,20 @@ function connectLiveSession(
             fail(new Error(message.error.message||"Tutor Live rejected the session setup."));
             return;
           }
+          const deliver=(item:LiveServerMessage)=>{
+            try{callbacks.onmessage(item);}
+            catch(error){console.error("Tutor Live message handler failed without closing the session.",error);}
+          };
           if(message.setupComplete&&!ready){
             ready=true;
             settled=true;
             clearTimeout(timeout);
             resolve(session);
-            for(const queued of pending)callbacks.onmessage(queued);
-            callbacks.onmessage(message);
+            for(const queued of pending)deliver(queued);
+            deliver(message);
             return;
           }
-          if(ready)callbacks.onmessage(message);
+          if(ready)deliver(message);
           else pending.push(message);
         }catch(error){
           fail(error instanceof Error?error:new Error("Tutor Live returned an unreadable message."));
@@ -188,8 +198,18 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
   const conversationIdRef=useRef<string>(crypto.randomUUID());
   const sessionRef=useRef<LiveSession|null>(null);
   const connectionGenerationRef=useRef(0);
+  const socketSerialRef=useRef(0);
+  const activeSocketIdRef=useRef(0);
+  const pendingSocketIdRef=useRef(0);
   const intentionalCloseRef=useRef(false);
   const socketClosedRef=useRef(false);
+  const resumptionHandleRef=useRef<string|null>(null);
+  const reconnectTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const transcriptFlushTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const reconnectInFlightRef=useRef(false);
+  const reconnectAttemptsRef=useRef(0);
+  const reconnectRef=useRef<((reason:string)=>void)|null>(null);
+  const transcriptContextRef=useRef<Array<{role:string;parts:Array<{text:string}>}>>([]);
   const mediaRef=useRef<MediaStream|null>(null);
   const contextRef=useRef<AudioContext|null>(null);
   const processorRef=useRef<ScriptProcessorNode|null>(null);
@@ -329,7 +349,9 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
     const value=content.trim();
     if(!value&&!attachments?.length)return;
     const id=crypto.randomUUID();
-    setLines(current=>[...current,{id,role,content:value||"Shared an attachment.",saved:false}]);
+    const transcriptText=value||"Shared an attachment.";
+    transcriptContextRef.current=[...transcriptContextRef.current,{role:role==="assistant"?"model":"user",parts:[{text:transcriptText}]}].slice(-12);
+    setLines(current=>[...current,{id,role,content:transcriptText,saved:false}]);
     if(incognito)return;
     const save=async()=>{
       const response=await fetch("/api/live/history",{
