@@ -1,14 +1,15 @@
 "use client";
 
-import {useCallback,useRef,useState,type CSSProperties} from "react";
+import {useCallback,useEffect,useRef,useState,type CSSProperties} from "react";
 import {GoogleGenAI,Modality,Type} from "@google/genai";
-import {AudioLines,Check,Mic,MicOff,MonitorUp,Paperclip,Phone,PhoneOff,ShieldCheck,X} from "lucide-react";
+import {AudioLines,Check,ChevronDown,Mic,MicOff,MonitorUp,Paperclip,Phone,PhoneOff,Play,ShieldCheck,Volume2,X} from "lucide-react";
 import type {ChatAttachment,ChatRole} from "@/lib/types";
 
 type Props={onClose:()=>void;onHistorySaved?:()=>void};
 type LiveSession=Awaited<ReturnType<InstanceType<typeof GoogleGenAI>["live"]["connect"]>>;
 type TranscriptLine={id:string;role:ChatRole;content:string;saved:boolean};
 type LiveToolCall={id?:string;name?:string;args?:Record<string,unknown>};
+const VOICES=[["Zephyr","Bright"],["Puck","Upbeat"],["Charon","Informative"],["Kore","Firm"],["Fenrir","Excitable"],["Leda","Youthful"],["Orus","Firm"],["Aoede","Breezy"],["Callirrhoe","Easy-going"],["Autonoe","Bright"],["Enceladus","Breathy"],["Iapetus","Clear"],["Umbriel","Easy-going"],["Algieba","Smooth"],["Despina","Smooth"],["Erinome","Clear"],["Algenib","Gravelly"],["Rasalgethi","Informative"],["Laomedeia","Upbeat"],["Achernar","Soft"],["Alnilam","Firm"],["Schedar","Even"],["Gacrux","Mature"],["Pulcherrima","Forward"],["Achird","Friendly"],["Zubenelgenubi","Casual"],["Vindemiatrix","Gentle"],["Sadachbia","Lively"],["Sadaltager","Knowledgeable"],["Sulafat","Warm"]] as const;
 
 function downsample(input:Float32Array,sourceRate:number,targetRate:number){
   if(targetRate>=sourceRate)return input;
@@ -52,6 +53,9 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
   const [outputLevel,setOutputLevel]=useState(0);
   const [activity,setActivity]=useState("Ready when you are");
   const [sessionModel,setSessionModel]=useState("");
+  const [voiceName,setVoiceName]=useState("Kore");
+  const [previewingVoice,setPreviewingVoice]=useState(false);
+  const [voiceMenuOpen,setVoiceMenuOpen]=useState(false);
   const conversationIdRef=useRef<string>(crypto.randomUUID());
   const sessionRef=useRef<LiveSession|null>(null);
   const mediaRef=useRef<MediaStream|null>(null);
@@ -72,7 +76,52 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
   const inputLevelRef=useRef(0);
   const animationRef=useRef<number|null>(null);
   const playbackSourcesRef=useRef<Set<AudioBufferSourceNode>>(new Set());
+  const previewSessionRef=useRef<LiveSession|null>(null);
+  const previewContextRef=useRef<AudioContext|null>(null);
+  const previewTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
+  useEffect(()=>{try{const saved=localStorage.getItem("tutor:live-voice");if(saved&&VOICES.some(([name])=>name===saved))setVoiceName(saved);}catch{}},[]);
 
+  const saveVoiceChoice=(next:string)=>{setVoiceName(next);try{localStorage.setItem("tutor:live-voice",next);}catch{}};
+  const previewVoice=useCallback(async()=>{
+    if(previewingVoice)return;
+    setPreviewingVoice(true);setNotice("");
+    try{
+      if(previewTimerRef.current)clearTimeout(previewTimerRef.current);
+      previewSessionRef.current?.close();previewSessionRef.current=null;
+      await previewContextRef.current?.close();previewContextRef.current=null;
+      const tokenResponse=await fetch("/api/live/token",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({voiceName})});
+      const tokenData=await tokenResponse.json();
+      if(!tokenResponse.ok)throw new Error(tokenData.error||"Voice preview is unavailable.");
+      const context=new AudioContext();await context.resume();previewContextRef.current=context;
+      let playAt=context.currentTime+0.1;
+      const ai=new GoogleGenAI({apiKey:tokenData.token,httpOptions:{apiVersion:"v1beta"}});
+      const previewSession=await ai.live.connect({
+        model:tokenData.model,
+        config:{responseModalities:[Modality.AUDIO],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName}}},systemInstruction:{parts:[{text:"Speak the following short voice preview in a friendly, clear way: Hello, this is Tutor. How can I help you today?"}]},tools:[]},
+        callbacks:{onmessage:(message)=>{
+          for(const part of message.serverContent?.modelTurn?.parts??[]){
+            if(!part.inlineData?.data||!part.inlineData.mimeType?.startsWith("audio/pcm"))continue;
+            const binary=atob(part.inlineData.data),bytes=new Uint8Array(binary.length);
+            for(let index=0;index<binary.length;index++)bytes[index]=binary.charCodeAt(index);
+            const pcm=new Int16Array(bytes.buffer),buffer=context.createBuffer(1,pcm.length,24000),channel=buffer.getChannelData(0);
+            for(let index=0;index<pcm.length;index++)channel[index]=pcm[index]/32768;
+            const source=context.createBufferSource();source.buffer=buffer;source.connect(context.destination);
+            const start=Math.max(context.currentTime+0.02,playAt);source.start(start);playAt=start+buffer.duration;
+          }
+          if(message.serverContent?.turnComplete){
+            previewTimerRef.current=setTimeout(()=>{previewSession.close();previewSessionRef.current=null;void context.close();previewContextRef.current=null;setPreviewingVoice(false);},Math.max(700,(playAt-context.currentTime)*1000+250));
+          }
+        },onerror:()=>{setNotice("Voice preview could not be played.");setPreviewingVoice(false);},onclose:()=>{if(previewSessionRef.current===previewSession)previewSessionRef.current=null;}}
+      });
+      previewSessionRef.current=previewSession;
+      previewSession.sendClientContent({turns:[{role:"user",parts:[{text:"Say: Hello, this is Tutor. How can I help you today?"}]}],turnComplete:true});
+    }catch(caught){
+      setNotice(caught instanceof Error?caught.message:"Voice preview failed.");
+      setPreviewingVoice(false);
+      previewSessionRef.current?.close();previewSessionRef.current=null;
+      await previewContextRef.current?.close();previewContextRef.current=null;
+    }
+  },[previewingVoice,voiceName]);
   const persistTranscript=useCallback((role:ChatRole,content:string,attachments?:ChatAttachment[])=>{
     const value=content.trim();
     if(!value&&!attachments?.length)return;
@@ -172,7 +221,7 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
       let session:LiveSession|null=null;
       let model="";
       for(let attempt=0;attempt<3&&!session;attempt++){
-        const response=await fetch("/api/live/token",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({excludeModels:excluded})});
+        const response=await fetch("/api/live/token",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({excludeModels:excluded,voiceName})});
         const data=await response.json();
         if(!response.ok)throw new Error(data.error||"Could not start live conversation.");
         model=String(data.model??"");
@@ -184,7 +233,8 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
               responseModalities:[Modality.AUDIO],
               inputAudioTranscription:{},
               outputAudioTranscription:{},
-              systemInstruction:{parts:[{text:"You are Tutor, a warm, capable real-time voice assistant. Answer in the user's language. Use web_search when current facts, verification, or recent information are needed; do not call it for ordinary stable knowledge. After using a tool, explain the result naturally and cite source names or domains in your speech. The user may share files or their screen; analyse only what is visible or provided and be clear about uncertainty."}]},
+              speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName}}},
+              systemInstruction:{parts:[{text:"You are Tutor. DETECT the language the person is currently using and reply naturally in that same language and writing system. Do not switch to English or another language unless the person does. Keep the answer concise by default, but expand when requested. Use web_search only for current facts or external verification. If the user shares files or a screen, analyse the supplied content and be clear about uncertainty."}]},
               tools:[{functionDeclarations:[{
                 name:"web_search",
                 description:"Search the public web for recent facts, external verification, and source-backed answers. Call only when live web information is necessary.",
@@ -270,6 +320,7 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
   },[flushPendingTranscripts,handleToolCall,persistTranscript,playPcm]);
 
   const toggleMute=()=>{mutedRef.current=!mutedRef.current;setMuted(mutedRef.current);};
+  useEffect(()=>()=>{if(previewTimerRef.current)clearTimeout(previewTimerRef.current);previewSessionRef.current?.close();void previewContextRef.current?.close();},[]);
 
   const startScreenShare=useCallback(async()=>{
     try{
@@ -336,6 +387,14 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
           <div><h2 className="text-base font-semibold tracking-tight">Tutor Live</h2><p className="text-[11px] text-white/45">{connected?"Real-time voice session":connecting?"Connecting securely":"Voice & vision workspace"}</p></div>
         </div>
         <div className="flex items-center gap-2">
+          <div className="relative">
+            <button onClick={()=>setVoiceMenuOpen(value=>!value)} className="live-control-button flex items-center gap-2 rounded-full px-3 py-2 text-[11px]" aria-expanded={voiceMenuOpen}><Volume2 size={14}/><span>{voiceName}</span><ChevronDown size={13}/></button>
+            {voiceMenuOpen&&<div className="tutor-scroll-popup absolute right-0 top-11 z-[90] max-h-72 w-64 overflow-y-auto rounded-2xl border border-white/15 bg-[#171e2b] p-2 shadow-2xl">
+              <p className="px-2 py-2 text-[10px] uppercase tracking-widest text-white/45">Gemini prebuilt voices</p>
+              {VOICES.map(([name,style])=><button key={name} onClick={()=>saveVoiceChoice(name)} className={"flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-xs transition "+(voiceName===name?"bg-white/10 text-white":"text-white/65 hover:bg-white/5")}><span>{name}</span><span className="text-[10px] text-white/40">{style}</span></button>)}
+              <div className="sticky bottom-0 border-t border-white/10 bg-[#171e2b] p-2"><button onClick={()=>void previewVoice()} disabled={previewingVoice} className="flex w-full items-center justify-center gap-2 rounded-xl bg-white px-3 py-2.5 text-xs font-medium text-black disabled:opacity-50"><Play size={13}/>{previewingVoice?"Playing preview…":"Preview selected voice"}</button></div>
+            </div>}
+          </div>
           {connected&&<span className="flex items-center gap-1.5 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2.5 py-1 text-[10px] text-emerald-100"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-300"/> Live</span>}
           <button onClick={()=>void endConversation()} className="rounded-full p-2 text-white/55 transition hover:bg-white/10 hover:text-white" aria-label="Close live conversation"><X size={18}/></button>
         </div>
