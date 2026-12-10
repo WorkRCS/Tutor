@@ -74,9 +74,10 @@ function retryableModelError(error:unknown){
   const message=error instanceof Error?error.message.toLowerCase():"";
   const toolCompatibilityFailure=/((tool|function call|function declaration).{0,90}(not supported|unsupported|not implemented|unavailable))|((does not support|doesn't support).{0,50}(tool|function calling))/i.test(message);
   const contentBlockCompatibility=/messages\.\d+.*content\.\d+\.type|content\.\d+\.type.*(allowed values|one of)/i.test(message);
+  const providerContextCompatibility=/thought[\s_-]*signature/i.test(message);
   const transientTransportFailure=error instanceof TypeError||/fetch failed|socket hang up|econnreset|econnrefused|etimedout|eai_again|network error|connection reset|stream.*(closed|interrupted)|premature close|request aborted/i.test(message);
-  if(status===401||status===403||status===400&&!toolCompatibilityFailure&&!contentBlockCompatibility||/invalid api key|unauthorized|permission denied|invalid argument|malformed request/.test(message))return false;
-  return transientTransportFailure||toolCompatibilityFailure||contentBlockCompatibility||[404,408,409,429,500,502,503,504].includes(status)
+  if(status===401||status===403||status===400&&!toolCompatibilityFailure&&!contentBlockCompatibility&&!providerContextCompatibility||/invalid api key|unauthorized|permission denied|invalid argument|malformed request/.test(message))return false;
+  return transientTransportFailure||toolCompatibilityFailure||contentBlockCompatibility||providerContextCompatibility||[404,408,409,429,500,502,503,504].includes(status)
     ||/model.*(not found|unavailable|unsupported|does not exist)|overloaded|rate.?limit|resource exhausted|temporarily unavailable/.test(message);
 }
 
@@ -129,7 +130,8 @@ export function createTutorAgent(
         const next=candidates[index+1];
         emitStatus?.(next.provider!==candidate.provider
           ?"Switching to another available Tutor engine"
-          :"Trying another available Tutor engine","switching","The previous model did not finish. Switching engines and restarting the answer cleanly.");
+          :"Trying another available Tutor engine","switching",
+          candidate.provider+" "+candidate.modelId+" did not finish this step. Retrying with "+next.provider+" "+next.modelId+".");
       }
     }
     throw lastError??new Error("No available AI model could complete the request.");
