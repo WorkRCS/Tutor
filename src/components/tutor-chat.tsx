@@ -5,6 +5,7 @@ import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,
 import LiveVoice from "@/components/live-voice";
 import TutorMarkdown from "@/components/tutor-markdown";
 import ComposerActionMenus from "@/components/composer-action-menus";
+import ComposerActiveModes from "@/components/composer-active-modes";
 import type {ChatMessage,ChatSource} from "@/lib/types";
 type HistoryItem={id:string;title:string;updatedAt?:string};
 type UiMessage=ChatMessage&{pending?:boolean;stopped?:boolean;imageProgress?:{percent:number;stage:string;width?:number;height?:number;aspectRatio?:string}};
@@ -100,6 +101,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const [history,setHistory]=useState<HistoryItem[]>([]);
   const [conversationId,setConversationId]=useState(initialConversationId??"");
   const [input,setInput]=useState("");
+  const [editingMessageId,setEditingMessageId]=useState<string|null>(null);
   const [files,setFiles]=useState<File[]>([]);
   const [activity,setActivity]=useState<Activity|null>(null);
   const [activitySteps,setActivitySteps]=useState<Activity[]>([]);
@@ -295,12 +297,12 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       abortControllerRef.current?.abort();
       setActivity(null);setActivitySteps([]);
       if(!match){
-        setConversationId("");setMessages([]);setIncognito(false);setFiles([]);
+        setConversationId("");setMessages([]);setIncognito(false);setFiles([]);setEditingMessageId(null);
         return;
       }
       const id=decodeURIComponent(match[1]);
       const controller=new AbortController();request=controller;
-      setConversationId(id);setIncognito(false);shouldStickToBottom.current=true;
+      setConversationId(id);setIncognito(false);setEditingMessageId(null);shouldStickToBottom.current=true;
       void fetch("/api/conversations/"+encodeURIComponent(id),{signal:controller.signal}).then(async response=>{
         if(!response.ok)throw new Error("Conversation not found");
         return response.json();
@@ -340,6 +342,19 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const copyMessage=async(content:string)=>{
     try{await navigator.clipboard.writeText(content);setNotice("Copied to clipboard.");}
     catch{setNotice("Clipboard access is unavailable in this browser.");}
+  };
+  const editUserMessage=(message:UiMessage)=>{
+    if(busy||message.role!=="user"||message.attachments?.length||isImageGenerationPrompt(message.content))return;
+    setInput(message.content);
+    setEditingMessageId(message.id);
+    setImageMode(false);setImageReference(undefined);
+    setNotice("");
+    requestAnimationFrame(()=>textareaRef.current?.focus());
+  };
+  const cancelMessageEdit=()=>{
+    setEditingMessageId(null);
+    setInput("");
+    textareaRef.current?.focus();
   };
   const submitFeedback=async(messageId:string,rating:"up"|"down")=>{
     const next=feedback[messageId]===rating?undefined:rating;
@@ -457,7 +472,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     if(busy)return;
     setIncognito(privateMode);
     syncConversationUrl(null);
-    setMessages([]);setConversationId("");setInput("");setFiles([]);setImageReference(undefined);setImageMode(false);setWebSearchEnabled(false);setActivity(null);setActivitySteps([]);setNotice("");keepSidebarForViewport();setActivityOpen(false);textareaRef.current?.focus();
+    setMessages([]);setConversationId("");setInput("");setEditingMessageId(null);setFiles([]);setImageReference(undefined);setImageMode(false);setWebSearchEnabled(false);setActivity(null);setActivitySteps([]);setNotice("");keepSidebarForViewport();setActivityOpen(false);textareaRef.current?.focus();
   };
   const toggleIncognito=()=>newChat(!incognito);
   const openConversation=async(id:string)=>{
@@ -465,7 +480,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     try{
       const response=await fetch("/api/conversations/"+id);
       if(!response.ok)throw new Error("Unable to open conversation");
-      const data=await response.json();syncConversationUrl(id);shouldStickToBottom.current=true;setIncognito(false);setWebSearchEnabled(false);setConversationId(id);setMessages(data.messages??[]);setActivity(null);setActivitySteps([]);setActivityOpen(false);keepSidebarForViewport();
+      const data=await response.json();syncConversationUrl(id);shouldStickToBottom.current=true;setIncognito(false);setWebSearchEnabled(false);setEditingMessageId(null);setConversationId(id);setMessages(data.messages??[]);setActivity(null);setActivitySteps([]);setActivityOpen(false);keepSidebarForViewport();
     }catch{setNotice("Conversation couldn't be opened. Check the database connection.");}
   };
   const deleteConversation=(item:HistoryItem)=>{
@@ -506,7 +521,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     const assistant:UiMessage={id:crypto.randomUUID(),role:"assistant",content:"",createdAt:new Date().toISOString(),pending:true};
     const imageConversationId=conversationId||crypto.randomUUID();
     setConversationId(imageConversationId);if(!incognito)syncConversationUrl(imageConversationId);
-    setMessages(current=>[...current,user,assistant]);setInput("");setImageMode(false);setImageGenerating(true);setBusy(true);setNotice("");
+    setMessages(current=>[...(editedBase??current),user,assistant]);setInput("");setEditingMessageId(null);setImageMode(false);setImageGenerating(true);setBusy(true);setNotice("");
     const selectedImageFiles=[...files];setFiles([]);setImageProgress(4);
     const promptLower=prompt.toLowerCase();
     setImageAspect(/poster|পোস্টার|portrait|পোর্ট্রেট|cover/.test(promptLower)?"2 / 3":/thumbnail|থাম্বনেইল|youtube|banner|ব্যানার|landscape/.test(promptLower)?"16 / 9":/story|reel|9:16|vertical/.test(promptLower)?"4 / 7":/4:5|instagram post/.test(promptLower)?"4 / 5":"1 / 1");
@@ -575,9 +590,36 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   };
   const sendMessage=async(override?:string)=>{
     const text=(override??input).trim();
-    if(!override&&text&&(imageMode||isImageGenerationPrompt(text))){await generateImageFromPrompt(text);return;}
+    const editedId=override?null:editingMessageId;
+    if(!editedId&&!override&&text&&(imageMode||isImageGenerationPrompt(text))){await generateImageFromPrompt(text);return;}
     if((!text&&!files.length)||busy)return;
-    const id=conversationId||crypto.randomUUID();shouldStickToBottom.current=true;setConversationId(id);if(!incognito)syncConversationUrl(id);setBusy(true);setNotice("");
+    const id=conversationId||crypto.randomUUID();
+    let editedBase:UiMessage[]|null=null;
+    if(editedId){
+      const index=messages.findIndex(item=>item.id===editedId&&item.role==="user");
+      if(index<0){setEditingMessageId(null);setNotice("That message is no longer available to edit.");return;}
+      editedBase=messages.slice(0,index);
+    }
+    shouldStickToBottom.current=true;setConversationId(id);if(!incognito)syncConversationUrl(id);setBusy(true);setNotice("");
+    if(editedId){
+      try{
+        if(!incognito){
+          const editResponse=await fetch("/api/conversations/"+encodeURIComponent(id),{
+            method:"PATCH",
+            headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({fromMessageId:editedId})
+          });
+          const editData=await editResponse.json().catch(()=>({}));
+          if(!editResponse.ok)throw new Error(editData.error||"This message could not be edited.");
+        }
+        setMessages(editedBase??[]);
+        setEditingMessageId(null);
+      }catch(error){
+        setBusy(false);
+        setNotice(error instanceof Error?error.message:"This message could not be edited.");
+        return;
+      }
+    }
     const abortController=new AbortController();abortControllerRef.current=abortController;
     const audioFiles=files.filter(file=>file.type.startsWith("audio/"));
     const uploadFiles=files.filter(file=>!file.type.startsWith("audio/"));
@@ -708,7 +750,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
             <div className="tutor-welcome-hero mb-8 text-center"><div className="tutor-home-orb mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-[22px] border border-white/10 bg-white/[0.04]"><Sparkles size={25}/></div><h1 className="tutor-home-title text-3xl font-semibold tracking-tight sm:text-[42px]">What can I help with?</h1><p className="tutor-home-subtitle mt-3 text-sm sm:text-[15px]">Ask anything, explore the web, or share a file.</p></div>
             <div className="tutor-suggestion-grid grid gap-2 sm:grid-cols-3">{suggestions.map(item=><button key={item.title} onClick={()=>void sendMessage(item.prompt)} className="tutor-suggestion rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 text-left transition hover:border-white/20 hover:bg-white/[0.05]"><Sparkles size={17} className="mb-4 text-neutral-400"/><p className="text-xs font-medium text-neutral-200">{item.title}</p><p className="mt-1.5 text-[11px] leading-5 text-neutral-500">{item.prompt}</p></button>)}</div>
           </div>:<div className="tutor-message-stack flex flex-col">
-            {messages.map(item=><article key={item.id} className={"tutor-message "+(item.role==="user"?"tutor-message-user flex justify-end":"tutor-message-assistant flex justify-start")}>
+            {messages.map(item=><article key={item.id} className={"tutor-message group "+(item.role==="user"?"tutor-message-user flex justify-end":"tutor-message-assistant flex justify-start")}>
               <div className={"min-w-0 "+(item.role==="user"?"tutor-user-bubble max-w-[88%] rounded-3xl bg-[#242424] px-4 py-3.5 sm:max-w-[82%]":"w-full max-w-full")}>
                 {item.attachments&&item.attachments.length>0&&<div className="mb-3 flex flex-wrap gap-2">{item.attachments.map(file=><div key={file.name} className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs"><FileText size={15}/><span className="max-w-40 truncate">{file.name}</span></div>)}</div>}
                 {item.role==="assistant"?<div id={"message-export-"+item.id} className="tutor-export-surface">
@@ -721,6 +763,10 @@ export default function TutorChat({initialConversationId}:{initialConversationId
                   </div>)}
                   {item.sources&&<SourceList sources={item.sources}/>}
                 </div>:<>{item.content&&<div className="message-content whitespace-pre-wrap text-sm leading-7 text-neutral-100">{item.content}</div>}</>}
+                {item.role==="user"&&item.content&&!item.pending&&<div className="mt-1 flex items-center justify-end gap-1 opacity-80 transition sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+                  <button type="button" onClick={()=>void copyMessage(item.content)} className="tutor-icon-button inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[10px] text-neutral-500 transition hover:bg-white/[0.06] hover:text-neutral-200" aria-label="Copy your message" title="Copy message"><Copy size={12}/> Copy</button>
+                  {!item.attachments?.length&&!isImageGenerationPrompt(item.content)&&<button type="button" onClick={()=>editUserMessage(item)} className="tutor-icon-button inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[10px] text-neutral-500 transition hover:bg-white/[0.06] hover:text-neutral-200" aria-label="Edit your message" title="Edit message"><PenLine size={12}/> Edit</button>}
+                </div>}
                 {item.role==="assistant"&&item.content&&!item.pending&&<div className="relative mt-3 flex flex-wrap items-center gap-1.5">
                   <button onClick={()=>void copyMessage(item.content)} className="tutor-icon-button inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] text-neutral-500 hover:bg-white/[0.06] hover:text-neutral-200"><Copy size={13}/> Copy</button>
                   <button onClick={()=>void submitFeedback(item.id,"up")} aria-label="Like response" title="Helpful" className={"tutor-icon-button rounded-lg p-2 "+(feedback[item.id]==="up"?"bg-emerald-400/10 text-emerald-300":"text-neutral-500 hover:bg-white/[0.06] hover:text-neutral-200")}><ThumbsUp size={14}/></button>
