@@ -48,7 +48,7 @@ export default function TutorChat(){
   useEffect(()=>{void refreshHistory();},[refreshHistory]);
   useEffect(()=>{scrollRef.current?.scrollTo({top:scrollRef.current.scrollHeight,behavior:"smooth"});},[messages,activities]);
   useEffect(()=>{
-    const handler=(event:globalThis.KeyboardEvent)=>{
+    const handler=(event:KeyboardEvent)=>{
       if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="k"){event.preventDefault();textareaRef.current?.focus();}
       if(event.key==="Escape")setSidebarOpen(false);
     };
