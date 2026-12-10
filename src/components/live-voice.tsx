@@ -100,7 +100,7 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
       const ai=new GoogleGenAI({apiKey:tokenData.token,httpOptions:{apiVersion:"v1beta"}});
       const previewSession=await ai.live.connect({
         model:tokenData.model,
-        config:{responseModalities:[Modality.AUDIO],inputAudioTranscription:{},outputAudioTranscription:{},speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName}}},systemInstruction:"You are Tutor. Detect the user's spoken language and reply in the same language. Speak clearly and naturally. Use web_search only when current facts or external verification are needed.",tools:[{functionDeclarations:[{name:"web_search",description:"Search the public web for recent facts and external verification.",parameters:{type:Type.OBJECT,properties:{query:{type:Type.STRING,description:"A focused search query"}},required:["query"]}}]}]},
+        config:{responseModalities:[Modality.AUDIO],inputAudioTranscription:{},outputAudioTranscription:{},speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName}}},systemInstruction:"You are Tutor. Detect the language the person is currently using and reply in that same language and writing system. Do not switch languages unless requested. Keep answers concise by default, but expand when requested. Use web_search only for current facts or external verification. If the user shares files or a screen, analyse the supplied content and state uncertainty clearly.",tools:[{functionDeclarations:[{name:"web_search",description:"Search the public web for recent facts, external verification, and source-backed answers. Call only when live web information is necessary.",parameters:{type:Type.OBJECT,properties:{query:{type:Type.STRING,description:"A focused search query"}},required:["query"]}}]}]},
         callbacks:{onmessage:(message)=>{
           for(const part of message.serverContent?.modelTurn?.parts??[]){
             if(!part.inlineData?.data||!part.inlineData.mimeType?.startsWith("audio/pcm"))continue;
@@ -237,7 +237,7 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
               inputAudioTranscription:{},
               outputAudioTranscription:{},
               speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName}}},
-              systemInstruction:"You are Tutor. Detect the language the person is currently using and reply in that same language and writing system. Do not switch languages unless the person asks. Keep answers concise by default, but expand when requested. Use web_search only for current facts or external verification. If the user shares files or a screen, analyse the supplied content and state uncertainty clearly.",
+              systemInstruction:"You are Tutor. Detect the language the person is currently using and reply in that same language and writing system. Do not switch languages unless requested. Keep answers concise by default, but expand when requested. Use web_search only for current facts or external verification. If the user shares files or a screen, analyse the supplied content and state uncertainty clearly.",
               tools:[{functionDeclarations:[{
                 name:"web_search",
                 description:"Search the public web for recent facts, external verification, and source-backed answers. Call only when live web information is necessary.",
