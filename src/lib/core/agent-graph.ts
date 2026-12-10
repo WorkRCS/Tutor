@@ -32,9 +32,12 @@ export function createTutorAgent(
   candidates:TutorModelCandidate[],
   tools:StructuredTool[],
   emitToken:(token:string)=>void,
-  emitStatus?:(label:string)=>void
+  emitStatus?:(label:string,kind?:string,detail?:string)=>void
 ){
+  let agentRound=0;
   const callBrain=async(state:typeof MessagesAnnotation.State,config:RunnableConfig)=>{
+    const followUp=agentRound++>0;
+    emitStatus?.(followUp?"Reviewing retrieved information":"Thinking through your request",followUp?"reviewing":"thinking",followUp?"Connecting the retrieved material to your question":"Working through your request and available context");
     let lastError:unknown;
     for(let index=0;index<candidates.length;index++){
       const candidate=candidates[index];
@@ -62,7 +65,7 @@ export function createTutorAgent(
         const next=candidates[index+1];
         emitStatus?.(next.provider!==candidate.provider
           ?"Switching to another available Tutor engine"
-          :"Trying another available Tutor engine");
+          :"Trying another available Tutor engine","switching","Retrying before any response text has been shown");
       }
     }
     throw lastError??new Error("No available AI model could complete the request.");

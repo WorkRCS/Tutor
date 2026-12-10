@@ -6,7 +6,7 @@ import {logTutorError,safeTutorError} from "@/lib/core/error-handler";
 export const runtime="nodejs";
 
 type GeminiModelInfo={name?:string;supportedGenerationMethods?:string[]};
-const LIVE_VOICES=["Zephyr","Puck","Charon","Kore","Fenrir","Leda","Orus","Aoede","Callirrhoe","Autonoe","Enceladus","Iapetus","Umbriel","Algieba","Despina","Erinome","Algenib","Rasalgethi","Laomedeia","Achernar","Alnilam","Schedar","Gacrux","Pulcherrima","Achird","Zubenelgenubi","Vindemiatrix","Sadachbia","Sadaltager","Sulafat"];
+const LIVE_VOICES=["Zephyr","Puck","Charon","Kore","Fenrir","Leda","Orus","Aoede"];
 let cachedLiveModels:{expiresAt:number;models:string[]}|null=null;
 
 async function listLiveModels(apiKey:string):Promise<string[]>{
@@ -72,7 +72,8 @@ export async function POST(request:Request){
                 inputAudioTranscription:{},
                 outputAudioTranscription:{},
                 thinkingConfig:{thinkingBudget:thinking?512:0,includeThoughts:false},
-                speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName}}},
+                // Voice selection is sent in the initial client WebSocket setup;
+                // ephemeral token constraints can silently ignore this field.
                 systemInstruction,
                 ...(webSearch?{tools:[{functionDeclarations:[{
                   name:"web_search",
