@@ -436,7 +436,7 @@ export default function LiveVoice({incognito,thinkingEnabled,webSearchEnabled,on
       let session:LiveSession|null=null;
       let model="";
       for(let attempt=0;attempt<12&&!session;attempt++){
-        const response=await fetch("/api/live/token",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({excludeModels:excluded,voiceName,thinking:thinkingEnabled,webSearch:webSearchEnabled})});
+        const response=await fetch("/api/live/token",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({excludeModels:excluded,voiceName:LIVE_VOICE,thinking:thinkingEnabled,webSearch:webSearchEnabled})});
         const data=await response.json();
         if(!response.ok)throw new Error(data.error||"Could not start live conversation.");
         model=String(data.model??"");
