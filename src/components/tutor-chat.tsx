@@ -404,6 +404,6 @@ export default function TutorChat(){
         <button onClick={()=>setSettingsOpen(false)} className="mt-5 w-full rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-neutral-200">Done</button>
       </section>
     </div>}
-    {liveOpen&&<LiveVoice onClose={()=>setLiveOpen(false)} onHistorySaved={()=>void refreshHistory()}/>}
+    {liveOpen&&<LiveVoice incognito={incognito} onClose={()=>setLiveOpen(false)} onHistorySaved={()=>void refreshHistory()}/>}
   </main>;
 }
