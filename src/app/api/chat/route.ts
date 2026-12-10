@@ -4,7 +4,7 @@ import { tool } from "@langchain/core/tools";
 import { z } from "zod";
 import { getAIEngineCandidates } from "@/lib/core/ai-engine";
 import { createTutorAgent } from "@/lib/core/agent-graph";
-import { searchWeb, extractWebPages, toSources } from "@/lib/core/search-engine";
+import { searchWeb, extractWebPages, crawlWebsite, researchWeb, toSources } from "@/lib/core/search-engine";
 import { analyseUpload, attachmentPrompt } from "@/lib/core/vision-engine";
 import { appendConversationMessage, loadConversation } from "@/lib/db/mongodb";
 import { logTutorError, safeTutorError } from "@/lib/core/error-handler";
@@ -110,7 +110,7 @@ export async function POST(request: Request) {
 
           let sources: ChatSource[] = [];
           let cachedToolResult: string | null = null;
-          const toolUrlFromQuery = (value: string) => value.split(/\\s+/).find(part => part.startsWith("https://") || part.startsWith("http://"))?.replace(/[.,;]+$/, "") ?? "";
+          const toolUrlFromQuery = (value: string) => value.split(" ").find(part => part.startsWith("https://") || part.startsWith("http://"))?.replace(/[.,;]+$/, "") ?? "";
           const searchTool = tool(async ({ query, mode, url }) => {
             request.signal.throwIfAborted();
             // A model may request the same tool more than once. Reuse the first result:
