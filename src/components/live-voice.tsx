@@ -92,8 +92,8 @@ export default function LiveVoice({onClose}:Props){
     }finally{setConnecting(false);}
   },[playPcm,stop]);
   const toggleMute=()=>{mutedRef.current=!mutedRef.current;setMuted(mutedRef.current);};
-  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-    <div className="w-full max-w-md rounded-3xl border border-white/10 bg-[#171717] p-6 shadow-2xl">
+  return <div className="tutor-dialog-backdrop fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="tutor-dialog w-full max-w-md rounded-3xl p-6 sm:p-7">
       <div className="flex items-center justify-between">
         <div><p className="text-lg font-semibold">Tutor Live</p><p className="mt-1 text-xs text-neutral-400">Real-time voice conversation</p></div>
         <button onClick={()=>{stop();onClose();}} className="rounded-full p-2 text-neutral-400 hover:bg-white/10" aria-label="Close"><X size={18}/></button>
