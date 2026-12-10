@@ -43,12 +43,15 @@ async function checkAi():Promise<Check>{
       return (data.models??[]).some(model=>model.supportedGenerationMethods?.includes("generateContent"));
     })());
   }
-  try{
-    const available=await Promise.all(checks);
-    return available.some(Boolean)
-      ?{id:"ai",label:"AI responses",status:"connected",message:"At least one compatible response engine is available. Automatic fallback is enabled."}
-      :{id:"ai",label:"AI responses",status:"error",message:"No compatible response engine is currently available."};
-  }catch(error){return {id:"ai",label:"AI responses",status:"error",message:connectionMessage(error)};}
+  const outcomes=await Promise.allSettled(checks);
+  const available=outcomes.filter((item):item is PromiseFulfilledResult<boolean>=>item.status==="fulfilled").map(item=>item.value);
+  if(available.some(Boolean)){
+    return {id:"ai",label:"AI responses",status:"connected",message:"At least one compatible response engine is available. Automatic fallback is enabled."};
+  }
+  if(available.length){
+    return {id:"ai",label:"AI responses",status:"error",message:"No compatible response engine is currently available."};
+  }
+  return {id:"ai",label:"AI responses",status:"error",message:"Tutor could not verify its response connection. Check the server-side settings."};
 }
 
 async function checkTavily():Promise<Check>{
