@@ -1,8 +1,9 @@
 import {NextResponse} from "next/server";
-import {AIMessage,HumanMessage,SystemMessage,ToolMessage,type BaseMessage} from "@langchain/core/messages";
+import {HumanMessage,SystemMessage} from "@langchain/core/messages";
 import {tool} from "@langchain/core/tools";
 import {z} from "zod";
 import {getAIEngine} from "@/lib/core/ai-engine";
+import {createTutorAgent} from "@/lib/core/agent-graph";
 import {searchWeb,extractWebPages,toSources} from "@/lib/core/search-engine";
 import {analyseUpload,attachmentPrompt} from "@/lib/core/vision-engine";
 import {appendConversationMessage,loadConversation} from "@/lib/db/mongodb";
@@ -56,12 +57,24 @@ export async function POST(request:Request){
           const searchTool=tool(async({query})=>{
             send({type:"status",status:"searching",label:"Searching the web"});
             const search=await searchWeb(query);
-            sources=toSources(search.results);
+            const found=toSources(search.results);
+            sources=[...sources.filter(source=>!found.some(item=>item.url===source.url)),...found];
             send({type:"sources",sources});
             if(!search.results.length)return "No relevant web results were found.";
+
+            sources=sources.map(source=>found.some(item=>item.url===source.url)?{...source,status:"reading"}:source);
             send({type:"status",status:"reading",label:"Opening selected sources"});
-            const extracted=await extractWebPages(search.results.slice(0,3).map(item=>item.url));
-            sources=sources.map(source=>({...source,status:extracted.some(item=>item.url===source.url&&item.content)?"read":"error"}));
+            send({type:"sources",sources});
+
+            let extracted:Array<{url:string;content:string}>=[];
+            try{
+              extracted=await extractWebPages(search.results.slice(0,3).map(item=>item.url));
+            }catch{
+              // Preserve usable search snippets when page extraction is blocked.
+            }
+            sources=sources.map(source=>found.some(item=>item.url===source.url)
+              ?{...source,status:extracted.some(item=>item.url===source.url&&item.content)?"read":"found"}
+              :source);
             send({type:"sources",sources});
             return JSON.stringify({
               searchResults:search.results.map(item=>({title:item.title,url:item.url,snippet:item.content})),
@@ -69,34 +82,19 @@ export async function POST(request:Request){
             }).slice(0,36000);
           },{
             name:"web_search",
-            description:"Search the public web when the question needs current facts, niche information, verification, or sources.",
+            description:"Search the public web for current facts, niche information, verification and sources. Use concise, focused queries.",
             schema:z.object({query:z.string().min(3).describe("A focused web search query")})
           });
-          const model=getAIEngine();
-          const plan=await model.bindTools([searchTool]).invoke([new SystemMessage(systemText),...historyMessages,new HumanMessage(prompt)]);
-          let answer="";
-          if(plan.tool_calls?.length){
-            const finalMessages:BaseMessage[]=[new SystemMessage(systemText),...historyMessages,new HumanMessage(prompt),plan as AIMessage];
-            for(const call of plan.tool_calls){
-              if(call.name!=="web_search")continue;
-              const args=call.args as {query?:string};
-              const result=await searchTool.invoke({query:String(args.query??message)});
-              finalMessages.push(new ToolMessage({
-                tool_call_id:call.id??crypto.randomUUID(),
-                content:typeof result==="string"?result:JSON.stringify(result)
-              }));
-            }
-            send({type:"status",status:"responding",label:"Writing response"});
-            const output=await model.stream(finalMessages);
-            for await(const chunk of output){
-              const text=textOf(chunk.content);
-              if(text){answer+=text;send({type:"token",token:text});}
-            }
-          }else{
-            send({type:"status",status:"responding",label:"Preparing your answer"});
-            answer=textOf(plan.content);
-            if(answer)send({type:"token",token:answer});
-          }
+
+          const agent=createTutorAgent(getAIEngine(),[searchTool]);
+          const result=await agent.invoke(
+            {messages:[new SystemMessage(systemText),...historyMessages,new HumanMessage(prompt)]},
+            {recursionLimit:8}
+          );
+          send({type:"status",status:"responding",label:"Preparing your answer"});
+          const finalMessage=result.messages[result.messages.length-1];
+          const answer=textOf(finalMessage?.content);
+          if(answer)send({type:"token",token:answer});
           const assistantMessage:ChatMessage={
             id:crypto.randomUUID(),role:"assistant",content:answer,createdAt:new Date().toISOString(),sources
           };
