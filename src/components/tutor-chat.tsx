@@ -1,11 +1,9 @@
 "use client";
-import {Children,isValidElement,useCallback,useEffect,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from "react";
-import ReactMarkdown from "react-markdown";
+import {useCallback,useEffect,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import Image from "next/image";
-import remarkGfm from "remark-gfm";
-import {ArrowUp,AudioLines,Check,ChevronDown,ChevronRight,ChevronUp,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,Plus,Settings2,Sparkles,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff} from "lucide-react";
+import {ArrowUp,AudioLines,Check,ChevronDown,ChevronRight,ChevronUp,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,Plus,Settings2,Sparkles,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,EyeOff} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
-import TutorChart from "@/components/tutor-chart";
+import TutorMarkdown from "@/components/tutor-markdown";
 import type {ChatMessage,ChatSource} from "@/lib/types";
 type HistoryItem={id:string;title:string;updatedAt?:string};
 type UiMessage=ChatMessage&{pending?:boolean;stopped?:boolean};
@@ -57,6 +55,8 @@ export default function TutorChat(){
   const [activitySteps,setActivitySteps]=useState<Activity[]>([]);
   const [activityOpen,setActivityOpen]=useState(false);
   const [busy,setBusy]=useState(false);
+  const [incognito,setIncognito]=useState(false);
+  const [writingAnswer,setWritingAnswer]=useState(false);
   const [sidebarOpen,setSidebarOpen]=useState(false);
   const [liveOpen,setLiveOpen]=useState(false);
   const [historyOpen,setHistoryOpen]=useState(true);
@@ -72,6 +72,7 @@ export default function TutorChat(){
   const [recording,setRecording]=useState(false);
   const [transcribing,setTranscribing]=useState(false);
   const scrollRef=useRef<HTMLDivElement>(null);
+  const messageContentRef=useRef<HTMLDivElement>(null);
   const shouldStickToBottom=useRef(true);
   const textareaRef=useRef<HTMLTextAreaElement>(null);
   const fileRef=useRef<HTMLInputElement>(null);
@@ -107,7 +108,28 @@ export default function TutorChat(){
     })();
     return ()=>{active=false;};
   },[]);
-  useEffect(()=>{const element=scrollRef.current;if(element&&shouldStickToBottom.current)element.scrollTop=element.scrollHeight;},[messages,activity]);
+  useEffect(()=>{
+    const element=scrollRef.current;
+    if(!element||!shouldStickToBottom.current)return;
+    const frame=requestAnimationFrame(()=>{
+      if(!shouldStickToBottom.current||!scrollRef.current)return;
+      scrollRef.current.scrollTop=scrollRef.current.scrollHeight;
+      requestAnimationFrame(()=>{
+        if(shouldStickToBottom.current&&scrollRef.current)scrollRef.current.scrollTop=scrollRef.current.scrollHeight;
+      });
+    });
+    return()=>cancelAnimationFrame(frame);
+  },[messages,activity,activitySteps,writingAnswer]);
+  useEffect(()=>{
+    const content=messageContentRef.current;
+    const scroll=scrollRef.current;
+    if(!content||!scroll||typeof ResizeObserver==="undefined")return;
+    const observer=new ResizeObserver(()=>{
+      if(shouldStickToBottom.current)scroll.scrollTop=scroll.scrollHeight;
+    });
+    observer.observe(content);
+    return()=>observer.disconnect();
+  },[]);
   useEffect(()=>{
     const handler=(event:KeyboardEvent)=>{
       if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="k"){event.preventDefault();textareaRef.current?.focus();}
@@ -135,6 +157,7 @@ export default function TutorChat(){
   const submitFeedback=async(messageId:string,rating:"up"|"down")=>{
     const next=feedback[messageId]===rating?undefined:rating;
     setFeedback(current=>{const copy={...current};if(next)copy[messageId]=next;else delete copy[messageId];return copy;});
+    if(incognito)return;
     try{const response=await fetch("/api/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({conversationId,messageId,rating:next??null})});if(!response.ok)throw new Error("Feedback service unavailable");}
     catch{setNotice("Your feedback could not be saved.");}
   };
@@ -196,22 +219,24 @@ export default function TutorChat(){
       recorder.start();setRecording(true);setNotice("Listening… tap the microphone again to finish.");
     }catch(error){setNotice(error instanceof Error?error.message:"Microphone permission was not granted.");}
   };
-  const newChat=()=>{
+  const newChat=(privateMode=false)=>{
     if(busy)return;
-    setMessages([]);setConversationId("");setInput("");setFiles([]);setActivity(null);setActivitySteps([]);setNotice("");setSidebarOpen(false);textareaRef.current?.focus();
+    setIncognito(privateMode);
+    setMessages([]);setConversationId("");setInput("");setFiles([]);setActivity(null);setActivitySteps([]);setWritingAnswer(false);setNotice("");setSidebarOpen(false);setActivityOpen(false);textareaRef.current?.focus();
   };
+  const toggleIncognito=()=>newChat(!incognito);
   const openConversation=async(id:string)=>{
     if(busy)return;
     try{
       const response=await fetch("/api/conversations/"+id);
       if(!response.ok)throw new Error("Unable to open conversation");
-      const data=await response.json();setConversationId(id);setMessages(data.messages??[]);setActivity(null);setActivitySteps([]);setActivityOpen(false);setSidebarOpen(false);
+      const data=await response.json();setIncognito(false);setConversationId(id);setMessages(data.messages??[]);setActivity(null);setActivitySteps([]);setWritingAnswer(false);setActivityOpen(false);setSidebarOpen(false);
     }catch{setNotice("Conversation couldn't be opened. Check the database connection.");}
   };
   const sendMessage=async(override?:string)=>{
     const text=(override??input).trim();
     if((!text&&!files.length)||busy)return;
-    const id=conversationId||crypto.randomUUID();shouldStickToBottom.current=true;setConversationId(id);setBusy(true);setNotice("");
+    const id=conversationId||crypto.randomUUID();shouldStickToBottom.current=true;setConversationId(id);setBusy(true);setNotice("");setWritingAnswer(false);
     const abortController=new AbortController();abortControllerRef.current=abortController;
     setActivity({label:files.length?"Uploading and analysing attachments":"Thinking",status:"active"});
     setActivitySteps([{label:files.length?"Uploading attachments":"Thinking",status:"active"}]);
@@ -222,7 +247,7 @@ export default function TutorChat(){
     setMessages(current=>[...current,user,assistant]);setInput("");
     if(textareaRef.current)textareaRef.current.style.height="auto";
     try{
-      const form=new FormData();form.append("message",text);form.append("conversationId",id);selected.forEach(file=>form.append("files",file));
+      const form=new FormData();form.append("message",text);form.append("conversationId",id);form.append("incognito",String(incognito));selected.forEach(file=>form.append("files",file));
       const response=await fetch("/api/chat",{method:"POST",body:form,signal:abortController.signal});
       if(!response.ok||!response.body){const data=await response.json().catch(()=>({}));throw new Error(data.error||"Request failed.");}
       const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="";let writingStarted=false;
@@ -236,16 +261,16 @@ export default function TutorChat(){
           const event=JSON.parse(line.slice(6));
           if(event.type==="status"){
             const next={label:String(event.label??"Working"),status:String(event.status??"active")};
-            setActivity(next);setActivitySteps(current=>current.at(-1)?.label===next.label?current:[...current,next]);
+            setWritingAnswer(false);setActivity(next);setActivitySteps(current=>current.at(-1)?.label===next.label?current:[...current,next]);
           }
           else if(event.type==="sources")setMessages(current=>current.map(item=>item.id===assistant.id?{...item,sources:event.sources}:item));
-          else if(event.type==="token"){if(!writingStarted){writingStarted=true;setActivity(null);}setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:item.content+event.token}:item));}
+          else if(event.type==="token"){if(!writingStarted){writingStarted=true;setActivity(null);setActivitySteps([]);setWritingAnswer(true);}setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:item.content+event.token}:item));}
           else if(event.type==="warning")setNotice(event.message);
           else if(event.type==="error")throw new Error(event.message);
         }
       }
       setMessages(current=>current.map(item=>item.id===assistant.id?{...item,pending:false}:item));
-      await refreshHistory();
+      if(!incognito)await refreshHistory();
     }catch(error){
       const aborted=abortController.signal.aborted||(error instanceof Error&&error.name==="AbortError");
       if(aborted){
@@ -256,7 +281,7 @@ export default function TutorChat(){
       }
     }finally{
       if(abortControllerRef.current===abortController)abortControllerRef.current=null;
-      setBusy(false);setActivity(null);setFiles([]);textareaRef.current?.focus();}
+      setBusy(false);setActivity(null);setActivitySteps([]);setWritingAnswer(false);setFiles([]);textareaRef.current?.focus();}
   };
   const stopGeneration=()=>{abortControllerRef.current?.abort();};
   const addFiles=(incoming:FileList|null)=>{
@@ -290,11 +315,11 @@ export default function TutorChat(){
     </aside>
     <section className="relative flex min-w-0 flex-1 flex-col">
       <header className="tutor-header flex h-14 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 sm:px-5">
-        <div className="flex items-center gap-2"><button onClick={()=>setSidebarOpen(true)} className="tutor-icon-button rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06] lg:hidden" aria-label="Open sidebar"><Menu size={18}/></button><span className="text-sm font-medium text-neutral-200">Tutor</span><ChevronDown size={14} className="text-neutral-600"/></div>
-        <div className="flex items-center gap-2"><button onClick={newChat} className="rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06]" aria-label="New chat"><Plus size={18}/></button></div>
+        <div className="flex items-center gap-2"><button onClick={()=>setSidebarOpen(true)} className="tutor-icon-button rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06] lg:hidden" aria-label="Open sidebar"><Menu size={18}/></button><span className="text-sm font-medium text-neutral-200">Tutor</span>{incognito&&<span className="ml-1 flex items-center gap-1.5 rounded-full border border-white/10 px-2 py-1 text-[10px] text-neutral-300"><EyeOff size={11}/> Private</span>}</div>
+        <div className="flex items-center gap-1"><button onClick={toggleIncognito} className={"rounded-lg p-2 transition "+(incognito?"bg-white/10 text-white":"text-neutral-400 hover:bg-white/[0.06] hover:text-white")} aria-label={incognito?"Exit private chat":"Start private chat"} title={incognito?"Exit private chat":"New private chat"}><EyeOff size={17}/></button><button onClick={()=>newChat(incognito)} className="rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06]" aria-label="New chat" title="New chat"><Plus size={18}/></button></div>
       </header>
       <div className="chat-scroll min-h-0 flex-1 overflow-y-auto" ref={scrollRef} onScroll={event=>{const element=event.currentTarget;shouldStickToBottom.current=element.scrollHeight-element.scrollTop-element.clientHeight<120;}}>
-        <div className={"mx-auto w-full max-w-3xl px-4 sm:px-6 "+(messages.length?"pb-10 pt-7":"flex min-h-full flex-col justify-center pb-20 pt-10")}>
+        <div ref={messageContentRef} className={"mx-auto w-full max-w-3xl px-4 sm:px-6 "+(messages.length?"pb-10 pt-7":"flex min-h-full flex-col justify-center pb-20 pt-10")}>
           {!messages.length?<div className="mx-auto w-full max-w-2xl">
             <div className="mb-8 text-center"><div className="tutor-home-orb mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-[22px] border border-white/10 bg-white/[0.04]"><Sparkles size={25}/></div><h1 className="tutor-home-title text-3xl font-semibold tracking-tight sm:text-[42px]">What can I help with?</h1><p className="tutor-home-subtitle mt-3 text-sm sm:text-[15px]">Ask anything, explore the web, or share a file.</p></div>
             <div className="grid gap-2 sm:grid-cols-3">{suggestions.map(item=><button key={item.title} onClick={()=>void sendMessage(item.prompt)} className="tutor-suggestion rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 text-left transition hover:border-white/20 hover:bg-white/[0.05]"><Sparkles size={17} className="mb-4 text-neutral-400"/><p className="text-xs font-medium text-neutral-200">{item.title}</p><p className="mt-1.5 text-[11px] leading-5 text-neutral-500">{item.prompt}</p></button>)}</div>
@@ -303,10 +328,7 @@ export default function TutorChat(){
               <div className={"min-w-0 "+(item.role==="user"?"tutor-user-bubble max-w-[88%] rounded-3xl bg-[#242424] px-4 py-3.5 sm:max-w-[82%]":"w-full max-w-full")}>
                 {item.attachments&&item.attachments.length>0&&<div className="mb-3 flex flex-wrap gap-2">{item.attachments.map(file=><div key={file.name} className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs"><FileText size={15}/><span className="max-w-40 truncate">{file.name}</span></div>)}</div>}
                 {item.role==="assistant"?<div id={"message-export-"+item.id} className="tutor-export-surface rounded-2xl p-3 sm:p-4">
-                  {item.content&&<div className="message-content text-sm leading-7 text-neutral-200"><ReactMarkdown remarkPlugins={[remarkGfm]} components={{
-                    code({className,children}){const language=/language-([\w-]+)/.exec(className??"")?.[1];if(language==="chart"){try{return <TutorChart spec={JSON.parse(String(children).replace(/\n$/,""))}/>;}catch{return <pre className="message-code-error">This chart data could not be rendered.</pre>;}}return <code className={className}>{children}</code>;},
-                    pre({children}){const child=Children.toArray(children)[0];if(isValidElement(child)&&child.type===TutorChart)return <>{children}</>;return <pre className="message-code-frame">{children}</pre>;}
-                  }}>{item.content}</ReactMarkdown></div>}
+                  {item.content&&<div className="message-content text-sm leading-7 text-neutral-200"><TutorMarkdown content={item.content}/></div>}
                   {item.sources&&<SourceList sources={item.sources}/>}
                 </div>:<>{item.attachments&&item.attachments.length>0&&<div className="mb-3 flex flex-wrap gap-2">{item.attachments.map(file=><div key={file.name} className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs"><FileText size={15}/><span className="max-w-40 truncate">{file.name}</span></div>)}</div>}{item.content&&<div className="message-content whitespace-pre-wrap text-sm leading-7 text-neutral-100">{item.content}</div>}</>}
                 {item.role==="assistant"&&item.content&&!item.pending&&<div className="relative mt-3 flex flex-wrap items-center gap-1.5">
@@ -320,7 +342,7 @@ export default function TutorChat(){
                 {item.stopped&&<p className="mt-2 text-[11px] text-neutral-500">Generation stopped.</p>}
               </div>
             </article>)}
-            {activitySteps.length>0&&busy&&<div className="tutor-activity ml-1 max-w-md rounded-2xl border border-white/[0.08] bg-white/[0.025]">
+            {activitySteps.length>0&&busy&&!writingAnswer&&<div className="tutor-activity ml-1 max-w-md rounded-2xl border border-white/[0.08] bg-white/[0.025]">
               <button onClick={()=>setActivityOpen(value=>!value)} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs text-neutral-400" aria-expanded={activityOpen}>
                 <span className={"h-2 w-2 shrink-0 rounded-full "+(activity&&busy?"animate-pulse bg-neutral-300":"bg-emerald-400")}/>
                 <span className="min-w-0 flex-1 truncate">{activity&&busy?activity.label:"Task activity"}</span>
