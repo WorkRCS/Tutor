@@ -28,14 +28,34 @@ function modelSafeContent(content:unknown):string{
 function sanitizeModelHistory(messages:BaseMessage[]):BaseMessage[]{
   return messages.map(message=>{
     const content=modelSafeContent(message.content);
+    const metadata={
+      additional_kwargs:message.additional_kwargs,
+      response_metadata:message.response_metadata,
+      name:message.name,
+      id:message.id
+    };
     if(message instanceof AIMessage){
-      return new AIMessage({content,tool_calls:message.tool_calls??[],invalid_tool_calls:[],name:message.name,id:message.id});
+      // Keep provider metadata intact: Gemini uses opaque thought signatures in
+      // tool-call metadata to validate the next step of a multi-turn tool cycle.
+      return new AIMessage({
+        ...metadata,
+        content,
+        tool_calls:message.tool_calls??[],
+        invalid_tool_calls:[],
+        usage_metadata:message.usage_metadata
+      });
     }
     if(message instanceof ToolMessage){
-      return new ToolMessage({content,tool_call_id:message.tool_call_id,name:message.name,status:message.status,id:message.id});
+      return new ToolMessage({
+        ...metadata,
+        content,
+        tool_call_id:message.tool_call_id,
+        status:message.status,
+        artifact:message.artifact
+      });
     }
-    if(message instanceof SystemMessage)return new SystemMessage({content,name:message.name,id:message.id});
-    return new HumanMessage({content,name:message.name,id:message.id});
+    if(message instanceof SystemMessage)return new SystemMessage({...metadata,content});
+    return new HumanMessage({...metadata,content});
   });
 }
 
