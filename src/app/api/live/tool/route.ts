@@ -21,8 +21,7 @@ export async function POST(request:Request){
       const sources=toSources(search.results);
       return NextResponse.json({
         mode,query,
-        results:search.results.map(item=>({title:item.title,url:item.url,snippet:item.content})),
-        sources
+        results:search.results.map(item=>({title:item.title,url:item.url,snippet:item.content}))
       },{headers:{"Cache-Control":"no-store"}});
     }
 
