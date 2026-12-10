@@ -23,17 +23,17 @@ export default function ComposerActiveModes({
 
   return (
     <div className="tutor-mode-chips flex min-w-0 max-w-full flex-1 items-center gap-1.5 overflow-x-auto overscroll-x-contain py-1" role="group" aria-label="Active chat modes">
-      {imageMode&&<span className={chip+" border-sky-400/25 bg-sky-400/10 text-sky-700 dark:text-sky-200"} title="Image creation mode is active" data-mode="image">
+      {imageMode&&<span className={chip+" border-sky-400/25 bg-sky-400/10 tutor-mode-chip-image"} title="Image creation mode is active" data-mode="image">
         <ImagePlus size={13} className="shrink-0"/>
         <span className="whitespace-nowrap">Image creation</span>
         <button type="button" onClick={onDisableImage} className={close} aria-label="Turn off image creation mode" title="Turn off image creation mode"><X size={12}/></button>
       </span>}
-      {thinkingEnabled&&<span className={chip+" border-violet-400/25 bg-violet-400/10 text-violet-700 dark:text-violet-200"} title="Thinking mode is active" data-mode="thinking">
+      {thinkingEnabled&&<span className={chip+" border-violet-400/25 bg-violet-400/10 tutor-mode-chip-thinking"} title="Thinking mode is active" data-mode="thinking">
         <BrainCircuit size={13} className="shrink-0"/>
         <span className="whitespace-nowrap">Thinking</span>
         <button type="button" onClick={onDisableThinking} className={close} aria-label="Turn off Thinking mode" title="Turn off Thinking mode"><X size={12}/></button>
       </span>}
-      {webSearchEnabled&&<span className={chip+" border-emerald-400/25 bg-emerald-400/10 text-emerald-700 dark:text-emerald-200"} title="Search mode is active" data-mode="search">
+      {webSearchEnabled&&<span className={chip+" border-emerald-400/25 bg-emerald-400/10 tutor-mode-chip-search"} title="Search mode is active" data-mode="search">
         <Search size={13} className="shrink-0"/>
         <span className="whitespace-nowrap">Search</span>
         <button type="button" onClick={onDisableSearch} className={close} aria-label="Turn off Search mode" title="Turn off Search mode"><X size={12}/></button>
