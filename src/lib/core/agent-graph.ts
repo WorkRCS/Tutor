@@ -4,15 +4,40 @@ import { ToolNode, toolsCondition } from "@langchain/langgraph/prebuilt";
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import type { StructuredTool } from "@langchain/core/tools";
 
+function textDelta(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content.map((part) => {
+    if (typeof part === "string") return part;
+    if (part && typeof part === "object" && "text" in part) {
+      return String((part as { text: unknown }).text);
+    }
+    return "";
+  }).join("");
+}
+
 /**
- * Tutor's stateful agent loop:
- * model -> conditional tool execution -> model (repeat until a final answer).
- * LangGraph owns the loop and enforces the recursion limit at invocation time.
+ * Stateful Tutor agent:
+ * model -> conditional tool execution -> model (repeat until final answer).
+ * LLM deltas are forwarded while the graph runs; ToolNode handles execution.
  */
-export function createTutorAgent(model: BaseChatModel, tools: StructuredTool[]) {
+export function createTutorAgent(
+  model: BaseChatModel,
+  tools: StructuredTool[],
+  emitToken: (token: string) => void,
+) {
   const callBrain = async (state: typeof MessagesAnnotation.State) => {
-    const response = await model.bindTools(tools).invoke(state.messages);
-    return { messages: [response] };
+    const runnable = model.bindTools(tools);
+    let aggregate: any;
+
+    for await (const chunk of await runnable.stream(state.messages)) {
+      aggregate = aggregate ? aggregate.concat(chunk) : chunk;
+      const delta = textDelta(chunk.content);
+      if (delta) emitToken(delta);
+    }
+
+    if (!aggregate) throw new Error("The assistant did not return a message.");
+    return { messages: [aggregate] };
   };
 
   return new StateGraph(MessagesAnnotation)
