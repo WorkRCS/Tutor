@@ -1,7 +1,7 @@
 "use client";
 import {memo,useCallback,useEffect,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import Image from "next/image";
-import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,ChevronUp,FileSearch,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,PenLine,Plus,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,EyeOff,Smartphone,PanelLeftClose,PanelLeftOpen,Incognito,AppWindow,Monitor,Sun,Moon} from "lucide-react";
+import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,ChevronUp,FileSearch,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,PenLine,Plus,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,EyeOff,Smartphone,PanelLeftClose,PanelLeftOpen,Incognito,AppWindow,Monitor,Sun,Moon,ImagePlus} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import TutorMarkdown from "@/components/tutor-markdown";
 import type {ChatMessage,ChatSource} from "@/lib/types";
@@ -121,6 +121,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const [isStandalone,setIsStandalone]=useState(true);
   const [installPlatform,setInstallPlatform]=useState<"ios"|"android"|"desktop">("desktop");
   const [exportingId,setExportingId]=useState("");
+  const [imageMode,setImageMode]=useState(false);
   const [recording,setRecording]=useState(false);
   const [transcribing,setTranscribing]=useState(false);
   const toggleActivityOpen=useCallback(()=>setActivityOpen(value=>!value),[]);
@@ -474,8 +475,48 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       setInstallPrompt(null);
     }
   };
+  const generateImageFromPrompt=async(prompt:string)=>{
+    const user:UiMessage={id:crypto.randomUUID(),role:"user",content:"🎨 "+prompt,createdAt:new Date().toISOString()};
+    const assistant:UiMessage={id:crypto.randomUUID(),role:"assistant",content:"",createdAt:new Date().toISOString(),pending:true};
+    setMessages(current=>[...current,user,assistant]);setInput("");setImageMode(false);setBusy(true);setNotice("");
+    setActivity({label:"Preparing image",status:"active",kind:"preparing",detail:"Choosing the canvas size from your prompt"});
+    setActivitySteps([{id:"image-prepare",label:"Preparing image",status:"active",kind:"preparing"}]);
+    shouldStickToBottom.current=true;
+    try{
+      const response=await fetch("/api/images/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,conversationId,incognito})});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error||"Image generation failed.");
+      const generated=data.image as {id:string;prompt:string;model:string;mimeType:string;width:number;height:number;createdAt:string;url:string};
+      const message:UiMessage={...assistant,pending:false,images:[generated]};
+      setMessages(current=>current.map(item=>item.id===assistant.id?message:item));
+      if(!incognito)await refreshHistory();
+      setNotice("Image generated and saved to this conversation.");
+    }catch(error){
+      const message=error instanceof Error?error.message:"Image generation failed.";
+      setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:message,pending:false}:item));
+    }finally{
+      setBusy(false);setActivity(null);setActivitySteps([]);
+    }
+  };
+  const downloadGeneratedImage=async(image:{url:string;prompt:string;mimeType:string})=>{
+    try{
+      const response=await fetch(image.url);if(!response.ok)throw new Error("Image could not be loaded.");
+      const blob=await response.blob();const bitmap=await createImageBitmap(blob);
+      const canvas=document.createElement("canvas");canvas.width=bitmap.width;canvas.height=bitmap.height;
+      const context=canvas.getContext("2d");if(!context)throw new Error("Image export is unavailable.");
+      context.drawImage(bitmap,0,0);
+      const fontSize=Math.max(15,Math.round(canvas.width*.022));
+      context.font="600 "+fontSize+"px Inter, Arial, sans-serif";context.textAlign="right";context.textBaseline="bottom";
+      context.fillStyle="rgba(255,255,255,.82)";context.shadowColor="rgba(0,0,0,.5)";context.shadowBlur=5;
+      context.fillText("Tutor",canvas.width-Math.max(18,canvas.width*.025),canvas.height-Math.max(16,canvas.height*.022));
+      const output=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,"image/png"));
+      if(!output)throw new Error("PNG export failed.");
+      const url=URL.createObjectURL(output);const link=document.createElement("a");link.href=url;link.download="tutor-image-"+Date.now()+".png";link.click();URL.revokeObjectURL(url);bitmap.close();
+    }catch(error){setNotice(error instanceof Error?error.message:"Image download failed.");}
+  };
   const sendMessage=async(override?:string)=>{
     const text=(override??input).trim();
+    if(imageMode&&!override){if(!text)return;await generateImageFromPrompt(text);return;}
     if((!text&&!files.length)||busy)return;
     const id=conversationId||crypto.randomUUID();shouldStickToBottom.current=true;setConversationId(id);if(!incognito)syncConversationUrl(id);setBusy(true);setNotice("");setAttachMenuOpen(false);setToolsMenuOpen(false);
     const abortController=new AbortController();abortControllerRef.current=abortController;
@@ -614,6 +655,10 @@ export default function TutorChat({initialConversationId}:{initialConversationId
                 {item.role==="assistant"?<div id={"message-export-"+item.id} className="tutor-export-surface">
                   {item.pending&&<WorkFeed activity={activity} steps={activitySteps} open={activityOpen} onToggle={toggleActivityOpen} compact={!!item.content}/>}
                   {item.content&&<div className="message-content text-sm leading-7 text-neutral-200"><TutorMarkdown content={item.content} isStreaming={!!item.pending}/></div>}
+                  {item.images?.map(image=><div key={image.id} className="tutor-generated-image my-4 max-w-3xl overflow-hidden rounded-2xl border border-white/10">
+                    <div className="relative"><Image src={image.url} alt={image.prompt} width={image.width} height={image.height} unoptimized className="block h-auto w-full"/><span className="tutor-image-watermark pointer-events-none absolute bottom-3 right-3 rounded-md bg-black/30 px-2 py-1 text-[11px] font-semibold tracking-wide text-white/85">Tutor</span></div>
+                    <div className="flex items-center justify-between gap-3 border-t border-white/10 px-3 py-2.5"><span className="min-w-0 truncate text-[11px] text-neutral-400">{image.width} × {image.height} · {image.model.split("/").at(-1)}</span><button onClick={()=>void downloadGeneratedImage(image)} className="inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs text-neutral-300 hover:bg-white/10"><Download size={14}/> Download</button></div>
+                  </div>)}
                   {item.sources&&<SourceList sources={item.sources}/>}
                 </div>:<>{item.content&&<div className="message-content whitespace-pre-wrap text-sm leading-7 text-neutral-100">{item.content}</div>}</>}
                 {item.role==="assistant"&&item.content&&!item.pending&&<div className="relative mt-3 flex flex-wrap items-center gap-1.5">
@@ -658,7 +703,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
           {files.length>0&&<div className="mb-2 grid grid-cols-1 gap-2 sm:grid-cols-2">{files.map((file,index)=><FilePreview key={file.name+"-"+file.lastModified+"-"+index} file={file} uploading={busy} onRemove={()=>setFiles(current=>current.filter((_,i)=>i!==index))}/>)}</div>}
           {recording&&<div className="mb-2 flex items-center gap-2 rounded-xl border border-rose-300/15 bg-rose-400/10 px-3 py-2 text-xs text-rose-100"><span className="h-2 w-2 animate-pulse rounded-full bg-rose-300"/><span>Recording your voice…</span><span className="ml-auto flex h-5 items-center gap-[3px]" aria-label="Microphone audio waveform">{Array.from({length:14},(_,index)=><span key={index} className="dictation-wave" style={{animationDelay:(index*35)+"ms"}}/>)}</span><span className="ml-2 text-[10px] text-rose-100/60">Tap mic to finish</span></div>}
           {transcribing&&<div className="mb-2 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-neutral-300"><LoaderCircle size={13} className="animate-spin"/> Detecting language and transcribing speech…</div>}
-            <textarea ref={textareaRef} value={input} onChange={event=>setInput(event.target.value)} onKeyDown={handleKeyDown} aria-label="Message Tutor" placeholder="Message Tutor" enterKeyHint="send" autoComplete="off" autoCorrect="on" spellCheck rows={1} className="tutor-input max-h-44 min-h-11 w-full resize-none bg-transparent px-3 py-3 text-sm leading-6 text-neutral-100 outline-none placeholder:text-neutral-500"/>
+            <textarea ref={textareaRef} value={input} onChange={event=>setInput(event.target.value)} onKeyDown={handleKeyDown} aria-label="Message Tutor" placeholder={imageMode?"Describe the image you want Tutor to create…":"Message Tutor"} enterKeyHint="send" autoComplete="off" autoCorrect="on" spellCheck rows={1} className="tutor-input max-h-44 min-h-11 w-full resize-none bg-transparent px-3 py-3 text-sm leading-6 text-neutral-100 outline-none placeholder:text-neutral-500"/>
             <div className="tutor-composer-toolbar flex items-center justify-between px-1 pb-0.5">
               <div className="flex min-w-0 flex-wrap items-center gap-1">
                 <div className="relative">
@@ -670,7 +715,8 @@ export default function TutorChat({initialConversationId}:{initialConversationId
                   </div>}
                 </div>
                 <div className="relative">
-                  <button onClick={()=>setToolsMenuOpen(value=>!value)} aria-expanded={toolsMenuOpen} aria-label="Chat tools" title="Chat tools" className={"flex h-9 w-9 items-center justify-center rounded-full transition "+(thinkingEnabled||webSearchEnabled?"bg-white/10 text-white":"text-neutral-400 hover:bg-white/[0.08] hover:text-white")}><Settings2 size={17}/></button>
+                  <button onClick={()=>setImageMode(value=>!value)} disabled={busy} aria-pressed={imageMode} aria-label="Generate image" title="Generate image" className={"flex h-9 w-9 items-center justify-center rounded-full transition "+(imageMode?"bg-sky-300/15 text-sky-200":"text-neutral-400 hover:bg-white/[0.08] hover:text-white")}><ImagePlus size={17}/></button>
+                <button onClick={()=>setToolsMenuOpen(value=>!value)} aria-expanded={toolsMenuOpen} aria-label="Chat tools" title="Chat tools" className={"flex h-9 w-9 items-center justify-center rounded-full transition "+(thinkingEnabled||webSearchEnabled?"bg-white/10 text-white":"text-neutral-400 hover:bg-white/[0.08] hover:text-white")}><Settings2 size={17}/></button>
                   {toolsMenuOpen&&<div className="tutor-scroll-popup absolute bottom-11 left-0 z-40 w-[min(17rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-white/10 bg-[#1b212b] p-2 shadow-2xl">
                     <p className="px-3 py-2 text-[10px] font-semibold uppercase tracking-[.16em] text-neutral-500">Tools · Off by default</p>
                     <button onClick={()=>setThinkingEnabled(value=>!value)} aria-pressed={thinkingEnabled} className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-3 text-left transition hover:bg-white/[0.06]">

@@ -967,3 +967,28 @@ html[data-theme="light"] .live-voice-surface .live-transcript .message-content{c
     --ui-focus:rgba(62,112,181,.65);--ui-shadow:0 18px 48px rgba(39,59,89,.13);
   }
 }
+
+/* Sidebar control remains reachable in the desktop collapsed rail. */
+@media(min-width:1024px){
+  .tutor-sidebar-shell[data-collapsed="true"]{width:56px!important;min-width:56px!important;flex-basis:56px!important;overflow:hidden}
+  .tutor-sidebar-shell[data-collapsed="true"] .tutor-sidebar-brand-label,
+  .tutor-sidebar-shell[data-collapsed="true"] .tutor-new-chat-wrap,
+  .tutor-sidebar-shell[data-collapsed="true"] .tutor-history-panel,
+  .tutor-sidebar-shell[data-collapsed="true"] .tutor-sidebar-profile{display:none!important}
+  .tutor-sidebar-shell[data-collapsed="true"] .tutor-sidebar-top{justify-content:center;padding-inline:5px}
+  .tutor-sidebar-shell[data-collapsed="true"] .tutor-sidebar-brand{display:none}
+  .tutor-sidebar-shell[data-collapsed="true"] .tutor-sidebar-top>button{margin-inline:auto}
+}
+.tutor-mobile-sidebar-toggle{display:inline-flex}
+@media(min-width:1024px){.tutor-mobile-sidebar-toggle{display:none}}
+.tutor-code-block{background:#0b1220!important;border-color:rgba(148,163,184,.2)!important}
+.tutor-code-header{background:#111b2c!important;color:#a8b8d0}
+.tutor-code-block .message-code-frame{background:transparent!important;color:#dbe7fb!important}
+.tutor-code-block .message-code-frame code{font-family:"JetBrains Mono","Cascadia Code","Fira Code",ui-monospace,monospace;font-variant-ligatures:contextual}
+html[data-theme="light"] .tutor-code-block{background:#111827!important;border-color:#29374b!important}
+html[data-theme="light"] .tutor-code-header{background:#1a2638!important;color:#c3d0e4!important}
+html[data-theme="light"] .tutor-code-block .message-code-frame{background:transparent!important;color:#e2e8f0!important}
+.tutor-generated-image{background:var(--ui-panel);box-shadow:var(--ui-shadow)}
+.tutor-generated-image img{max-height:900px;object-fit:contain;background:#111}
+.tutor-image-watermark{font-family:Inter,ui-sans-serif,system-ui,sans-serif;text-shadow:0 1px 4px rgba(0,0,0,.75)}
+@media(prefers-reduced-motion:reduce){.tutor-generated-image{scroll-behavior:auto}}

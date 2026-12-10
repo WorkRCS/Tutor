@@ -1,5 +1,5 @@
 import "server-only";
-import {MongoClient,type Db,type Collection,type Document} from "mongodb";
+import {MongoClient,GridFSBucket,ObjectId,type Db,type Collection,type Document} from "mongodb";
 import {env,requireEnv} from "@/lib/config/env";
 import type {ChatMessage} from "@/lib/types";
 interface ConversationDocument extends Document {
@@ -62,4 +62,22 @@ export async function deleteConversation(id:string){
 }
 export async function listConversations(limit=40){
   return (await conversationsCollection()).find({}, {projection:{id:1,title:1,createdAt:1,updatedAt:1}}).sort({updatedAt:-1}).limit(limit).toArray();
+}
+export async function saveGeneratedImage(input:{bytes:Buffer;filename:string;contentType:string;metadata:Record<string,unknown>}){
+  const bucket=new GridFSBucket(await getDatabase(),{bucketName:"generated_images"});
+  const id=new ObjectId();
+  await new Promise<void>((resolve,reject)=>{
+    const stream=bucket.openUploadStreamWithId(id,input.filename,{contentType:input.contentType,metadata:input.metadata});
+    stream.once("finish",()=>resolve());stream.once("error",reject);stream.end(input.bytes);
+  });
+  return id.toHexString();
+}
+export async function readGeneratedImage(id:string){
+  if(!ObjectId.isValid(id))return null;
+  const db=await getDatabase();const bucket=new GridFSBucket(db,{bucketName:"generated_images"});
+  const file=await db.collection("generated_images.files").findOne({_id:new ObjectId(id)});
+  if(!file)return null;
+  const chunks:Buffer[]=[];
+  for await(const chunk of bucket.openDownloadStream(new ObjectId(id)))chunks.push(Buffer.from(chunk));
+  return {bytes:Buffer.concat(chunks),contentType:String(file.contentType??"image/png"),filename:String(file.filename??"tutor-image.png"),metadata:file.metadata??{}};
 }
