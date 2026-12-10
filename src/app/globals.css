@@ -1333,3 +1333,12 @@ html[data-theme="light"] .tutor-assistant-response .hljs-title,
 html[data-theme="light"] .tutor-assistant-response .hljs-section{color:#285ea6!important}
 html[data-theme="light"] .tutor-assistant-response .hljs-type,
 html[data-theme="light"] .tutor-assistant-response .hljs-built_in{color:#9a435b!important}
+
+
+/* Active mode chips follow the app's explicit theme selection, not OS preference. */
+.tutor-mode-chip-image{color:#1d4ed8!important}
+.tutor-mode-chip-thinking{color:#6d28d9!important}
+.tutor-mode-chip-search{color:#047857!important}
+html[data-theme="dark"] .tutor-mode-chip-image{color:#bfdbfe!important}
+html[data-theme="dark"] .tutor-mode-chip-thinking{color:#ddd6fe!important}
+html[data-theme="dark"] .tutor-mode-chip-search{color:#a7f3d0!important}
