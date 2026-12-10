@@ -54,7 +54,7 @@ async function tavilyPost<T>(endpoint:"crawl"|"research",body:Record<string,unkn
 }
 
 function isPrivateHost(hostname:string):boolean{
-  const host=hostname.toLowerCase().replace(/^\\[|\\]$/g,"");
+  const host=hostname.toLowerCase().replace(/^\[|\]$/g,"");
   if(host==="localhost"||host.endsWith(".localhost")||host.endsWith(".local")||host.endsWith(".internal"))return true;
   const version=isIP(host);
   if(version===4){
@@ -68,10 +68,9 @@ function isPrivateHost(hostname:string):boolean{
       ||(a===198&&(b===18||b===19));
   }
   if(version===6){
+    if(host.startsWith("::ffff:"))return isPrivateHost(host.slice(7));
     return host==="::"||host==="::1"||host.startsWith("fc")||host.startsWith("fd")
-      ||/^fe[89ab]/.test(host)||host.startsWith("ff")
-      ||host.startsWith("::ffff:127.")||host.startsWith("::ffff:10.")
-      ||host.startsWith("::ffff:192.168.");
+      ||/^fe[89ab]/.test(host)||host.startsWith("ff");
   }
   return false;
 }
@@ -138,7 +137,7 @@ export async function researchWeb(query:string,options:SearchOptions={}){
     let completed=false;
     const sourceMap=new Map<string,{title:string;url:string}>();
     const processFrame=(frame:string)=>{
-      for(const line of frame.split("\\n")){
+      for(const line of frame.split("\n")){
         if(line.startsWith("event:")&&line.slice(6).trim()==="done"){completed=true;continue;}
         if(!line.startsWith("data:"))continue;
         const raw=line.slice(5).trim();
@@ -166,7 +165,7 @@ export async function researchWeb(query:string,options:SearchOptions={}){
         const part=await reader.read();
         if(part.done)break;
         buffer+=decoder.decode(part.value,{stream:true});
-        const frames=buffer.split(/\\r?\\n\\r?\\n/);
+        const frames=buffer.split(/\r?\n\r?\n/);
         buffer=frames.pop()??"";
         for(const frame of frames)processFrame(frame);
       }

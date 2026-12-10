@@ -1,5 +1,6 @@
 import {NextResponse} from "next/server";
 import {crawlWebsite,extractWebPages,researchWeb,searchWeb,toSources} from "@/lib/core/search-engine";
+import {logTutorError} from "@/lib/core/error-handler";
 
 export const runtime="nodejs";
 export const maxDuration=120;
@@ -8,6 +9,7 @@ type Mode="search"|"extract"|"crawl"|"research";
 function findUrl(value:string){return value.split(" ").find(part=>part.startsWith("https://")||part.startsWith("http://"))?.replace(/[.,;]+$/,"")??"";}
 
 export async function POST(request:Request){
+  const diagnosticId=crypto.randomUUID().slice(0,8);
   try{
     const body=await request.json() as {query?:string;mode?:Mode;url?:string;incognito?:boolean};
     const query=String(body.query??"").trim().slice(0,1000);
@@ -41,7 +43,8 @@ export async function POST(request:Request){
     const research=await researchWeb(query,{cache:useCache});
     const sources=toSources(research.sources);
     return NextResponse.json({mode,query,report:research.content,sources},{headers:{"Cache-Control":"no-store"}});
-  }catch{
-    return NextResponse.json({error:"Tutor could not complete the requested web operation."},{status:503,headers:{"Cache-Control":"no-store"}});
+  }catch(error){
+    logTutorError(diagnosticId,"Live web operation",error);
+    return NextResponse.json({error:"Tutor could not complete the requested web operation.",diagnosticId},{status:503,headers:{"Cache-Control":"no-store"}});
   }
 }

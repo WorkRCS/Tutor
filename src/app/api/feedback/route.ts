@@ -1,9 +1,11 @@
 import {NextResponse} from "next/server";
 import {getDatabase} from "@/lib/db/mongodb";
+import {logTutorError} from "@/lib/core/error-handler";
 
 export const runtime="nodejs";
 
 export async function POST(request:Request){
+  const diagnosticId=crypto.randomUUID().slice(0,8);
   try{
     const body=await request.json() as {conversationId?:string;messageId?:string;rating?:unknown};
     const conversationId=String(body.conversationId??"");
@@ -16,7 +18,8 @@ export async function POST(request:Request){
     if(rating===null)await collection.deleteOne({conversationId,messageId});
     else await collection.updateOne({conversationId,messageId},{$set:{conversationId,messageId,rating,updatedAt:new Date()}},{upsert:true});
     return NextResponse.json({ok:true});
-  }catch{
-    return NextResponse.json({error:"Feedback could not be saved."},{status:503});
+  }catch(error){
+    logTutorError(diagnosticId,"save feedback",error);
+    return NextResponse.json({error:"Feedback could not be saved.",diagnosticId},{status:503});
   }
 }

@@ -1,10 +1,12 @@
 import {NextResponse} from "next/server";
 import {appendConversationMessage,loadConversation} from "@/lib/db/mongodb";
 import type {ChatAttachment,ChatMessage,ChatRole} from "@/lib/types";
+import {logTutorError} from "@/lib/core/error-handler";
 
 export const runtime="nodejs";
 
 export async function POST(request:Request){
+  const diagnosticId=crypto.randomUUID().slice(0,8);
   try{
     const body=await request.json() as {
       conversationId?:string;
@@ -33,7 +35,8 @@ export async function POST(request:Request){
     const title=existing?.title||(role==="user"?content.slice(0,72):"Live conversation");
     await appendConversationMessage(conversationId,title,message);
     return NextResponse.json({ok:true,saved:true,conversationId,messageId:message.id},{headers:{"Cache-Control":"no-store"}});
-  }catch{
-    return NextResponse.json({error:"Tutor could not save this transcript. Check the conversation settings."},{status:503});
+  }catch(error){
+    logTutorError(diagnosticId,"save Live transcript",error);
+    return NextResponse.json({error:"Tutor could not save this transcript. Check the conversation settings.",diagnosticId},{status:503});
   }
 }

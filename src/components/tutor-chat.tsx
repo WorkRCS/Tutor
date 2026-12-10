@@ -1,7 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import Image from "next/image";
-import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,ChevronUp,FileSearch,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,PenLine,Plus,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,EyeOff} from "lucide-react";
+import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,ChevronUp,FileSearch,FileText,Globe2,Menu,MessageSquarePlus,Paperclip,PenLine,Plus,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,EyeOff,Smartphone} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import TutorMarkdown from "@/components/tutor-markdown";
 import type {ChatMessage,ChatSource} from "@/lib/types";
@@ -9,6 +9,7 @@ type HistoryItem={id:string;title:string;updatedAt?:string};
 type UiMessage=ChatMessage&{pending?:boolean;stopped?:boolean};
 type Activity={label:string;status:string;kind?:string;detail?:string;id?:string};
 type ThemePreference="system"|"light"|"dark";
+type InstallPromptEvent=Event&{prompt:()=>Promise<void>;userChoice:Promise<{outcome:"accepted"|"dismissed"}>};
 const suggestions=[
   {title:"Explain a complex topic",prompt:"Explain a complex topic in simple terms."},
   {title:"Explore something new",prompt:"Find something interesting happening in technology today."},
@@ -88,6 +89,12 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const [healthLoading,setHealthLoading]=useState(false);
   const [healthChecks,setHealthChecks]=useState<Array<{id:string;label:string;status:"connected"|"missing"|"error"|"optional";message:string}>>([]);
   const [feedback,setFeedback]=useState<Record<string,"up"|"down">>({});
+  const [deleteTarget,setDeleteTarget]=useState<HistoryItem|null>(null);
+  const [deletingId,setDeletingId]=useState("");
+  const [installPrompt,setInstallPrompt]=useState<InstallPromptEvent|null>(null);
+  const [installHelpOpen,setInstallHelpOpen]=useState(false);
+  const [isStandalone,setIsStandalone]=useState(true);
+  const [installPlatform,setInstallPlatform]=useState<"ios"|"android"|"desktop">("desktop");
   const [exportingId,setExportingId]=useState("");
   const [recording,setRecording]=useState(false);
   const [transcribing,setTranscribing]=useState(false);
@@ -101,6 +108,39 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const recordingStreamRef=useRef<MediaStream|null>(null);
   const recordingChunksRef=useRef<Blob[]>([]);
   useEffect(()=>()=>{abortControllerRef.current?.abort();mediaRecorderRef.current?.stop();recordingStreamRef.current?.getTracks().forEach(track=>track.stop());},[]);
+  useEffect(()=>{
+    const displayMode=window.matchMedia("(display-mode: standalone)");
+    const updateStandalone=()=>{
+      const iosStandalone=(navigator as Navigator&{standalone?:boolean}).standalone===true;
+      setIsStandalone(displayMode.matches||iosStandalone);
+    };
+    const onBeforeInstall=(event:Event)=>{
+      event.preventDefault();
+      setInstallPrompt(event as InstallPromptEvent);
+    };
+    const onInstalled=()=>{
+      setIsStandalone(true);
+      setInstallPrompt(null);
+      setInstallHelpOpen(false);
+    };
+    const agent=navigator.userAgent;
+    setInstallPlatform(/iphone|ipad|ipod/i.test(agent)?"ios":/android/i.test(agent)?"android":"desktop");
+    updateStandalone();
+    displayMode.addEventListener("change",updateStandalone);
+    window.addEventListener("beforeinstallprompt",onBeforeInstall as EventListener);
+    window.addEventListener("appinstalled",onInstalled);
+    return()=>{
+      displayMode.removeEventListener("change",updateStandalone);
+      window.removeEventListener("beforeinstallprompt",onBeforeInstall as EventListener);
+      window.removeEventListener("appinstalled",onInstalled);
+    };
+  },[]);
+  useEffect(()=>{
+    const element=textareaRef.current;
+    if(!element)return;
+    element.style.height="auto";
+    element.style.height=Math.min(element.scrollHeight,180)+"px";
+  },[input]);
   const refreshHistory=useCallback(async()=>{
     try{const response=await fetch("/api/conversations");if(response.ok)setHistory(await response.json());}catch{}
   },[]);
@@ -172,31 +212,32 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     return ()=>{active=false;};
   },[]);
   useEffect(()=>{
-    const element=scrollRef.current;
-    if(!element||!shouldStickToBottom.current)return;
-    const frame=requestAnimationFrame(()=>{
-      if(!shouldStickToBottom.current||!scrollRef.current)return;
-      scrollRef.current.scrollTop=scrollRef.current.scrollHeight;
-      requestAnimationFrame(()=>{
-        if(shouldStickToBottom.current&&scrollRef.current)scrollRef.current.scrollTop=scrollRef.current.scrollHeight;
-      });
-    });
-    return()=>cancelAnimationFrame(frame);
-  },[messages,activity,activitySteps,writingAnswer]);
-  useEffect(()=>{
     const content=messageContentRef.current;
     const scroll=scrollRef.current;
     if(!content||!scroll||typeof ResizeObserver==="undefined")return;
+    let frame:number|null=null;
     const observer=new ResizeObserver(()=>{
-      if(shouldStickToBottom.current)scroll.scrollTop=scroll.scrollHeight;
+      if(!shouldStickToBottom.current||frame!==null)return;
+      frame=requestAnimationFrame(()=>{
+        frame=null;
+        if(shouldStickToBottom.current)scroll.scrollTop=scroll.scrollHeight;
+      });
     });
     observer.observe(content);
-    return()=>observer.disconnect();
+    return()=>{
+      observer.disconnect();
+      if(frame!==null)cancelAnimationFrame(frame);
+    };
   },[]);
   useEffect(()=>{
     const handler=(event:KeyboardEvent)=>{
       if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="k"){event.preventDefault();textareaRef.current?.focus();}
-      if(event.key==="Escape")setSidebarOpen(false);
+      if(event.key==="Escape"){
+        setSidebarOpen(false);
+        setDeleteTarget(null);
+        setInstallHelpOpen(false);
+        setSettingsOpen(false);
+      }
     };
     window.addEventListener("keydown",handler);
     return ()=>window.removeEventListener("keydown",handler);
@@ -371,14 +412,38 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       const data=await response.json();syncConversationUrl(id);shouldStickToBottom.current=true;setIncognito(false);setConversationId(id);setMessages(data.messages??[]);setActivity(null);setActivitySteps([]);setWritingAnswer(false);setActivityOpen(false);setSidebarOpen(false);
     }catch{setNotice("Conversation couldn't be opened. Check the database connection.");}
   };
-  const deleteConversation=async(id:string)=>{
-    if(!window.confirm("Delete this conversation permanently?"))return;
+  const deleteConversation=(item:HistoryItem)=>{
+    if(busy){setNotice("Stop the current response before deleting a conversation.");return;}
+    setDeleteTarget(item);
+  };
+  const confirmDeleteConversation=async()=>{
+    const target=deleteTarget;
+    if(!target||deletingId)return;
+    setDeletingId(target.id);
     try{
-      const response=await fetch("/api/conversations/"+encodeURIComponent(id),{method:"DELETE"});
+      const response=await fetch("/api/conversations/"+encodeURIComponent(target.id),{method:"DELETE"});
       if(!response.ok)throw new Error("Delete request failed");
-      setHistory(current=>current.filter(item=>item.id!==id));
-      if(conversationId===id)newChat(false);
-    }catch{setNotice("This conversation could not be deleted. Please try again.");}
+      setHistory(current=>current.filter(item=>item.id!==target.id));
+      if(conversationId===target.id)newChat(false);
+      setDeleteTarget(null);
+    }catch{
+      setNotice("This conversation could not be deleted. Please try again.");
+    }finally{
+      setDeletingId("");
+    }
+  };
+  const installApp=async()=>{
+    const prompt=installPrompt;
+    if(!prompt){setInstallHelpOpen(true);return;}
+    try{
+      await prompt.prompt();
+      const choice=await prompt.userChoice;
+      if(choice.outcome==="accepted")setNotice("Tutor is being installed. Open it from your Home Screen or app launcher.");
+    }catch{
+      setInstallHelpOpen(true);
+    }finally{
+      setInstallPrompt(null);
+    }
   };
   const sendMessage=async(override?:string)=>{
     const text=(override??input).trim();
@@ -468,9 +533,9 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     setFiles(next);setNotice("");
   };
   const handleKeyDown=(event:ReactKeyboardEvent<HTMLTextAreaElement>)=>{
-    if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();void sendMessage();}
+    if(event.key==="Enter"&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();void sendMessage();}
   };
-  return <main className="tutor-app flex h-[100dvh] min-w-0 overflow-hidden bg-[#101010] text-neutral-100" data-theme={theme} data-density={compactMode?"compact":"comfortable"} data-reduced-motion={reduceMotion}>
+  return <main className="tutor-app flex h-[100svh] min-w-0 overflow-hidden bg-[#101010] text-neutral-100" data-theme={theme} data-density={compactMode?"compact":"comfortable"} data-reduced-motion={reduceMotion}>
     {sidebarOpen&&<button className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={()=>setSidebarOpen(false)} aria-label="Close menu"/>}
     <aside className={"tutor-sidebar fixed inset-y-0 left-0 z-40 flex w-[min(86vw,320px)] shrink-0 flex-col overflow-hidden border-r border-white/[0.07] bg-[#151515] transition-transform lg:static lg:w-[278px] lg:translate-x-0 "+(sidebarOpen?"translate-x-0 lg:w-[278px] lg:translate-x-0":"-translate-x-full lg:w-0 lg:-translate-x-full lg:border-r-0")}>
       <div className="flex h-16 items-center justify-between px-4">
@@ -482,7 +547,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       <div className="mt-6 flex min-h-0 flex-1 flex-col px-3">
         <button onClick={()=>setHistoryOpen(value=>!value)} className="flex items-center justify-between px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-neutral-500"><span>Recent chats</span>{historyOpen?<ChevronDown size={13}/>:<ChevronRight size={13}/>}</button>
         {historyOpen&&<div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
-          {history.map(item=><div key={item.id} className={"group flex min-w-0 items-center rounded-lg transition hover:bg-white/[0.06] "+(conversationId===item.id?"bg-white/[0.07] text-white":"text-neutral-400")}><button onClick={()=>void openConversation(item.id)} className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5 text-left text-xs"><MessageSquarePlus size={14} className="shrink-0 opacity-60"/><span className="truncate">{item.title||"New chat"}</span></button><button onClick={()=>void deleteConversation(item.id)} className="mr-1 rounded-md p-1.5 text-neutral-500 opacity-100 transition hover:bg-rose-400/10 hover:text-rose-300 sm:opacity-0 sm:group-hover:opacity-100" aria-label={"Delete "+item.title} title="Delete conversation"><Trash2 size={13}/></button></div>)}
+          {history.map(item=><div key={item.id} className={"group flex min-w-0 items-center rounded-lg transition hover:bg-white/[0.06] "+(conversationId===item.id?"bg-white/[0.07] text-white":"text-neutral-400")}><button onClick={()=>void openConversation(item.id)} className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5 text-left text-xs"><MessageSquarePlus size={14} className="shrink-0 opacity-60"/><span className="truncate">{item.title||"New chat"}</span></button><button onClick={()=>deleteConversation(item)} disabled={busy} className="mr-1 rounded-md p-1.5 text-neutral-500 opacity-100 transition hover:bg-rose-400/10 hover:text-rose-300 disabled:cursor-not-allowed disabled:opacity-30 sm:opacity-0 sm:group-hover:opacity-100" aria-label={"Delete "+item.title} title="Delete conversation"><Trash2 size={13}/></button></div>)}
           {!history.length&&<p className="px-3 py-3 text-xs text-neutral-600">Your conversations will appear here.</p>}
         </div>}
       </div>
@@ -491,7 +556,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     <section className="relative flex min-w-0 flex-1 flex-col">
       <header className="tutor-header flex h-14 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 sm:px-5">
         <div className="flex items-center gap-2"><button onClick={()=>setSidebarOpen(value=>!value)} className="tutor-icon-button rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06]" aria-label={sidebarOpen?"Collapse sidebar":"Expand sidebar"} title={sidebarOpen?"Collapse sidebar":"Expand sidebar"}><Menu size={18}/></button><span className="text-sm font-medium text-neutral-200">Tutor</span>{incognito&&<span className="ml-1 flex items-center gap-1.5 rounded-full border border-white/10 px-2 py-1 text-[10px] text-neutral-300"><EyeOff size={11}/> Private</span>}</div>
-        <div className="flex items-center gap-1"><button onClick={toggleIncognito} className={"rounded-lg p-2 transition "+(incognito?"bg-white/10 text-white":"text-neutral-400 hover:bg-white/[0.06] hover:text-white")} aria-label={incognito?"Exit private chat":"Start private chat"} title={incognito?"Exit private chat":"New private chat"}><EyeOff size={17}/></button><button onClick={()=>newChat(incognito)} className="rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06]" aria-label="New chat" title="New chat"><Plus size={18}/></button></div>
+        <div className="flex items-center gap-1">{!isStandalone&&<button onClick={()=>void installApp()} className="rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06] hover:text-white" aria-label="Install Tutor app" title="Install Tutor app"><Smartphone size={17}/></button>}<button onClick={toggleIncognito} className={"rounded-lg p-2 transition "+(incognito?"bg-white/10 text-white":"text-neutral-400 hover:bg-white/[0.06] hover:text-white")} aria-label={incognito?"Exit private chat":"Start private chat"} title={incognito?"Exit private chat":"New private chat"}><EyeOff size={17}/></button><button onClick={()=>newChat(incognito)} className="rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06]" aria-label="New chat" title="New chat"><Plus size={18}/></button></div>
       </header>
       <div className="chat-scroll min-h-0 flex-1 overflow-y-auto" ref={scrollRef} onScroll={event=>{const element=event.currentTarget;shouldStickToBottom.current=element.scrollHeight-element.scrollTop-element.clientHeight<120;}}>
         <div ref={messageContentRef} className={"mx-auto w-full max-w-3xl px-4 sm:px-6 "+(messages.length?"pb-10 pt-7":"flex min-h-full flex-col justify-center pb-20 pt-10")}>
@@ -548,7 +613,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
           {files.length>0&&<div className="mb-2 grid grid-cols-1 gap-2 sm:grid-cols-2">{files.map((file,index)=><FilePreview key={file.name+"-"+file.lastModified+"-"+index} file={file} uploading={busy} onRemove={()=>setFiles(current=>current.filter((_,i)=>i!==index))}/>)}</div>}
           {recording&&<div className="mb-2 flex items-center gap-2 rounded-xl border border-rose-300/15 bg-rose-400/10 px-3 py-2 text-xs text-rose-100"><span className="h-2 w-2 animate-pulse rounded-full bg-rose-300"/><span>Recording your voice…</span><span className="ml-auto flex h-5 items-center gap-[3px]" aria-label="Microphone audio waveform">{Array.from({length:14},(_,index)=><span key={index} className="dictation-wave" style={{animationDelay:(index*35)+"ms"}}/>)}</span><span className="ml-2 text-[10px] text-rose-100/60">Tap mic to finish</span></div>}
           {transcribing&&<div className="mb-2 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-neutral-300"><LoaderCircle size={13} className="animate-spin"/> Detecting language and transcribing speech…</div>}
-            <textarea ref={textareaRef} value={input} onChange={event=>setInput(event.target.value)} onKeyDown={handleKeyDown} onInput={event=>{const target=event.currentTarget;target.style.height="auto";target.style.height=Math.min(target.scrollHeight,180)+"px";}} placeholder="Message Tutor" rows={1} className="tutor-input max-h-44 min-h-11 w-full resize-none bg-transparent px-3 py-3 text-sm leading-6 text-neutral-100 outline-none placeholder:text-neutral-500"/>
+            <textarea ref={textareaRef} value={input} onChange={event=>setInput(event.target.value)} onKeyDown={handleKeyDown} aria-label="Message Tutor" autoComplete="off" autoCorrect="on" spellCheck rows={1} className="tutor-input max-h-44 min-h-11 w-full resize-none bg-transparent px-3 py-3 text-sm leading-6 text-neutral-100 outline-none placeholder:text-neutral-500"/>
             <div className="flex items-center justify-between px-1 pb-0.5">
               <div className="flex min-w-0 flex-wrap items-center gap-1">
                 <div className="relative">
@@ -583,6 +648,28 @@ export default function TutorChat({initialConversationId}:{initialConversationId
         </div>
       </div>
     </section>
+    {deleteTarget&&<div className="tutor-dialog-backdrop fixed inset-0 z-[80] flex items-center justify-center p-4" onClick={()=>{if(!deletingId)setDeleteTarget(null);}}>
+      <section role="alertdialog" aria-modal="true" aria-labelledby="tutor-delete-title" aria-describedby="tutor-delete-description" className="tutor-dialog w-full max-w-sm rounded-3xl p-5 sm:p-6" onClick={event=>event.stopPropagation()}>
+        <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl border border-rose-300/15 bg-rose-400/10 text-rose-200"><Trash2 size={19}/></div>
+        <h2 id="tutor-delete-title" className="text-base font-semibold tracking-tight">Delete this conversation?</h2>
+        <p id="tutor-delete-description" className="mt-2 break-words text-sm leading-6 text-neutral-400">“{deleteTarget.title||"New chat"}” will be permanently removed from your chat history. This cannot be undone.</p>
+        <div className="mt-6 flex gap-2">
+          <button onClick={()=>setDeleteTarget(null)} disabled={!!deletingId} className="flex-1 rounded-xl border border-white/10 px-4 py-2.5 text-sm font-medium text-neutral-300 transition hover:bg-white/[0.06] disabled:opacity-40">Cancel</button>
+          <button onClick={()=>void confirmDeleteConversation()} disabled={!!deletingId} className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-rose-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-400 disabled:opacity-60">{deletingId?<LoaderCircle size={15} className="animate-spin"/>:<Trash2 size={15}/>} {deletingId?"Deleting…":"Delete chat"}</button>
+        </div>
+      </section>
+    </div>}
+    {installHelpOpen&&<div className="tutor-dialog-backdrop fixed inset-0 z-[70] flex items-center justify-center p-4" onClick={()=>setInstallHelpOpen(false)}>
+      <section role="dialog" aria-modal="true" aria-labelledby="tutor-install-title" className="tutor-dialog w-full max-w-sm rounded-3xl p-5 sm:p-6" onClick={event=>event.stopPropagation()}>
+        <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.06] text-neutral-100"><Smartphone size={20}/></div>
+        <h2 id="tutor-install-title" className="text-base font-semibold tracking-tight">Open Tutor like an app</h2>
+        <p className="mt-2 text-sm leading-6 text-neutral-400">A normal browser tab always keeps its address bar. Add Tutor to your Home Screen or install it to open in a separate app window.</p>
+        {installPlatform==="ios"
+          ?<ol className="mt-4 list-decimal space-y-2 pl-5 text-sm leading-6 text-neutral-300"><li>Open this page in Safari.</li><li>Tap the Share button.</li><li>Choose “Add to Home Screen”, then tap Add.</li></ol>
+          :<ol className="mt-4 list-decimal space-y-2 pl-5 text-sm leading-6 text-neutral-300"><li>Open the browser menu (⋮).</li><li>Choose “Install app” or “Add to Home screen”.</li><li>Launch Tutor from your app launcher or Home Screen.</li></ol>}
+        <button onClick={()=>setInstallHelpOpen(false)} className="mt-6 w-full rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-neutral-200">Got it</button>
+      </section>
+    </div>}
     {settingsOpen&&<div className="tutor-dialog-backdrop fixed inset-0 z-[60] flex items-center justify-center p-4" onClick={()=>setSettingsOpen(false)}>
       <section role="dialog" aria-modal="true" aria-labelledby="tutor-settings-title" className="tutor-dialog max-h-[min(90dvh,800px)] w-full max-w-md overflow-y-auto rounded-3xl p-5 sm:p-6" onClick={event=>event.stopPropagation()}>
         <div className="mb-5 flex items-start justify-between">

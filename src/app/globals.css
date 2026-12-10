@@ -27,7 +27,7 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 *{scrollbar-width:thin;scrollbar-color:rgba(140,150,165,.32) transparent}
 .chat-scroll{scrollbar-gutter:stable;overscroll-behavior:contain}
 .tutor-app{
-  position:relative;isolation:isolate;
+  position:relative;isolation:isolate;height:100vh;height:100svh;min-height:0;
   background:
     radial-gradient(ellipse at 50% -18%,rgba(94,123,177,.16),transparent 48%),
     radial-gradient(ellipse at 96% 90%,rgba(82,103,133,.08),transparent 38%),
@@ -435,3 +435,39 @@ html[data-theme="light"] .tutor-app [class*="bg-black/"]{background-color:rgba(3
 .tutor-workflow button:focus-visible{outline-offset:-3px}
 html[data-theme="light"] .tutor-workflow{box-shadow:0 10px 28px rgba(36,53,79,.07)}
 html[data-theme="light"] .tutor-workflow li+li{border-color:rgba(31,48,73,.09)}
+
+/* Stable viewport and predictable layout on mobile browser chrome changes. */
+html,body{width:100%;overflow:hidden}
+.tutor-app{width:100%;max-width:100vw;min-height:0}
+.chat-scroll{scroll-behavior:auto;overflow-anchor:none}
+.tutor-message-stack>article{min-width:0;contain:layout style}
+.tutor-composer{position:relative;isolation:isolate;overflow:visible}
+.tutor-composer .tutor-input{
+  display:block;min-height:44px;max-height:min(180px,30svh);
+  overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  padding-block:11px;line-height:1.6;
+}
+.tutor-composer .tutor-input:focus{outline:none}
+.tutor-diagram{min-height:156px;contain:layout paint}
+.tutor-diagram svg{max-width:100%;height:auto}
+.tutor-chart{min-height:190px;contain:layout paint}
+.message-content{font-kerning:normal;text-wrap:pretty}
+.message-content h1,.message-content h2,.message-content h3{line-height:1.35;text-wrap:balance}
+.message-content hr{margin:1.5rem 0;border-color:rgba(148,163,184,.2)}
+.message-content blockquote{margin:1rem 0;border-radius:0 .75rem .75rem 0;background:rgba(148,163,184,.06);padding:.75rem 1rem}
+.message-content pre{max-width:100%;white-space:pre;tab-size:2}
+.message-content img,.message-content video,.message-content svg{max-width:100%}
+.message-content table{min-width:100%;width:max-content;max-width:100%;border-collapse:separate;border-spacing:0}
+.message-content th,.message-content td{vertical-align:top}
+.tutor-dialog{max-height:min(88svh,760px);overflow-y:auto;overscroll-behavior:contain}
+@media(max-width:640px){
+  .tutor-app{height:100vh;height:100svh}
+  .tutor-header{flex:0 0 auto}
+  .tutor-composer{border-radius:22px!important}
+  .tutor-composer .tutor-input{font-size:16px;max-height:26svh;padding-inline:.7rem}
+  .tutor-dialog-backdrop{align-items:flex-end;padding:12px;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+  .tutor-dialog{border-radius:24px!important;max-height:82svh;padding:20px}
+}
+@media(prefers-reduced-motion:reduce){
+  .tutor-app *, .tutor-app *::before, .tutor-app *::after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important}
+}

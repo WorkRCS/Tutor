@@ -22,8 +22,9 @@ function retryable(error:unknown){
   const status=Number((error as {status?:number;statusCode?:number}|null)?.status
     ??(error as {statusCode?:number}|null)?.statusCode??0);
   const message=error instanceof Error?error.message.toLowerCase():"";
-  return status!==401&&([400,403,404,408,409,429,500,502,503,504].includes(status)
-    ||/model.*(not found|unavailable|unsupported)|overloaded|rate.?limit|resource exhausted/.test(message));
+  if([400,401,403].includes(status)||/invalid api key|unauthorized|permission denied/.test(message))return false;
+  return [404,408,409,429,500,502,503,504].includes(status)
+    ||/model.*(not found|unavailable|unsupported)|overloaded|rate.?limit|resource exhausted/.test(message);
 }
 async function geminiGenerateModels(){
   if(geminiGenerateCache&&geminiGenerateCache.expiresAt>Date.now())return geminiGenerateCache.models;

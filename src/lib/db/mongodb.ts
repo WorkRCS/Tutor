@@ -14,10 +14,22 @@ let productionClientPromise:Promise<MongoClient>|undefined;
 function getClientPromise(){
   const uri=requireEnv(env.mongodbUri,"MONGODB_URI");
   if(process.env.NODE_ENV==="development"){
-    if(!global._tutorMongoPromise)global._tutorMongoPromise=new MongoClient(uri,{serverSelectionTimeoutMS:5000,connectTimeoutMS:5000}).connect();
+    if(!global._tutorMongoPromise){
+      const promise=new MongoClient(uri,{serverSelectionTimeoutMS:5000,connectTimeoutMS:5000}).connect();
+      global._tutorMongoPromise=promise;
+      void promise.catch(()=>{
+        if(global._tutorMongoPromise===promise)global._tutorMongoPromise=undefined;
+      });
+    }
     return global._tutorMongoPromise;
   }
-  if(!productionClientPromise)productionClientPromise=new MongoClient(uri,{serverSelectionTimeoutMS:5000,connectTimeoutMS:5000}).connect();
+  if(!productionClientPromise){
+    const promise=new MongoClient(uri,{serverSelectionTimeoutMS:5000,connectTimeoutMS:5000}).connect();
+    productionClientPromise=promise;
+    void promise.catch(()=>{
+      if(productionClientPromise===promise)productionClientPromise=undefined;
+    });
+  }
   return productionClientPromise;
 }
 export async function getDatabase():Promise<Db>{const client=await getClientPromise();return client.db(env.mongodbDbName);}
