@@ -34,8 +34,8 @@ export async function POST(request:Request){
             ...(!preview&&!incognito?{
               sessionResumption:{},
               contextWindowCompression:{
-                triggerTokens:80000,
-                slidingWindow:{targetTokens:40000}
+                triggerTokens:"80000",
+                slidingWindow:{targetTokens:"40000"}
               }
             }:{}),
             systemInstruction,
