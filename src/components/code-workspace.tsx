@@ -119,7 +119,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
   try{
    await localRunnerRequest("/health");setRunnerConnected(true);
    const sessionId=await syncRunnerWorkspace(virtualChanges(files,ops));
-   setRunnerNotice("Installing dependencies in the temporary sandbox…");const install=await localRunnerRequest("/install",{sessionId});setRunnerLogs(current=>[...current,String(install.output??"")]);if(install.ok!==true)throw new Error("Dependency installation failed. See Terminal tab.");setRunnerInstalled(true);
+   setRunnerNotice("Installing dependencies in the temporary sandbox…");const install=await localRunnerRequest("/install",{sessionId});setRunnerLogs(current=>[...current,String(install.output??"")]);if(install.ok!==true)throw new Error("Dependency installation failed. See Terminal tab.");
    const result=await localRunnerRequest("/preview/start",{sessionId});
    if(result.ok!==true)throw new Error(String(result.error??"The preview server did not start."));
    const url=String(result.url??"");setPreviewUrl(url);setRightTab("browser");setRunnerNotice("Preview is running from the isolated local test copy.");setRunnerConnected(true);
