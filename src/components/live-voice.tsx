@@ -720,6 +720,61 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
 
     reconnectRef.current=(reason)=>{void resumeSession(reason);};
 
+    const scheduleMicrophoneRecovery=()=>{
+      if(connectionId!==connectionGenerationRef.current||intentionalCloseRef.current||microphoneReconnectInFlightRef.current)return;
+      if(microphoneReconnectTimerRef.current)clearTimeout(microphoneReconnectTimerRef.current);
+      setNotice("Microphone connection interrupted. Restoring audio input…");
+      microphoneReconnectTimerRef.current=setTimeout(()=>{
+        microphoneReconnectTimerRef.current=null;
+        void restoreMicrophone();
+      },900);
+    };
+
+    const watchMicrophoneTracks=(stream:MediaStream)=>{
+      stream.getAudioTracks().forEach(track=>track.addEventListener("ended",scheduleMicrophoneRecovery,{once:true}));
+    };
+
+    const restoreMicrophone=async()=>{
+      if(connectionId!==connectionGenerationRef.current||intentionalCloseRef.current||microphoneReconnectInFlightRef.current)return;
+      microphoneReconnectInFlightRef.current=true;
+      try{
+        const freshStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+        if(connectionId!==connectionGenerationRef.current||intentionalCloseRef.current){
+          freshStream.getTracks().forEach(track=>track.stop());
+          return;
+        }
+        const context=contextRef.current;
+        const processor=processorRef.current;
+        const analyser=inputAnalyserRef.current;
+        if(!context||context.state==="closed"||!processor||!analyser)throw new Error("Audio input pipeline is not ready.");
+        if(context.state==="suspended")await context.resume();
+        const freshSource=context.createMediaStreamSource(freshStream);
+        freshSource.connect(analyser);
+        freshSource.connect(processor);
+        const previousSource=sourceRef.current;
+        const previousStream=mediaRef.current;
+        sourceRef.current=freshSource;
+        mediaRef.current=freshStream;
+        previousSource?.disconnect();
+        if(previousStream&&previousStream!==freshStream)previousStream.getTracks().forEach(track=>track.stop());
+        watchMicrophoneTracks(freshStream);
+        setMuted(false);mutedRef.current=false;
+        setError("");
+        setNotice("Microphone reconnected. Continue speaking.");
+      }catch{
+        setNotice("Microphone is temporarily unavailable. The live conversation remains open while audio input retries.");
+        if(connectionId===connectionGenerationRef.current&&!intentionalCloseRef.current){
+          if(microphoneReconnectTimerRef.current)clearTimeout(microphoneReconnectTimerRef.current);
+          microphoneReconnectTimerRef.current=setTimeout(()=>{
+            microphoneReconnectTimerRef.current=null;
+            void restoreMicrophone();
+          },3000);
+        }
+      }finally{
+        microphoneReconnectInFlightRef.current=false;
+      }
+    };
+
     try{
       // Resume audio synchronously in the Start conversation click handler.
       // Mobile browsers can reject playback activation after async permission/token requests.
@@ -732,12 +787,7 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
         return;
       }
       mediaRef.current=media;
-      media.getAudioTracks().forEach(track=>track.addEventListener("ended",()=>{
-        if(connectionId!==connectionGenerationRef.current||intentionalCloseRef.current)return;
-        stop();
-        setError("The microphone became unavailable. Start a new conversation to reconnect.");
-        setActivity("Microphone disconnected");
-      },{once:true}));
+      watchMicrophoneTracks(media);
 
       await openConnection(null);
       const context=audioContext;
