@@ -38,6 +38,17 @@ type LiveToolCall={id?:string;name?:string;args?:Record<string,unknown>};
 
 const LIVE_VOICE="Achird" as const;
 
+function goAwayTimeLeftMs(value?:string){
+  if(!value)return 60000;
+  const normalized=value.trim();
+  const match=normalized.match(/^([0-9]+(?:\\.[0-9]+)?)\\s*(ms|s|m)?$/i);
+  if(!match)return 60000;
+  const amount=Number(match[1]);
+  const unit=(match[2]??"s").toLowerCase();
+  const multiplier=unit==="ms"?1:unit==="m"?60000:1000;
+  return Math.max(1000,Math.min(120000,amount*multiplier));
+}
+
 function connectLiveSession(
   token:string,
   model:string,
@@ -207,8 +218,14 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
   const reconnectTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
   const transcriptFlushTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
   const reconnectInFlightRef=useRef(false);
+  const reconnectFailuresRef=useRef(0);
   const reconnectRef=useRef<((reason:string)=>void)|null>(null);
   const transcriptContextRef=useRef<Array<{role:string;parts:Array<{text:string}>}>>([]);
+  const goAwayPendingRef=useRef(false);
+  const modelTurnActiveRef=useRef(false);
+  const goAwayFallbackTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const microphoneReconnectTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const microphoneReconnectInFlightRef=useRef(false);
   const mediaRef=useRef<MediaStream|null>(null);
   const contextRef=useRef<AudioContext|null>(null);
   const processorRef=useRef<ScriptProcessorNode|null>(null);
@@ -406,8 +423,13 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
     intentionalCloseRef.current=true;
     if(reconnectTimerRef.current)clearTimeout(reconnectTimerRef.current);
     if(transcriptFlushTimerRef.current)clearTimeout(transcriptFlushTimerRef.current);
+    if(goAwayFallbackTimerRef.current)clearTimeout(goAwayFallbackTimerRef.current);
+    if(microphoneReconnectTimerRef.current)clearTimeout(microphoneReconnectTimerRef.current);
     reconnectTimerRef.current=null;transcriptFlushTimerRef.current=null;
+    goAwayFallbackTimerRef.current=null;microphoneReconnectTimerRef.current=null;
     reconnectRef.current=null;reconnectInFlightRef.current=false;
+    reconnectFailuresRef.current=0;microphoneReconnectInFlightRef.current=false;
+    goAwayPendingRef.current=false;modelTurnActiveRef.current=false;
     resumptionHandleRef.current=null;
     activeSocketIdRef.current=0;pendingSocketIdRef.current=0;
     flushPendingTranscripts();
@@ -533,9 +555,21 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
           }
 
           if(message.goAway){
-            setActivity("Keeping your conversation connected");
-            setNotice("Maintaining your live conversation…");
-            scheduleReconnect("session renewal",1800);
+            // GoAway is a warning, not a request to cut over immediately.
+            // Let an active user/model turn finish so its latest checkpoint
+            // can arrive before replacing the socket.
+            goAwayPendingRef.current=true;
+            setActivity("Finishing this turn before renewing the connection");
+            setNotice("Keeping your conversation connected…");
+            if(goAwayFallbackTimerRef.current)clearTimeout(goAwayFallbackTimerRef.current);
+            const timeLeft=goAwayTimeLeftMs(message.goAway.timeLeft);
+            goAwayFallbackTimerRef.current=setTimeout(()=>{
+              goAwayFallbackTimerRef.current=null;
+              if(goAwayPendingRef.current)scheduleReconnect("session renewal deadline",0);
+            },Math.max(1500,timeLeft-5000));
+            if(!modelTurnActiveRef.current&&!inputBufferRef.current.trim()&&inputLevelRef.current<0.06){
+              scheduleReconnect("session renewal",2500);
+            }
           }
 
           const server=message.serverContent;
@@ -549,6 +583,7 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
             }
           }
           if(server?.outputTranscription?.text){
+            modelTurnActiveRef.current=true;
             outputBufferRef.current+=server.outputTranscription.text;
             setInterimOutput(outputBufferRef.current);
             if(server.outputTranscription.finished){
@@ -557,6 +592,7 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
             }
           }
           if(server?.turnComplete){
+            modelTurnActiveRef.current=false;
             if(transcriptFlushTimerRef.current)clearTimeout(transcriptFlushTimerRef.current);
             transcriptFlushTimerRef.current=setTimeout(()=>{
               transcriptFlushTimerRef.current=null;
@@ -565,6 +601,7 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
             // A completed model turn is not a completed phone call. Keep the
             // microphone and socket active until the user presses End.
             setActivity("Listening");
+            if(goAwayPendingRef.current)scheduleReconnect("session renewal after completed turn",1800);
           }
           if(server?.interrupted){
             outputBufferRef.current="";setInterimOutput("");
@@ -572,6 +609,7 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
             playbackSourcesRef.current.clear();playAtRef.current=0;
           }
           if(server?.modelTurn?.parts){
+            modelTurnActiveRef.current=true;
             for(const part of server.modelTurn.parts){
               if(part.inlineData?.data&&part.inlineData.mimeType?.startsWith("audio/pcm"))playPcm(part.inlineData.data);
             }
@@ -601,7 +639,13 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
         ...liveConfig,
         ...(!incognito?{sessionResumption:resumptionHandle?{handle:resumptionHandle}:{}}:{})
       };
-      const session=await connectLiveSession(tokenData.token,tokenData.model,socketConfig,callbacks);
+      let session:LiveSession;
+      try{
+        session=await connectLiveSession(tokenData.token,tokenData.model,socketConfig,callbacks);
+      }catch(error){
+        if(pendingSocketIdRef.current===socketId)pendingSocketIdRef.current=0;
+        throw error;
+      }
       openedSession=session;
       if(connectionId!==connectionGenerationRef.current||intentionalCloseRef.current){
         session.close();
@@ -613,6 +657,9 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
       pendingSocketIdRef.current=0;
       socketClosedRef.current=false;
       if(previous&&previous!==session)previous.close();
+      goAwayPendingRef.current=false;modelTurnActiveRef.current=false;
+      if(goAwayFallbackTimerRef.current)clearTimeout(goAwayFallbackTimerRef.current);
+      goAwayFallbackTimerRef.current=null;
       return session;
     };
 
@@ -621,15 +668,17 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
       reconnectInFlightRef.current=true;
       setConnecting(true);setActivity("Reconnecting live conversation");setError("");
       setNotice(reason==="session renewal"?"Refreshing the live connection without ending your conversation…":"Restoring your live conversation…");
-      const previousHandle=resumptionHandleRef.current;
-
-      // First restore the exact Live conversation state.
-      if(previousHandle){
+      // First restore the exact Live conversation state. Always use the
+      // newest checkpoint; a GoAway can be followed by a newer handle after
+      // the current model turn completes.
+      if(resumptionHandleRef.current){
         for(let attempt=0;attempt<3;attempt++){
+          const latestHandle=resumptionHandleRef.current;
+          if(!latestHandle)break;
           try{
-            const resumed=await openConnection(previousHandle);
+            const resumed=await openConnection(latestHandle);
             if(connectionId!==connectionGenerationRef.current||intentionalCloseRef.current){resumed.close();return;}
-            reconnectInFlightRef.current=false;
+            reconnectInFlightRef.current=false;reconnectFailuresRef.current=0;
             setConnected(true);setConnecting(false);setError("");setNotice("Conversation restored. You can continue speaking.");
             setActivity("Listening");
             return;
@@ -647,7 +696,7 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
         if(connectionId!==connectionGenerationRef.current||intentionalCloseRef.current){restored.close();return;}
         const recentContext=transcriptContextRef.current.slice(-10);
         if(recentContext.length)restored.sendClientContent({turns:recentContext,turnComplete:false});
-        reconnectInFlightRef.current=false;
+        reconnectInFlightRef.current=false;reconnectFailuresRef.current=0;
         setConnected(true);setConnecting(false);setError("");
         setNotice("Your conversation has been reconnected. Continue speaking.");
         setActivity("Listening");
@@ -658,9 +707,14 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
 
       reconnectInFlightRef.current=false;
       if(connectionId===connectionGenerationRef.current&&!intentionalCloseRef.current){
-        stop();
-        setError("Tutor could not restore the live conversation. Press Start conversation to reconnect.");
-        setActivity("Connection needs attention");
+        reconnectFailuresRef.current+=1;
+        const delay=Math.min(15000,1000*Math.pow(2,Math.min(reconnectFailuresRef.current,4)));
+        setConnected(false);setConnecting(true);setError("");
+        setNotice("The connection is temporarily unavailable. Tutor is still trying to restore your conversation…");
+        setActivity("Reconnecting live conversation");
+        // A transient network/API failure must not end the user's call.
+        // Keep retrying with backoff until they explicitly press End.
+        scheduleReconnect("automatic recovery retry",delay);
       }
     };
 
