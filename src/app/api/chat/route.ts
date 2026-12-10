@@ -125,7 +125,7 @@ export async function POST(request: Request) {
                 sources = toSources(search.results);
                 send({ type: "sources", sources });
                 cachedToolResult = search.results.length
-                  ? JSON.stringify({ mode: "search", results: search.results, sources }).slice(0, 7200)
+                  ? JSON.stringify({ mode: "search", results: search.results.map(({ title, url, content }) => ({ title, url, content })) }).slice(0, 4200)
                   : "No relevant web results were found. Say so clearly and answer only what can be supported.";
               } else if (selectedMode === "extract") {
                 const target = url || toolUrlFromQuery(query);
