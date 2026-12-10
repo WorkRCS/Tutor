@@ -37,7 +37,7 @@ async function geminiGenerateModels(){
     const models=(data.models??[])
       .filter(model=>model.name&&model.supportedGenerationMethods?.includes("generateContent"))
       .map(model=>String(model.name).replace(/^models\//,""))
-      .filter(name=>/flash|pro/i.test(name)&&!/embedding|live|transcribe|image|audio|tts/i.test(name));
+      .filter(name=>!/embedding|live|transcribe|image|audio|tts/i.test(name));
     geminiGenerateCache={expiresAt:Date.now()+45_000,models};
     return models;
   }catch{return [];}
@@ -47,10 +47,10 @@ async function groqVisionModels(){
   try{
     const response=await getGroq().models.list();
     const available=new Set(response.data.map(model=>model.id));
-    const models=Array.from(new Set([env.groqVisionModel,...GROQ_VISION_FALLBACKS])).filter(model=>available.has(model));
+    const models=Array.from(new Set([env.groqVisionModel,...GROQ_VISION_FALLBACKS].filter(Boolean))).filter(model=>available.has(model));
     groqVisionCache={expiresAt:Date.now()+45_000,models};
     return models;
-  }catch{return Array.from(new Set([env.groqVisionModel,...GROQ_VISION_FALLBACKS]));}
+  }catch{return Array.from(new Set([env.groqVisionModel,...GROQ_VISION_FALLBACKS].filter(Boolean)));}
 }
 async function analyseImageWithGroq(file:File,bytes:Buffer,instruction:string){
   let lastError:unknown;
@@ -78,7 +78,7 @@ async function analyseImageWithGemini(bytes:Buffer,mimeType:string,instruction:s
   const apiKey=requireEnv(env.geminiApiKey,"GEMINI_API_KEY");
   const ai=new GoogleGenAI({apiKey,httpOptions:{apiVersion:"v1beta"}});
   const discovered=await geminiGenerateModels();
-  const preferred=[env.geminiDocumentModel,"gemini-4-flash","gemini-3.8-flash"];
+  const preferred=[env.geminiDocumentModel,"gemini-4-flash","gemini-3.8-flash"].filter(Boolean);
   const models=Array.from(new Set([...preferred.filter(model=>!discovered.length||discovered.includes(model)),...discovered]));
   let lastError:unknown;
   for(const [index,model] of models.entries()){
