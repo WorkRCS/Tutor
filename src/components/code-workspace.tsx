@@ -2,7 +2,7 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import {ArrowLeft,ArrowUp,AudioLines,BrainCircuit,Check,ChevronDown,ChevronRight,CircleAlert,Code2,FileCode2,Folder,FolderOpen,FolderPlus,Globe2,LoaderCircle,Mic,MicOff,Paperclip,RefreshCw,Search,ShieldCheck,Sparkles,TerminalSquare,Trash2,X} from "lucide-react";
+import {ArrowLeft,ArrowUp,AudioLines,BrainCircuit,Check,ChevronDown,ChevronRight,CircleAlert,Code2,ExternalLink,FileCode2,FlaskConical,Folder,FolderOpen,FolderPlus,Globe2,LoaderCircle,Mic,MicOff,Paperclip,Play,RefreshCw,Search,ShieldCheck,Sparkles,TerminalSquare,Trash2,X} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import type {ChatSource} from "@/lib/types";
 type WorkspaceFile={path:string;content:string;size:number};
@@ -78,7 +78,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
   finally{setApplying(false);}
  };
  const syncRunnerWorkspace=async(snapshot:WorkspaceFile[])=>{
-  const result=await localRunnerRequest("/workspace",{rootLabel:folder,files:snapshot.map(file=>({path:file.path,content:file.content}))});
+  const result=await localRunnerRequest("/workspace",{rootLabel:folder,previousSessionId:runnerSession,files:snapshot.map(file=>({path:file.path,content:file.content}))});
   const sessionId=String(result.sessionId??"");if(!sessionId)throw new Error("The local runner did not create a test workspace.");
   setRunnerSession(sessionId);setRunnerConnected(true);setRunnerInstalled(false);
   return sessionId;
@@ -117,9 +117,9 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
  const startPreview=async()=>{
   if(runnerBusy)return;setRunnerBusy(true);setRunnerNotice("Preparing a local preview from the selected project…");
   try{
-   let sessionId=runnerSession;
-   if(!runnerConnected||!sessionId)sessionId=await syncRunnerWorkspace(virtualChanges(files,ops));
-   if(!runnerInstalled){setRunnerNotice("Installing dependencies in the temporary sandbox…");const install=await localRunnerRequest("/install",{sessionId});setRunnerLogs(current=>[...current,String(install.output??"")]);if(install.ok!==true)throw new Error("Dependency installation failed. See Terminal tab.");setRunnerInstalled(true);}
+   await localRunnerRequest("/health");setRunnerConnected(true);
+   const sessionId=await syncRunnerWorkspace(virtualChanges(files,ops));
+   setRunnerNotice("Installing dependencies in the temporary sandbox…");const install=await localRunnerRequest("/install",{sessionId});setRunnerLogs(current=>[...current,String(install.output??"")]);if(install.ok!==true)throw new Error("Dependency installation failed. See Terminal tab.");setRunnerInstalled(true);
    const result=await localRunnerRequest("/preview/start",{sessionId});
    if(result.ok!==true)throw new Error(String(result.error??"The preview server did not start."));
    const url=String(result.url??"");setPreviewUrl(url);setRightTab("browser");setRunnerNotice("Preview is running from the isolated local test copy.");setRunnerConnected(true);
@@ -160,7 +160,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
   setTask("");setSteps([{id:crypto.randomUUID(),label:"Preparing workspace context",detail:files.length+" files · "+folder,kind:"preparing",status:"active"}]);setExpanded(true);
   try{
    const firstOps=await runAgentPass(prompt,initialSnapshot,assistantId,attachments);
-   let allOps=mergeOps(initialOps,firstOps),currentSnapshot=virtualChanges(initialSnapshot,firstOps);
+   let currentSnapshot=virtualChanges(initialSnapshot,firstOps);
    if(runnerConnected&&firstOps.length){
     setSteps(current=>[...current,{id:crypto.randomUUID(),label:"Running real project checks on this device",detail:"Installing dependencies in a temporary copy, then running the project's declared checks.",kind:"terminal",status:"active"}]);
     const checks=await runWorkspaceChecks(currentSnapshot),failures=checks.filter(item=>!item.ok);
@@ -170,7 +170,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
      const failureText=failures.map(item=>"\n--- "+item.script+" (exit "+item.exitCode+") ---\n"+item.output.slice(-9000)).join("\n");
      const repairPrompt="Run an automatic repair pass for the preceding coding task. The project checks on the user's local sandbox failed. Diagnose the actual errors from these logs, inspect the relevant project files using tools, and fix the root cause. Preserve the original task requirements. Do not claim a test passed; the UI will run the checks again after your changes.\n\nOriginal task:\n"+prompt+"\n\nLocal test failures:\n"+failureText;
      const repairOps=await runAgentPass(repairPrompt,currentSnapshot,repairId,[]);
-     if(repairOps.length){allOps=mergeOps(allOps,repairOps);currentSnapshot=virtualChanges(currentSnapshot,repairOps);setSteps(current=>[...current,{id:crypto.randomUUID(),label:"Re-running checks after automatic repair",detail:"Verifying the latest staged files.",kind:"terminal",status:"active"}]);await runWorkspaceChecks(currentSnapshot);}
+     if(repairOps.length){currentSnapshot=virtualChanges(currentSnapshot,repairOps);setSteps(current=>[...current,{id:crypto.randomUUID(),label:"Re-running checks after automatic repair",detail:"Verifying the latest staged files.",kind:"terminal",status:"active"}]);await runWorkspaceChecks(currentSnapshot);}
     }
    }
    setMessages(current=>current.map(item=>item.id===assistantId&&!item.content.trim()?{...item,content:"The task completed. Review staged changes and local test results before applying them."}:item));
