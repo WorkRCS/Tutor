@@ -157,3 +157,19 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 @media(prefers-reduced-motion:reduce){
   *,*:before,*:after{animation-duration:.01ms !important;animation-iteration-count:1 !important;scroll-behavior:auto !important;transition-duration:.01ms !important}
 }
+
+
+/* Standalone mobile/PWA safe-area handling */
+.tutor-header{
+  height:calc(3.5rem + env(safe-area-inset-top));
+  padding-top:env(safe-area-inset-top);
+}
+.tutor-sidebar{
+  padding-top:env(safe-area-inset-top);
+  padding-bottom:env(safe-area-inset-bottom);
+}
+button{touch-action:manipulation}
+@media(max-width:640px){
+  .tutor-app{min-height:100svh}
+  .tutor-composer{margin-bottom:1px}
+}
