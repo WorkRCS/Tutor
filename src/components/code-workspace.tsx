@@ -286,7 +286,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
   const form=new FormData();form.set("task",prompt);form.set("effort",effort);form.set("webSearch",String(search));form.set("workspace",JSON.stringify(snapshot.map(file=>({path:file.path,content:file.content}))));filesToAttach.forEach(file=>form.append("attachments",file));
   const response=await fetch("/api/code-agent",{method:"POST",body:form});
   if(!response.ok||!response.body){const data=await response.json().catch(()=>({}));throw new Error(String(data.error??"The coding agent could not start."));}
-  const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="",taskOperations:Operation[]=[],streamedContent="";
+  const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="",taskOperations:Operation[]=[],streamedContent="",streamError="";
   const process=(raw:string)=>{
    const line=raw.split(/\r?\n/).find(value=>value.startsWith("data:"));if(!line)return;
    let event:Record<string,unknown>;try{event=JSON.parse(line.slice(5).trim()) as Record<string,unknown>;}catch{return;}
@@ -311,12 +311,12 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
     if(deleted.length)setOpenTabs(current=>current.filter(path=>!deleted.includes(path)));
     if(incoming.length)setNotice(incoming.length+" file change(s) staged. Open any changed file in its tab to review it.");
    }
-   else if(event.type==="error")throw new Error(String(event.message??"The coding agent failed."));
+   else if(event.type==="error")streamError=String(event.message??"The coding agent failed.");
    else if(event.type==="done")changeSteps(current=>current.map(item=>item.status==="active"?{...item,status:"complete"}:item));
   };
   while(true){const {done,value}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});const frames=buffer.split(/\r?\n\r?\n/);buffer=frames.pop()??"";for(const frame of frames)process(frame);}
   if(buffer.trim())process(buffer);
-  return {operations:taskOperations,content:streamedContent};
+  return {operations:taskOperations,content:streamedContent,error:streamError||undefined};
  };
  const send=async()=>{
   const prompt=task.trim();if(!prompt||busy)return;if(!root.current){setNotice("Open a project folder first. Reopen the selected folder if you loaded an older task from history.");return;}
@@ -329,9 +329,18 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
   let currentSnapshot=initialSnapshot,allOperations:Operation[]=[...ops],finalContent="",finalTestResults:LocalTestResult[]=[...testResults];
   try{await persistTask({id:taskId,title:prompt.slice(0,120),status:"running",messages:[userMessage,{id:assistantId,role:"assistant",content:"Task started. Workspace snapshot saved; execution is in progress."}],steps:stepsRef.current,snapshot:currentSnapshot,operations:allOperations,testResults:finalTestResults});}catch(error){setNotice("Task is running, but its recovery snapshot could not be saved: "+(error instanceof Error?error.message:"history unavailable"));}
   try{
+   let localChecksAvailable=runnerConnected;
+   if(!localChecksAvailable){
+    try{
+     const health=await localRunnerRequest("/health");
+     localChecksAvailable=health.ok===true;
+     if(localChecksAvailable)setRunnerConnected(true);
+    }catch{/* Local terminal checks are optional when the device runner is unavailable. */}
+   }
    const first=await runAgentPass(prompt,initialSnapshot,assistantId,attachments);
    allOperations=mergeOps(allOperations,first.operations);currentSnapshot=virtualChanges(currentSnapshot,first.operations);finalContent=first.content;
-   if(runnerConnected&&first.operations.length){
+   if(first.error)throw new Error(first.error);
+   if(localChecksAvailable&&first.operations.length){
     let checks=await runWorkspaceChecks(currentSnapshot),repairRound=0;finalTestResults=checks;
     while(checks.some(item=>!item.ok)&&repairRound<3){
      repairRound++;const failures=checks.filter(item=>!item.ok);
@@ -340,8 +349,9 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
      setMessages(current=>[...current,{id:repairId,role:"assistant",content:"Local checks found errors. Repair pass "+repairRound+" is running with the failure logs."}]);
      changeSteps(current=>[...current,{id:crypto.randomUUID(),label:"Repairing local test failures",detail:"Automatic repair pass "+repairRound+" of 3",kind:"repair",status:"active"}]);
      const repair=await runAgentPass(repairPrompt,currentSnapshot,repairId,[]);
-     if(!repair.operations.length)break;
      allOperations=mergeOps(allOperations,repair.operations);currentSnapshot=virtualChanges(currentSnapshot,repair.operations);
+     if(repair.error)throw new Error(repair.error);
+     if(!repair.operations.length)break;
      checks=await runWorkspaceChecks(currentSnapshot);finalTestResults=checks;
     }
     if(checks.some(item=>!item.ok))setRunnerNotice("Some checks still fail after three repair passes. Review Terminal output and continue the task with the error details.");
@@ -355,7 +365,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
    const message=error instanceof Error?error.message:"The coding task failed.";
    setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:item.content?item.content+"\n\n"+message:message}:item));
    changeSteps(current=>[...current.map(item=>item.status==="active"?{...item,status:"error" as const}:item),{id:crypto.randomUUID(),label:"Task stopped",detail:message,kind:"error",status:"error"}]);
-   try{await persistTask({id:taskId,title:prompt.slice(0,120),status:"error",messages:[userMessage,{id:assistantId,role:"assistant",content:finalContent+"\n\n"+message}],steps:stepsRef.current,snapshot:initialSnapshot,operations:allOperations,testResults:finalTestResults});}catch(saveError){setNotice(saveError instanceof Error?saveError.message:"Task failed and could not be saved to history.");}
+   try{await persistTask({id:taskId,title:prompt.slice(0,120),status:"error",messages:[userMessage,{id:assistantId,role:"assistant",content:finalContent+"\n\n"+message}],steps:stepsRef.current,snapshot:currentSnapshot,operations:allOperations,testResults:finalTestResults});}catch(saveError){setNotice(saveError instanceof Error?saveError.message:"Task failed and could not be saved to history.");}
   }finally{setBusy(false);setAttachments([]);}
  };
  const voiceInput=async()=>{
