@@ -13,6 +13,17 @@ type UiMessage=ChatMessage&{pending?:boolean;stopped?:boolean;imageProgress?:{pe
 type Activity={label:string;status:string;kind?:string;detail?:string;id?:string};
 type ThemePreference="system"|"light"|"dark";
 type InstallPromptEvent=Event&{prompt:()=>Promise<void>;userChoice:Promise<{outcome:"accepted"|"dismissed"}>};
+type SpeechRecognitionAlternativeLike={transcript:string};
+type SpeechRecognitionResultLike=ArrayLike<SpeechRecognitionAlternativeLike>&{isFinal:boolean};
+type SpeechRecognitionEventLike={results:ArrayLike<SpeechRecognitionResultLike>};
+type SpeechRecognitionLike={
+ continuous:boolean;interimResults:boolean;lang:string;
+ onresult:((event:SpeechRecognitionEventLike)=>void)|null;
+ onerror:((event:{error?:string})=>void)|null;
+ start:()=>void;stop:()=>void;abort:()=>void;
+};
+type SpeechRecognitionWindow=Window&{SpeechRecognition?:new()=>SpeechRecognitionLike;webkitSpeechRecognition?:new()=>SpeechRecognitionLike};
+
 const suggestions=[
   {title:"Explain a complex topic",prompt:"Explain a complex topic in simple terms."},
   {title:"Explore something new",prompt:"Find something interesting happening in technology today."},
@@ -202,7 +213,9 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const mediaRecorderRef=useRef<MediaRecorder|null>(null);
   const recordingStreamRef=useRef<MediaStream|null>(null);
   const recordingChunksRef=useRef<Blob[]>([]);
-  useEffect(()=>()=>{abortControllerRef.current?.abort();mediaRecorderRef.current?.stop();recordingStreamRef.current?.getTracks().forEach(track=>track.stop());},[]);
+  const speechRecognitionRef=useRef<SpeechRecognitionLike|null>(null);
+  const dictationBaseRef=useRef("");
+  useEffect(()=>()=>{abortControllerRef.current?.abort();speechRecognitionRef.current?.abort();mediaRecorderRef.current?.stop();recordingStreamRef.current?.getTracks().forEach(track=>track.stop());},[]);
   useEffect(()=>{
     const displayMode=window.matchMedia("(display-mode: standalone)");
     const updateStandalone=()=>{
@@ -500,31 +513,61 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     finally{setExportingId("");}
   },[]);
   const startDictation=async()=>{
-    if(recording){mediaRecorderRef.current?.stop();return;}
+    if(recording){
+      speechRecognitionRef.current?.stop();
+      speechRecognitionRef.current=null;
+      mediaRecorderRef.current?.stop();
+      setNotice("Finishing transcription… your recognized words remain visible in the message box.");
+      return;
+    }
     if(transcribing)return;
     try{
-      const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
       recordingStreamRef.current=stream;recordingChunksRef.current=[];
+      dictationBaseRef.current=input.trimEnd();
+      const Recognition=(window as SpeechRecognitionWindow).SpeechRecognition||(window as SpeechRecognitionWindow).webkitSpeechRecognition;
+      if(Recognition){
+        try{
+          const recognition=new Recognition();
+          recognition.continuous=true;recognition.interimResults=true;recognition.lang=navigator.language||"en-US";
+          recognition.onresult=(event)=>{
+            const finalParts:string[]=[],interimParts:string[]=[];
+            for(let index=0;index<event.results.length;index++){
+              const result=event.results[index],text=result?.[0]?.transcript?.trim();
+              if(!text)continue;
+              (result.isFinal?finalParts:interimParts).push(text);
+            }
+            const liveText=[...finalParts,...interimParts].join(" ").trim();
+            const base=dictationBaseRef.current;
+            setInput([base,liveText].filter(Boolean).join(base&&liveText?" ":""));
+          };
+          recognition.onerror=(event)=>{if(event.error&&event.error!=="no-speech"&&event.error!=="aborted")setNotice("Live word preview paused ("+event.error+"). Final transcription will still run when you stop.");};
+          recognition.start();speechRecognitionRef.current=recognition;
+        }catch{speechRecognitionRef.current=null;}
+      }
       const mimeType=["audio/webm;codecs=opus","audio/webm","audio/mp4"].find(type=>MediaRecorder.isTypeSupported(type));
       const recorder=new MediaRecorder(stream,mimeType?{mimeType}:undefined);
       mediaRecorderRef.current=recorder;
       recorder.ondataavailable=event=>{if(event.data.size)recordingChunksRef.current.push(event.data);};
       recorder.onstop=async()=>{
-        setRecording(false);stream.getTracks().forEach(track=>track.stop());recordingStreamRef.current=null;
+        setRecording(false);speechRecognitionRef.current?.stop();speechRecognitionRef.current=null;
+        stream.getTracks().forEach(track=>track.stop());recordingStreamRef.current=null;
         const blob=new Blob(recordingChunksRef.current,{type:recorder.mimeType||"audio/webm"});recordingChunksRef.current=[];
         if(!blob.size)return;
-        setTranscribing(true);setNotice("Transcribing your speech…");
+        setTranscribing(true);setNotice("Checking the live words against the full audio transcription…");
         try{
           const form=new FormData();form.append("audio",blob,"voice-note."+(blob.type.includes("mp4")?"mp4":"webm"));
           const response=await fetch("/api/transcribe",{method:"POST",body:form});
           const data=await response.json();if(!response.ok)throw new Error(data.error||"Voice transcription failed.");
-          setInput(current=>current.trimEnd()?current.trimEnd()+" "+data.text:data.text);
-          setNotice("Speech added to your message ("+String(data.language??"auto")+").");
+          const base=dictationBaseRef.current,text=String(data.text??"").trim();
+          setInput([base,text].filter(Boolean).join(base&&text?" ":""));
+          setNotice("Transcript ready ("+String(data.language??"auto")+"). Review the words and edit before sending.");
           textareaRef.current?.focus();
         }catch(error){setNotice(error instanceof Error?error.message:"Voice transcription failed.");}
-        finally{setTranscribing(false);}
+        finally{setTranscribing(false);dictationBaseRef.current="";}
       };
-      recorder.start();setRecording(true);setNotice("Listening… tap the microphone again to finish.");
+      recorder.start();setRecording(true);
+      setNotice(speechRecognitionRef.current?"Listening — words will appear live in the message box. Tap the microphone to finish.":"Listening — the full transcript will appear in the message box when you stop.");
     }catch(error){setNotice(error instanceof Error?error.message:"Microphone permission was not granted.");}
   };
   const newChat=(privateMode=false)=>{

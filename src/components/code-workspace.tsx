@@ -5,6 +5,17 @@ import remarkGfm from "remark-gfm";
 import {ArrowLeft,ArrowUp,AudioLines,BrainCircuit,Check,ChevronDown,ChevronRight,CircleAlert,Code2,ExternalLink,FileCode2,FlaskConical,Folder,FolderOpen,FolderPlus,Globe2,LoaderCircle,Mic,MicOff,Paperclip,Play,RefreshCw,Search,ShieldCheck,Sparkles,TerminalSquare,Trash2,X} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import type {ChatSource} from "@/lib/types";
+type SpeechRecognitionAlternativeLike={transcript:string};
+type SpeechRecognitionResultLike=ArrayLike<SpeechRecognitionAlternativeLike>&{isFinal:boolean};
+type SpeechRecognitionEventLike={results:ArrayLike<SpeechRecognitionResultLike>};
+type SpeechRecognitionLike={
+ continuous:boolean;interimResults:boolean;lang:string;
+ onresult:((event:SpeechRecognitionEventLike)=>void)|null;
+ onerror:((event:{error?:string})=>void)|null;
+ start:()=>void;stop:()=>void;abort:()=>void;
+};
+type SpeechRecognitionWindow=Window&{SpeechRecognition?:new()=>SpeechRecognitionLike;webkitSpeechRecognition?:new()=>SpeechRecognitionLike};
+
 type WorkspaceFile={path:string;content:string;size:number};
 type Operation={type:"write";path:string;content:string;created:boolean}|{type:"delete";path:string}|{type:"mkdir";path:string};
 type AgentMessage={id:string;role:"user"|"assistant";content:string};
@@ -25,7 +36,7 @@ function virtualChanges(files:WorkspaceFile[],ops:Operation[]){const map=new Map
 function sizeText(size:number){return size<1024?size+" B":size<1048576?(size/1024).toFixed(1)+" KB":(size/1048576).toFixed(1)+" MB";}
 
 export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseLive,webSearchEnabled,thinkingEnabled}:Props){
- const root=useRef<DirectoryLike|null>(null),recorder=useRef<MediaRecorder|null>(null),media=useRef<MediaStream|null>(null),chunks=useRef<Blob[]>([]),uploadRef=useRef<HTMLInputElement>(null),previewFrame=useRef<HTMLIFrameElement|null>(null);
+ const root=useRef<DirectoryLike|null>(null),recorder=useRef<MediaRecorder|null>(null),media=useRef<MediaStream|null>(null),chunks=useRef<Blob[]>([]),uploadRef=useRef<HTMLInputElement>(null),previewFrame=useRef<HTMLIFrameElement|null>(null),speechRecognition=useRef<SpeechRecognitionLike|null>(null),dictationBase=useRef("");
  const [folder,setFolder]=useState(""),[files,setFiles]=useState<WorkspaceFile[]>([]),[activePath,setActivePath]=useState(""),[editor,setEditor]=useState(""),[ops,setOps]=useState<Operation[]>([]);
  const [filter,setFilter]=useState(""),[task,setTask]=useState(""),[effort,setEffort]=useState<"low"|"medium"|"high">("medium"),[search,setSearch]=useState(webSearchEnabled);
  const [messages,setMessages]=useState<AgentMessage[]>([]),[steps,setSteps]=useState<AgentStep[]>([]),[sources,setSources]=useState<ChatSource[]>([]),[attachments,setAttachments]=useState<File[]>([]);
@@ -60,7 +71,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
    const handle=await picker({mode:"readwrite"});root.current=handle;setFolder(handle.name);setOps([]);setFiles([]);setMessages([]);setActivePath("");setEditor("");await scan(handle);
   }catch(error){if(error instanceof Error&&error.name==="AbortError")return;setNotice(error instanceof Error?error.message:"Folder access was not granted.");}
  },[scan]);
- useEffect(()=>()=>{try{recorder.current?.stop();}catch{}media.current?.getTracks().forEach(track=>track.stop());},[]);
+ useEffect(()=>()=>{try{speechRecognition.current?.abort();recorder.current?.stop();}catch{}media.current?.getTracks().forEach(track=>track.stop());},[]);
  useEffect(()=>{const receive=(event:MessageEvent)=>{const data=event.data as {source?:string;type?:string;detail?:Record<string,unknown>}|null;if(!data||data.source!=="tutorx-local-preview")return;const detail=data.detail??{};const line=data.type==="autofill-result"?"Auto-filled "+String(detail.filled??0)+" field(s); skipped "+String(detail.skipped??0)+".":data.type==="preview-ready"?"Browser preview ready: "+String(detail.title??detail.url??"loaded"):String(data.type??"browser event")+": "+String(detail.message??detail.url??"");if(line)setRunnerLogs(current=>[...current.slice(-80),line]);};window.addEventListener("message",receive);return()=>window.removeEventListener("message",receive);},[]);
 
  const refresh=async()=>{if(root.current)await scan(root.current);};
@@ -173,21 +184,31 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
      if(repairOps.length){currentSnapshot=virtualChanges(currentSnapshot,repairOps);setSteps(current=>[...current,{id:crypto.randomUUID(),label:"Re-running checks after automatic repair",detail:"Verifying the latest staged files.",kind:"terminal",status:"active"}]);await runWorkspaceChecks(currentSnapshot);}
     }
    }
-   setMessages(current=>current.map(item=>item.id===assistantId&&!item.content.trim()?{...item,content:"The task completed. Review staged changes and local test results before applying them."}:item));
-   setSteps(current=>current.map(item=>item.status==="active"?{...item,status:"complete"}:item));setSideTab("changes");setReviewOpen(true);
-  }catch(error){const message=error instanceof Error?error.message:"The coding task failed.";setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:item.content?item.content+"\n\n"+message:message}:item));setSteps(current=>[...current.map(item=>item.status==="active"?{...item,status:"error" as const}:item),{id:crypto.randomUUID(),label:"Task stopped",detail:message,kind:"error",status:"error"}]);}
-  finally{setBusy(false);setAttachments([]);}
- };
- const voiceInput=async()=>{
-  if(recording){recorder.current?.stop();return;}if(transcribing)return;
+   setMessages(current=>current.map(item=>item.id===assistantId&&!item.content.trim()?{...item,content:"The task const voiceInput=async()=>{
+  if(recording){speechRecognition.current?.stop();speechRecognition.current=null;recorder.current?.stop();setNotice("Finishing transcription… your recognized words remain visible in the task box.");return;}
+  if(transcribing)return;
   try{
-   const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});media.current=stream;chunks.current=[];
-   const instance=new MediaRecorder(stream);recorder.current=instance;
+   const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});media.current=stream;chunks.current=[];dictationBase.current=task.trimEnd();
+   const Recognition=(window as SpeechRecognitionWindow).SpeechRecognition||(window as SpeechRecognitionWindow).webkitSpeechRecognition;
+   if(Recognition){
+    try{const recognition=new Recognition();recognition.continuous=true;recognition.interimResults=true;recognition.lang=navigator.language||"en-US";
+     recognition.onresult=event=>{const finalParts:string[]=[],interimParts:string[]=[];for(let index=0;index<event.results.length;index++){const result=event.results[index],text=result?.[0]?.transcript?.trim();if(text)(result.isFinal?finalParts:interimParts).push(text);}const liveText=[...finalParts,...interimParts].join(" ").trim(),base=dictationBase.current;setTask([base,liveText].filter(Boolean).join(base&&liveText?" ":""));};
+     recognition.onerror=event=>{if(event.error&&event.error!=="no-speech"&&event.error!=="aborted")setNotice("Live word preview paused ("+event.error+"). Final transcription will still run when you stop.");};recognition.start();speechRecognition.current=recognition;
+    }catch{speechRecognition.current=null;}
+   }
+   const instance=new MediaRecorder(stream,{mimeType:MediaRecorder.isTypeSupported("audio/webm;codecs=opus")?"audio/webm;codecs=opus":undefined});recorder.current=instance;
    instance.ondataavailable=event=>{if(event.data.size)chunks.current.push(event.data);};
    instance.onstop=async()=>{
-    stream.getTracks().forEach(track=>track.stop());media.current=null;recorder.current=null;setRecording(false);
-    const blob=new Blob(chunks.current,{type:instance.mimeType||"audio/webm"});if(!blob.size)return;setTranscribing(true);
-    try{const audio=new File([blob],"tutor-x-voice.webm",{type:blob.type});const form=new FormData();form.append("audio",audio);const response=await fetch("/api/transcribe",{method:"POST",body:form});const result=await response.json() as {text?:string;error?:string};if(!response.ok)throw new Error(result.error||"Voice transcription failed.");setTask(current=>(current.trim()?current.trim()+" ":"")+String(result.text??"").trim());}
+    stream.getTracks().forEach(track=>track.stop());media.current=null;recorder.current=null;speechRecognition.current?.stop();speechRecognition.current=null;setRecording(false);
+    const blob=new Blob(chunks.current,{type:instance.mimeType||"audio/webm"});chunks.current=[];if(!blob.size)return;setTranscribing(true);setNotice("Checking the live words against the full audio transcription…");
+    try{const audio=new File([blob],"tutor-x-voice.webm",{type:blob.type});const form=new FormData();form.append("audio",audio);const response=await fetch("/api/transcribe",{method:"POST",body:form});const result=await response.json() as {text?:string;error?:string};if(!response.ok)throw new Error(result.error||"Voice transcription failed.");const base=dictationBase.current,text=String(result.text??"").trim();setTask([base,text].filter(Boolean).join(base&&text?" ":""));setNotice("Transcript ready. Review or edit the task text before sending.");}
+    catch(error){setNotice(error instanceof Error?error.message:"Could not transcribe the recording.");}
+    finally{setTranscribing(false);dictationBase.current="";}
+   };
+   instance.start();setRecording(true);setNotice(speechRecognition.current?"Listening — words will appear live in the task box. Press the microphone to finish.":"Listening — the full transcript will appear when you stop.");
+  }catch(error){setNotice(error instanceof Error?error.message:"Microphone access is unavailable.");}
+ };
+append("audio",audio);const response=await fetch("/api/transcribe",{method:"POST",body:form});const result=await response.json() as {text?:string;error?:string};if(!response.ok)throw new Error(result.error||"Voice transcription failed.");setTask(current=>(current.trim()?current.trim()+" ":"")+String(result.text??"").trim());}
     catch(error){setNotice(error instanceof Error?error.message:"Could not transcribe the recording.");}finally{setTranscribing(false);}
    };
    instance.start();setRecording(true);setNotice("Listening. Press the microphone again to turn speech into editable text.");
