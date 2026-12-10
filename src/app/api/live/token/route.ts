@@ -12,8 +12,9 @@ export async function POST(request:Request){
   const diagnosticId=crypto.randomUUID().slice(0,8);
   try{
     const apiKey=requireEnv(env.geminiApiKey,"GEMINI_API_KEY");
-    const body=await request.json().catch(()=>({})) as {webSearch?:unknown;preview?:unknown};
+    const body=await request.json().catch(()=>({})) as {webSearch?:unknown;preview?:unknown;incognito?:unknown};
     const preview=body.preview===true;
+    const incognito=body.incognito===true;
     const webSearch=!preview&&body.webSearch===true;
     const systemInstruction=preview
       ?"You are Tutor. Say the preview sentence clearly and naturally in English. Do not search the web or use tools."
@@ -30,11 +31,13 @@ export async function POST(request:Request){
             responseModalities:[Modality.AUDIO],
             inputAudioTranscription:{},
             outputAudioTranscription:{},
-            sessionResumption:{},
-            contextWindowCompression:{
-              triggerTokens:80000,
-              slidingWindow:{targetTokens:40000}
-            },
+            ...(!preview&&!incognito?{
+              sessionResumption:{},
+              contextWindowCompression:{
+                triggerTokens:80000,
+                slidingWindow:{targetTokens:40000}
+              }
+            }:{}),
             systemInstruction,
             ...(webSearch?{tools:[{functionDeclarations:[{
               name:"web_search",
