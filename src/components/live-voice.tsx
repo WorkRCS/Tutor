@@ -139,7 +139,7 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
     const value=content.trim();
     if(!value&&!attachments?.length)return;
     const id=crypto.randomUUID();
-    setLines(current=>[...current,{id,role,content:value||"Shared an attachment.",saved:incognito}]);
+    setLines(current=>[...current,{id,role,content:value||"Shared an attachment.",saved:false}]);
     if(incognito)return;
     const save=async()=>{
       const response=await fetch("/api/live/history",{
@@ -469,7 +469,7 @@ export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
             {lines.map(line=><div key={line.id} className="flex gap-2.5">
               <div className={"mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg "+(line.role==="user"?"bg-sky-200/10 text-sky-100":"bg-violet-200/10 text-violet-100")}>{line.role==="user"?<Mic size={12}/>:<AudioLines size={12}/>}</div>
               <div className="min-w-0 flex-1"><p className="mb-1 text-[10px] text-white/40">{line.role==="user"?"You":"Tutor"}</p><div className="message-content text-xs leading-5 text-white/85"><TutorMarkdown content={line.content}/></div></div>
-              <span className="mt-1 text-white/40">{line.saved?<Check size={12}/>:<span className="block h-2 w-2 animate-pulse rounded-full bg-amber-300"/>}</span>
+              <span className="mt-1 text-white/40">{incognito?<ShieldCheck size={12}/>:line.saved?<Check size={12}/>:<span className="block h-2 w-2 animate-pulse rounded-full bg-amber-300"/>}</span>
             </div>)}
             {interimInput&&<p className="pl-8 text-xs italic leading-5 text-sky-100/70">{interimInput}</p>}
             {interimOutput&&<p className="pl-8 text-xs italic leading-5 text-violet-100/70">{interimOutput}</p>}
