@@ -1,0 +1,36 @@
+import {NextResponse} from "next/server";
+import {appendConversationMessage} from "@/lib/db/mongodb";
+import type {ChatAttachment,ChatMessage,ChatRole} from "@/lib/types";
+
+export const runtime="nodejs";
+
+export async function POST(request:Request){
+  try{
+    const body=await request.json() as {
+      conversationId?:string;
+      role?:ChatRole;
+      content?:string;
+      attachments?:ChatAttachment[];
+      messageId?:string;
+    };
+    const conversationId=String(body.conversationId??"");
+    const role=body.role;
+    const content=String(body.content??"").trim();
+    if(!/^[0-9a-f-]{36}$/i.test(conversationId))return NextResponse.json({error:"Invalid live conversation ID."},{status:400});
+    if(role!=="user"&&role!=="assistant")return NextResponse.json({error:"Invalid conversation role."},{status:400});
+    if(!content||content.length>12000)return NextResponse.json({error:"Transcript is empty or too long."},{status:400});
+    const attachments=Array.isArray(body.attachments)?body.attachments.slice(0,3):undefined;
+    const message:ChatMessage={
+      id:typeof body.messageId==="string"&&body.messageId.length<80?body.messageId:crypto.randomUUID(),
+      role,
+      content,
+      createdAt:new Date().toISOString(),
+      ...(attachments?.length?{attachments}:{}),
+    };
+    const title=role==="user"?content.slice(0,72):"Live conversation";
+    await appendConversationMessage(conversationId,title,message);
+    return NextResponse.json({ok:true,conversationId,messageId:message.id});
+  }catch{
+    return NextResponse.json({error:"The live transcript could not be saved. Check the MongoDB connection."},{status:503});
+  }
+}
