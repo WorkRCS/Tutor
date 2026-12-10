@@ -1349,3 +1349,41 @@ html[data-theme="dark"] .tutor-mode-chip-search{color:#a7f3d0!important}
 html[data-theme="light"] .live-voice-surface .live-audio-flow-value{color:#687991}
 html[data-theme="light"] .live-audio-flow-input{background:linear-gradient(180deg,#83b7ed,#417ab9)}
 html[data-theme="light"] .live-audio-flow-output{background:linear-gradient(180deg,#b39bdf,#7860b9)}
+
+
+/* Always reserve a visible, non-shrinking slot for the Live conversation launcher. */
+.tutor-composer-toolbar [data-live-launcher]{
+  display:flex!important;
+  visibility:visible!important;
+  flex:0 0 42px!important;
+  width:42px!important;
+  min-width:42px!important;
+  max-width:42px!important;
+  height:42px!important;
+  min-height:42px!important;
+  padding:0!important;
+  opacity:1!important;
+}
+.tutor-composer-toolbar>div:last-child{min-width:90px}
+@media(max-width:767px){
+  .tutor-composer-toolbar [data-live-launcher]{
+    flex-basis:40px!important;
+    width:40px!important;
+    min-width:40px!important;
+    max-width:40px!important;
+    height:40px!important;
+    min-height:40px!important;
+  }
+  .tutor-composer-toolbar>div:last-child{min-width:88px}
+}
+@media(max-width:360px){
+  .tutor-composer-toolbar [data-live-launcher]{
+    flex-basis:38px!important;
+    width:38px!important;
+    min-width:38px!important;
+    max-width:38px!important;
+    height:38px!important;
+    min-height:38px!important;
+  }
+  .tutor-composer-toolbar>div:last-child{min-width:82px}
+}
