@@ -357,7 +357,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
         clonedMessage.style.setProperty("overflow","visible","important");
       }
 
-      const expandableSelectors=[".message-code-frame",".message-content pre",".message-content table",".tutor-diagram",".tutor-chart",".tutor-chart .overflow-x-auto"];
+      const expandableSelectors=[".message-code-frame",".message-content pre",".message-content table",".tutor-canvas-table",".tutor-diagram",".tutor-chart",".tutor-chart .overflow-x-auto"];
       for(const selector of expandableSelectors){
         const originals=Array.from(node.querySelectorAll<HTMLElement>(selector));
         const copies=Array.from(clone.querySelectorAll<HTMLElement>(selector));
@@ -512,7 +512,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       let buffer="";
       let writingStarted=false;
       const processFrame=(frame:string)=>{
-        const dataLines=frame.split(/\\r?\\n/).filter(line=>line.startsWith("data:"));
+        const dataLines=frame.split(/\r?\n/).filter(line=>line.startsWith("data:"));
         for(const dataLine of dataLines){
           const raw=dataLine.slice(5).trim();
           if(!raw)continue;
@@ -546,7 +546,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
         const part=await reader.read();
         if(part.done)break;
         buffer+=decoder.decode(part.value,{stream:true});
-        const frames=buffer.split(/\\r?\\n\\r?\\n/);
+        const frames=buffer.split(/\r?\n\r?\n/);
         buffer=frames.pop()??"";
         for(const frame of frames)processFrame(frame);
       }
@@ -611,7 +611,8 @@ export default function TutorChat({initialConversationId}:{initialConversationId
             {messages.map(item=><article key={item.id} className={item.role==="user"?"flex justify-end":"flex justify-start"}>
               <div className={"min-w-0 "+(item.role==="user"?"tutor-user-bubble max-w-[88%] rounded-3xl bg-[#242424] px-4 py-3.5 sm:max-w-[82%]":"w-full max-w-full")}>
                 {item.attachments&&item.attachments.length>0&&<div className="mb-3 flex flex-wrap gap-2">{item.attachments.map(file=><div key={file.name} className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs"><FileText size={15}/><span className="max-w-40 truncate">{file.name}</span></div>)}</div>}
-                {item.role==="assistant"?<div id={"message-export-"+item.id} className="tutor-export-surface">\n                  {item.pending&&<WorkFeed activity={activity} steps={activitySteps} open={activityOpen} onToggle={()=>setActivityOpen(value=>!value)} compact={!!item.content}/>}
+                {item.role==="assistant"?<div id={"message-export-"+item.id} className="tutor-export-surface">                  {item.pending&&<WorkFeed activity={activity} steps={activitySteps} open={activityOpen} onToggle={()=>setActivityOpen(value=>!value)} compact={!!item.content}/>}
+                  {item.pending&&<WorkFeed activity={activity} steps={activitySteps} open={activityOpen} onToggle={()=>setActivityOpen(value=>!value)} compact={!!item.content}/>}
                   {item.content&&<div className="message-content text-sm leading-7 text-neutral-200"><TutorMarkdown content={item.content} isStreaming={!!item.pending}/></div>}
                   {item.sources&&<SourceList sources={item.sources}/>}
                 </div>:<>{item.content&&<div className="message-content whitespace-pre-wrap text-sm leading-7 text-neutral-100">{item.content}</div>}</>}

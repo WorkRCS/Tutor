@@ -44,7 +44,7 @@ export default function TutorMarkdown({content,isStreaming=false}:{content:strin
     components={{
       code({className,children}){
         const language=/language-([a-zA-Z0-9_-]+)/.exec(className??"")?.[1]??"";
-        const source=String(children).replace(/\\n$/,"");
+        const source=String(children).replace(/\n$/,"");
         if(language==="chart"){
           if(isStreaming)return <VisualizationPending label="Building chart…"/>;
           try{return <TutorChart spec={JSON.parse(source)}/>;}
@@ -63,11 +63,11 @@ export default function TutorMarkdown({content,isStreaming=false}:{content:strin
       },
       pre({children}){
         const child=Children.toArray(children)[0];
-        if(isValidElement(child)&&(child.type===TutorChart||child.type===TutorDiagram||child.type===TutorCanvas))return <>{children}</>;
+        if(isValidElement(child)&&(child.type===TutorChart||child.type===TutorDiagram||child.type===TutorCanvas||child.type===VisualizationPending))return <>{children}</>;
         if(isValidElement(child)&&child.type==="code"){
           const props=child.props as {className?:string;children?:ReactNode};
           const language=/language-([a-zA-Z0-9_-]+)/.exec(props.className??"")?.[1]??"";
-          const code=String(props.children??"").replace(/\\n$/,"");
+          const code=String(props.children??"").replace(/\n$/,"");
           return <CodeBlock language={language} code={code}/>;
         }
         return <pre className="message-code-frame">{children}</pre>;
