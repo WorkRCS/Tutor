@@ -32,7 +32,7 @@ async function checkGroq():Promise<Check>{
     const response=await client.models.list();
     const available=new Set(response.data.map(item=>item.id));
     const chatCandidates=[env.groqModel,"openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b","minimaxai/minimax-m2.7","meta-models/muse-spark-open"];
-    const visionCandidates=[env.groqVisionModel,"qwen/qwen3.8-27b","meta-models/muse-spark-open"].filter(Boolean);
+    const visionCandidates=[env.groqVisionModel,"qwen/qwen3.8-27b","meta-models/muse-spark-open",...Array.from(available).filter(model=>/^qwen\/qwen3\.\d+-\d+b$/i.test(model)||/muse-spark|vision|llava|pixtral/i.test(model))].filter(Boolean);
     const compatible=Array.from(available).filter(model=>!/(whisper|guard|embedding|speech|tts|audio|transcribe)/i.test(model));
     const chat=chatCandidates.find(model=>model&&available.has(model))??compatible[0];
     const vision=visionCandidates.find(model=>available.has(model));
