@@ -42,6 +42,8 @@ export default function TutorChat(){
   const [settingsOpen,setSettingsOpen]=useState(false);
   const [compactMode,setCompactMode]=useState(false);
   const [reduceMotion,setReduceMotion]=useState(false);
+  const [healthLoading,setHealthLoading]=useState(false);
+  const [healthChecks,setHealthChecks]=useState<Array<{id:string;label:string;status:"connected"|"missing"|"error"|"optional";message:string}>>([]);
   const scrollRef=useRef<HTMLDivElement>(null);
   const shouldStickToBottom=useRef(true);
   const textareaRef=useRef<HTMLTextAreaElement>(null);
@@ -84,6 +86,16 @@ export default function TutorChat(){
   },[]);
   const toggleCompact=()=>setCompactMode(value=>{const next=!value;try{localStorage.setItem("tutor:compact",String(next));}catch{}return next;});
   const toggleReduceMotion=()=>setReduceMotion(value=>{const next=!value;try{localStorage.setItem("tutor:reduce-motion",String(next));}catch{}return next;});
+  const checkServices=async()=>{
+    setHealthLoading(true);
+    try{
+      const response=await fetch("/api/health",{cache:"no-store"});
+      const data=await response.json();
+      setHealthChecks(data.services??[]);
+    }catch{
+      setHealthChecks([{id:"api",label:"Tutor server",status:"error",message:"Cannot reach the local server. Restart npm run dev and try again."}]);
+    }finally{setHealthLoading(false);}
+  };
   const copyMessage=async(content:string)=>{
     try{await navigator.clipboard.writeText(content);setNotice("Copied to clipboard.");}
     catch{setNotice("Clipboard access is unavailable in this browser.");}
@@ -126,6 +138,7 @@ export default function TutorChat(){
           if(event.type==="status")setActivities(current=>[...current.slice(-3),{label:event.label,status:event.status}]);
           else if(event.type==="sources")setMessages(current=>current.map(item=>item.id===assistant.id?{...item,sources:event.sources}:item));
           else if(event.type==="token")setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:item.content+event.token}:item));
+          else if(event.type==="warning")setNotice(event.message);
           else if(event.type==="error")throw new Error(event.message);
         }
       }
@@ -156,11 +169,6 @@ export default function TutorChat(){
         <button onClick={newChat} className="hidden rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06] lg:block" aria-label="New chat"><MessageSquarePlus size={18}/></button>
       </div>
       <div className="px-3 pt-3"><button onClick={newChat} className="flex w-full items-center gap-3 rounded-xl bg-white/[0.06] px-3 py-3 text-sm font-medium transition hover:bg-white/[0.1]"><MessageSquarePlus size={17}/> New chat <span className="ml-auto text-[10px] text-neutral-500">⌘ K</span></button></div>
-      <div className="mt-5 px-3">
-        <p className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-neutral-500">Workspace</p>
-        <button onClick={()=>setLiveOpen(true)} className="tutor-icon-button flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-neutral-300 hover:bg-white/[0.06]"><AudioLines size={17}/> Live conversation <span className="ml-auto h-1.5 w-1.5 rounded-full bg-emerald-400"/></button>
-        <button onClick={()=>fileRef.current?.click()} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-neutral-300 hover:bg-white/[0.06]"><Paperclip size={17}/> Upload a file</button>
-      </div>
       <div className="mt-6 flex min-h-0 flex-1 flex-col px-3">
         <button onClick={()=>setHistoryOpen(value=>!value)} className="flex items-center justify-between px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-neutral-500"><span>Recent chats</span>{historyOpen?<ChevronDown size={13}/>:<ChevronRight size={13}/>}</button>
         {historyOpen&&<div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
@@ -173,7 +181,7 @@ export default function TutorChat(){
     <section className="relative flex min-w-0 flex-1 flex-col">
       <header className="tutor-header flex h-14 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 sm:px-5">
         <div className="flex items-center gap-2"><button onClick={()=>setSidebarOpen(true)} className="tutor-icon-button rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06] lg:hidden" aria-label="Open sidebar"><Menu size={18}/></button><span className="text-sm font-medium text-neutral-200">Tutor</span><ChevronDown size={14} className="text-neutral-600"/></div>
-        <div className="flex items-center gap-2"><button onClick={()=>setLiveOpen(true)} className="flex items-center gap-2 rounded-full border border-white/10 px-3 py-2 text-xs text-neutral-300 transition hover:bg-white/[0.06]"><AudioLines size={15}/><span className="hidden sm:inline">Live</span></button><button onClick={newChat} className="rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06]" aria-label="New chat"><Plus size={18}/></button></div>
+        <div className="flex items-center gap-2"><button onClick={newChat} className="rounded-lg p-2 text-neutral-400 hover:bg-white/[0.06]" aria-label="New chat"><Plus size={18}/></button></div>
       </header>
       <div className="chat-scroll min-h-0 flex-1 overflow-y-auto" ref={scrollRef} onScroll={event=>{const element=event.currentTarget;shouldStickToBottom.current=element.scrollHeight-element.scrollTop-element.clientHeight<120;}}>
         <div className={"mx-auto w-full max-w-3xl px-4 sm:px-6 "+(messages.length?"pb-10 pt-7":"flex min-h-full flex-col justify-center pb-20 pt-10")}>
@@ -224,6 +232,20 @@ export default function TutorChat(){
             <span><span className="block text-sm font-medium text-neutral-200">Reduce motion</span><span className="mt-1 block text-xs text-neutral-500">Minimize transitions and animated effects.</span></span>
             <span className="tutor-switch shrink-0" data-active={reduceMotion}><span/></span>
           </button>
+        </div>
+        <div className="mt-5 border-t border-white/[0.07] pt-4">
+          <div className="flex items-center justify-between gap-3">
+            <div><p className="text-sm font-medium text-neutral-200">Service connections</p><p className="mt-1 text-[11px] text-neutral-500">Check the credentials and backend services used by Tutor.</p></div>
+            <button disabled={healthLoading} onClick={()=>void checkServices()} className="shrink-0 rounded-xl border border-white/10 px-3 py-2 text-xs text-neutral-200 transition hover:bg-white/[0.07] disabled:opacity-50">{healthLoading?"Checking…":"Check now"}</button>
+          </div>
+          {healthChecks.length>0&&<div className="mt-3 space-y-2">
+            {healthChecks.map(item=><div key={item.id} className="flex items-start gap-2 rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2.5">
+              <span className={"mt-1 h-2 w-2 shrink-0 rounded-full "+(item.status==="connected"?"bg-emerald-400":item.status==="optional"?"bg-neutral-500":item.status==="missing"?"bg-amber-400":"bg-red-400")}/>
+              <div className="min-w-0 flex-1"><p className="text-xs font-medium text-neutral-200">{item.label}</p><p className="mt-1 break-words text-[11px] leading-4 text-neutral-500">{item.message}</p></div>
+              <span className="shrink-0 text-[10px] uppercase tracking-wide text-neutral-500">{item.status}</span>
+            </div>)}
+          </div>}
+          <p className="mt-2 text-[10px] leading-4 text-neutral-600">Only connection status is shown. API keys and connection strings are never returned.</p>
         </div>
         <p className="mt-4 text-[11px] leading-5 text-neutral-600">Preferences are saved in this browser. Tutor keeps its dark, low-distraction workspace.</p>
         <button onClick={()=>setSettingsOpen(false)} className="mt-5 w-full rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-neutral-200">Done</button>
