@@ -33,6 +33,9 @@ export default function ResponsivePopover<T extends HTMLElement>({
     if(!open)return;
 
     let frame=0;
+    const focusFrame=requestAnimationFrame(()=>{
+      panelRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({preventScroll:true});
+    });
     const update=()=>{
       cancelAnimationFrame(frame);
       frame=requestAnimationFrame(()=>{
@@ -75,8 +78,10 @@ export default function ResponsivePopover<T extends HTMLElement>({
     };
     const onKeyDown=(event:KeyboardEvent)=>{
       if(event.key==="Escape"){
+        event.preventDefault();
         event.stopPropagation();
         onClose();
+        requestAnimationFrame(()=>anchorRef.current?.querySelector<HTMLButtonElement>("button")?.focus({preventScroll:true}));
       }
     };
 
@@ -91,6 +96,7 @@ export default function ResponsivePopover<T extends HTMLElement>({
 
     return()=>{
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(focusFrame);
       observer?.disconnect();
       window.removeEventListener("resize",update);
       window.removeEventListener("scroll",update,true);
@@ -104,7 +110,10 @@ export default function ResponsivePopover<T extends HTMLElement>({
   return createPortal(
     <div
       ref={panelRef}
+      role="dialog"
+      aria-modal="false"
       aria-label={label}
+      tabIndex={-1}
       data-responsive-popover
       className="tutor-composer-popover fixed z-[100] overflow-y-auto overscroll-contain rounded-2xl border p-2 shadow-2xl outline-none"
       style={{
