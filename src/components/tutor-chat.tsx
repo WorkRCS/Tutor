@@ -538,7 +538,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       }
       const response=await fetch("/api/images/generate",{method:"POST",body:form,signal:imageController.signal});
       if(!response.ok||!response.body){const data=await response.json().catch(()=>({}));throw new Error(data.error||"Image generation failed.");}
-      const reader=response.body.getReader();const decoder=new TextDecoder();let buffer="";let completedImage:Record<string,unknown>|null=null;
+      const reader=response.body.getReader();const decoder=new TextDecoder();let buffer="";let completedImage:Record<string,unknown>|null=null;let persistenceWarning="";
       const processFrame=(frame:string)=>{
         for(const line of frame.split(/\r?\n/).filter(item=>item.startsWith("data:"))){
           const raw=line.slice(5).trim();if(!raw)continue;
@@ -553,6 +553,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
               return [...current.map(step=>({...step,status:"complete"})),next].slice(-8);
             });
           }else if(event.type==="warning"&&event.message){
+            persistenceWarning=event.message;
             setNotice(event.message);
           }else if(event.type==="complete"&&event.image){completedImage=event.image;}
           else if(event.type==="error")throw new Error(event.message||"Image generation failed.");
@@ -570,7 +571,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       const message:UiMessage={...assistant,content:"Your image is ready.",pending:false,images:[readyImage]};
       setMessages(current=>current.map(item=>item.id===assistant.id?message:item));
       if(!incognito)await refreshHistory();
-      setImageReference(undefined);setNotice(incognito?"Private image generated; it is not saved to history.":"Image generated, watermarked and saved to this conversation.");
+      setImageReference(undefined);setNotice(incognito?"Private image generated; it is not saved to history.":persistenceWarning||"Image generated, watermarked and saved to this conversation.");
     }catch(error){
       const aborted=imageController.signal.aborted||(error instanceof Error&&error.name==="AbortError");
       const message=aborted?"Image generation stopped.":error instanceof Error?error.message:"Image generation failed.";
