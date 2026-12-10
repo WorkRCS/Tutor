@@ -18,7 +18,6 @@ export async function POST(request:Request){
 
     if(mode==="search"){
       const search=await searchWeb(query,{cache:useCache});
-      const sources=toSources(search.results);
       return NextResponse.json({
         mode,query,
         results:search.results.map(item=>({title:item.title,url:item.url,snippet:item.content}))
