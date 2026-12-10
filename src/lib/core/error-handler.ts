@@ -20,7 +20,7 @@ export function logTutorError(id: string, stage: string, error: unknown): void {
   console.error("[Tutor][" + id + "][" + stage + "] " + redact(rawMessage(error)));
 }
 
-export function safeTutorError(error: unknown, stage: string, id: string): string {
+export function safeTutorError(error: unknown, _stage: string, id: string): string {
   const message = rawMessage(error);
   const missing = message.match(/Missing required environment variable:\\s*([A-Z0-9_]+)/i);
   if (missing) {
