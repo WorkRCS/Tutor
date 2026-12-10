@@ -1,0 +1,63 @@
+# Tutor
+
+A lightweight, ChatGPT-style AI chat application built with Next.js. The application is branded only as **Tutor**; infrastructure and model providers are hidden behind server-side adapters.
+
+## Features
+
+- Streaming chat with a LangChain tool-calling loop.
+- Web search with live search/read activity and clickable source cards.
+- Image understanding through the configured vision model.
+- PDF, DOCX, TXT, Markdown and CSV attachments. Text PDFs are extracted before analysis; scanned PDFs can use the existing document-analysis integration.
+- Gemini Live one-to-one voice sessions using short-lived ephemeral tokens.
+- MongoDB conversation history and Upstash Redis search caching.
+- Responsive desktop/mobile chat UI.
+
+## Requirements
+
+- Node.js 20.9+
+- MongoDB connection string
+- Upstash Redis REST URL and token
+- Groq API key
+- Tavily API key
+- Gemini API key (for Live voice and scanned-PDF fallback)
+
+## Local setup
+
+```bash
+git clone https://github.com/WorkRCS/Tutor.git
+cd Tutor
+npm install
+cp .env.example .env.local
+npm run dev
+```
+
+Open http://localhost:3000.
+
+Fill in the values in `.env.local`. Never commit that file. Provider keys are only read by server-side modules; do not add `NEXT_PUBLIC_` to secret names.
+
+## Environment
+
+See [`.env.example`](.env.example). The model IDs are configurable so you can use models enabled for your account.
+
+## Upload support
+
+- Images: PNG, JPEG and WebP (vision analysis).
+- Documents: PDF, DOCX, TXT, MD and CSV.
+- Maximum 3 files per message; 10 MB per file.
+- Files are processed in memory and are not stored as binary blobs. Only attachment names, types and generated analysis summaries are saved with chat messages.
+- For scanned/image-only PDFs, configure `GEMINI_DOCUMENT_MODEL` so the document fallback can inspect the PDF.
+
+## Notes
+
+- This starter deliberately has no accounts, payments, admin console, file-storage service or vector database.
+- Conversation data is stored in the configured MongoDB database. The starter is intended for a trusted/private deployment until authentication and per-user authorization are added.
+- The live voice endpoint returns an ephemeral session token; the permanent Gemini API key is never sent to the browser.
+- Search source domains and URLs are real source metadata and remain visible so answers can be checked.
+
+## Scripts
+
+- `npm run dev` — local development
+- `npm run build` — production build
+- `npm run start` — run production build
+- `npm run lint` — ESLint
+- `npm run typecheck` — TypeScript check
