@@ -12,7 +12,9 @@ export async function POST(request:Request){
       content?:string;
       attachments?:ChatAttachment[];
       messageId?:string;
+      incognito?:boolean;
     };
+    if(body.incognito===true)return NextResponse.json({ok:true,saved:false},{headers:{"Cache-Control":"no-store"}});
     const conversationId=String(body.conversationId??"");
     const role=body.role;
     const content=String(body.content??"").trim();
@@ -30,7 +32,7 @@ export async function POST(request:Request){
     const existing=await loadConversation(conversationId);
     const title=existing?.title||(role==="user"?content.slice(0,72):"Live conversation");
     await appendConversationMessage(conversationId,title,message);
-    return NextResponse.json({ok:true,conversationId,messageId:message.id});
+    return NextResponse.json({ok:true,saved:true,conversationId,messageId:message.id},{headers:{"Cache-Control":"no-store"}});
   }catch{
     return NextResponse.json({error:"The live transcript could not be saved. Check the MongoDB connection."},{status:503});
   }
