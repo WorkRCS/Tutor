@@ -254,7 +254,7 @@ export async function POST(request:Request){
           const filename=sanitizeFilename("Tutor-"+prompt.slice(0,30)+"-"+imageId.slice(0,8))+".png";
           const image:GeneratedImage={
             id:imageId,prompt,model:selectedModel,width:size.width,height:size.height,
-            aspectRatio:size.aspectRatio,mimeType:"image/png",filename,createdAt:new Date().toISOString()
+            aspectRatio:size.aspectRatio,mimeType:"image/png",filename,createdAt:new Date().toISOString(),url:"/api/images/"+imageId
           };
 
           if(incognito){
@@ -267,7 +267,7 @@ export async function POST(request:Request){
             await storeGeneratedImage(image,conversationId,watermarked);
             const assistantMessage:ChatMessage={
               id:crypto.randomUUID(),role:"assistant",content:"Your image is ready.",createdAt:new Date().toISOString(),
-              generatedImages:[image]
+              images:[image]
             };
             try{
               await appendConversationMessage(conversationId,title,assistantMessage);

@@ -6,6 +6,7 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import {Check,Copy,LoaderCircle,TerminalSquare} from "lucide-react";
+import hljs from "highlight.js/lib/common";
 import "katex/contrib/mhchem";
 import TutorChart from "@/components/tutor-chart";
 import TutorDiagram from "@/components/tutor-diagram";
@@ -17,18 +18,6 @@ function VisualizationPending({label}:{label:string}){
   </div>;
 }
 
-function highlightLine(line:string){
-  const pattern=/(\/\/.*|#.*$)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|\b(const|let|var|function|return|if|else|for|while|class|new|import|from|export|default|async|await|try|catch|throw|true|false|null|undefined|def|print|public|private|static|void|int|string|boolean|interface|type|extends|implements|package|using|namespace|SELECT|FROM|WHERE|INSERT|UPDATE|DELETE|CREATE|TABLE)\b|\b\d+(?:\.\d+)?\b|\b[A-Za-z_$][\w$]*(?=\s*\()/gi;
-  const output:ReactNode[]=[];let last=0;let match:RegExpExecArray|null;
-  while((match=pattern.exec(line))!==null){
-    if(match.index>last)output.push(line.slice(last,match.index));
-    const token=match[0];const kind=match[1]?"comment":match[2]?"string":/^(true|false|null|undefined|\d)/i.test(token)?"number":"keyword";
-    output.push(<span key={match.index} className={"tutor-token-"+kind}>{token}</span>);last=pattern.lastIndex;
-  }
-  if(last<line.length)output.push(line.slice(last));
-  return output.length?output:" ";
-}
-
 function CodeBlock({language,code}:{language:string;code:string}){
   const [copied,setCopied]=useState(false);
   const copy=async()=>{
@@ -38,6 +27,7 @@ function CodeBlock({language,code}:{language:string;code:string}){
       window.setTimeout(()=>setCopied(false),1400);
     }catch{}
   };
+  const highlighted=language&&hljs.getLanguage(language)?hljs.highlight(code,{language}).value:hljs.highlightAuto(code).value;
   return <div className="tutor-code-block my-4 min-w-0 overflow-hidden rounded-2xl border border-white/10">
     <div className="tutor-code-header flex items-center justify-between gap-3 border-b border-white/[0.08] px-3 py-2">
       <span className="flex min-w-0 items-center gap-2 text-[10px] font-semibold uppercase tracking-[.12em] text-neutral-400"><TerminalSquare size={13}/><span className="truncate">{language||"Code"}</span></span>
@@ -45,7 +35,7 @@ function CodeBlock({language,code}:{language:string;code:string}){
         {copied?<Check size={12}/>:<Copy size={12}/>} {copied?"Copied":"Copy"}
       </button>
     </div>
-    <pre className="message-code-frame tutor-code-frame !my-0 !rounded-none !border-0 !bg-transparent"><code className={language?"language-"+language:undefined}>{code.split("\n").map((line,index)=><span className="tutor-code-line" key={index}>{highlightLine(line)}</span>)}</code></pre>
+    <pre className="message-code-frame !my-0 !rounded-none !border-0 !bg-transparent"><code className={language?"hljs language-"+language:"hljs"} dangerouslySetInnerHTML={{__html:highlighted}}/></pre>
   </div>;
 }
 

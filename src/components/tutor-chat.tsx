@@ -481,45 +481,64 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const generateImageFromPrompt=async(prompt:string)=>{
     const user:UiMessage={id:crypto.randomUUID(),role:"user",content:"🎨 "+prompt,createdAt:new Date().toISOString()};
     const assistant:UiMessage={id:crypto.randomUUID(),role:"assistant",content:"",createdAt:new Date().toISOString(),pending:true};
-    const imageConversationId=conversationId||crypto.randomUUID();setConversationId(imageConversationId);if(!incognito)syncConversationUrl(imageConversationId);setMessages(current=>[...current,user,assistant]);setInput("");setImageMode(false);setImageGenerating(true);setBusy(true);setNotice("");
-    const promptLower=prompt.toLowerCase();setImageAspect(/poster|পোস্টার|portrait|পোর্ট্রেট|cover/.test(promptLower)?"2 / 3":/thumbnail|থাম্বনেইল|youtube|banner|ব্যানার|landscape/.test(promptLower)?"16 / 9":/story|reel|9:16|vertical/.test(promptLower)?"4 / 7":/4:5|instagram post/.test(promptLower)?"4 / 5":"1 / 1");
+    const imageConversationId=conversationId||crypto.randomUUID();
+    setConversationId(imageConversationId);if(!incognito)syncConversationUrl(imageConversationId);
+    setMessages(current=>[...current,user,assistant]);setInput("");setImageMode(false);setImageGenerating(true);setBusy(true);setNotice("");
+    setFiles([]);
+    const promptLower=prompt.toLowerCase();
+    setImageAspect(/poster|পোস্টার|portrait|পোর্ট্রেট|cover/.test(promptLower)?"2 / 3":/thumbnail|থাম্বনেইল|youtube|banner|ব্যানার|landscape/.test(promptLower)?"16 / 9":/story|reel|9:16|vertical/.test(promptLower)?"4 / 7":/4:5|instagram post/.test(promptLower)?"4 / 5":"1 / 1");
     setActivity({label:"Preparing image",status:"active",kind:"preparing",detail:"Sizing the canvas and preparing the request"});
-    setActivitySteps([{id:"image-prepare",label:"Preparing image",status:"complete",kind:"preparing"},{id:"image-render",label:"Generating image",status:"active",kind:"analysing",detail:"Cloudflare is rendering the image; the model does not expose live percentage telemetry."}]);
+    setActivitySteps([{id:"image-prepare",label:"Preparing image",status:"active",kind:"preparing"}]);
     shouldStickToBottom.current=true;
     try{
-      const response=await fetch("/api/images/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,conversationId:imageConversationId,incognito,referenceImage:imageReference})});
-      const data=await response.json();
-      if(!response.ok)throw new Error(data.error||"Image generation failed.");
-      const generated=data.image as {id:string;prompt:string;model:string;mimeType:string;width:number;height:number;createdAt:string;url:string};
-      const message:UiMessage={...assistant,pending:false,images:[generated]};
+      const form=new FormData();form.set("prompt",prompt);form.set("conversationId",imageConversationId);form.set("incognito",String(incognito));
+      for(const file of files){if(!file.type.startsWith("image/"))throw new Error("Image generation only accepts image reference files.");form.append("files",file,file.name);}
+      if(imageReference){
+        const referenceBlob=await (await fetch(imageReference)).blob();
+        form.append("files",new File([referenceBlob],"tutor-reference.png",{type:referenceBlob.type||"image/png"}));
+      }
+      const response=await fetch("/api/images/generate",{method:"POST",body:form});
+      if(!response.ok||!response.body){const data=await response.json().catch(()=>({}));throw new Error(data.error||"Image generation failed.");}
+      const reader=response.body.getReader();const decoder=new TextDecoder();let buffer="";let completedImage:Record<string,unknown>|null=null;
+      const processFrame=(frame:string)=>{
+        for(const line of frame.split(/\\r?\\n/).filter(item=>item.startsWith("data:"))){
+          const raw=line.slice(5).trim();if(!raw)continue;
+          const event=JSON.parse(raw) as {type:string;progress?:{percent:number;stage:string;model?:string;detail?:string};image?:Record<string,unknown>;message?:string;content?:string};
+          if(event.type==="progress"&&event.progress){
+            const item=event.progress;const percent=Math.max(0,Math.min(100,Number(item.percent)||0));
+            setActivity({label:item.stage,status:"active",kind:"analysing",detail:(item.detail||item.model||"Cloudflare image generation")+" · "+percent+"%"});
+            setActivitySteps(current=>{
+              const next={id:"image-stage-"+percent,label:item.stage,status:"active",kind:"analysing",detail:(item.model||"Cloudflare Workers AI")+" · "+percent+"%"};
+              const last=current.at(-1);
+              if(last&&last.label===next.label)return current.map((step,index)=>index===current.length-1?{...step,...next}:step);
+              return [...current.map(step=>({...step,status:"complete"})),next].slice(-8);
+            });
+          }else if(event.type==="complete"&&event.image){completedImage=event.image;}
+          else if(event.type==="error")throw new Error(event.message||"Image generation failed.");
+        }
+      };
+      while(true){const part=await reader.read();if(part.done)break;buffer+=decoder.decode(part.value,{stream:true});const frames=buffer.split(/\\r?\\n\\r?\\n/);buffer=frames.pop()??"";for(const frame of frames)processFrame(frame);}
+      buffer+=decoder.decode();if(buffer.trim())processFrame(buffer);
+      if(!completedImage)throw new Error("The image service ended without a completed image.");
+      const generated=completedImage as unknown as import("@/lib/types").GeneratedImage;
+      const readyImage={...generated,url:typeof generated.url==="string"?generated.url:typeof generated.dataUrl==="string"?generated.dataUrl:""};
+      const message:UiMessage={...assistant,content:"Your image is ready.",pending:false,images:[readyImage]};
       setMessages(current=>current.map(item=>item.id===assistant.id?message:item));
       if(!incognito)await refreshHistory();
-      setImageReference(undefined);setNotice(incognito?"Private image generated; it is not saved to history.":"Image generated and saved to this conversation.");
+      setImageReference(undefined);setNotice(incognito?"Private image generated; it is not saved to history.":"Image generated, watermarked and saved to this conversation.");
     }catch(error){
       const message=error instanceof Error?error.message:"Image generation failed.";
       setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:message,pending:false}:item));setImageReference(undefined);
     }finally{
-      setBusy(false);setImageGenerating(false);setActivity(null);setActivitySteps([]);
+      setBusy(false);setImageGenerating(false);setActivity(null);setActivitySteps([]);setFiles([]);
     }
   };
-  const editGeneratedImage=async(image:{url:string})=>{
-    try{const response=await fetch(image.url);if(!response.ok)throw new Error("Image could not be loaded for editing.");const blob=await response.blob();const reader=new FileReader();const data=await new Promise<string>((resolve,reject)=>{reader.onload=()=>resolve(String(reader.result));reader.onerror=reject;reader.readAsDataURL(blob);});setImageReference(data);setImageMode(true);setInput("Edit this image: ");textareaRef.current?.focus();setNotice("Describe the changes you want to make.");}catch(error){setNotice(error instanceof Error?error.message:"Could not prepare the image for editing.");}
+  const editGeneratedImage=async(image:{url?:string;dataUrl?:string})=>{
+    try{const source=image.url||image.dataUrl;if(!source)throw new Error("Image is not available.");const response=await fetch(source);if(!response.ok)throw new Error("Image could not be loaded for editing.");const blob=await response.blob();const reader=new FileReader();const data=await new Promise<string>((resolve,reject)=>{reader.onload=()=>resolve(String(reader.result));reader.onerror=reject;reader.readAsDataURL(blob);});setImageReference(data);setImageMode(true);setInput("Edit this image: ");textareaRef.current?.focus();setNotice("Describe the changes you want to make.");}catch(error){setNotice(error instanceof Error?error.message:"Could not prepare the image for editing.");}
   };
-  const downloadGeneratedImage=async(image:{url:string;prompt:string;mimeType:string})=>{
-    try{
-      const response=await fetch(image.url);if(!response.ok)throw new Error("Image could not be loaded.");
-      const blob=await response.blob();const bitmap=await createImageBitmap(blob);
-      const canvas=document.createElement("canvas");canvas.width=bitmap.width;canvas.height=bitmap.height;
-      const context=canvas.getContext("2d");if(!context)throw new Error("Image export is unavailable.");
-      context.drawImage(bitmap,0,0);
-      const fontSize=Math.max(15,Math.round(canvas.width*.022));
-      context.font="600 "+fontSize+"px Inter, Arial, sans-serif";context.textAlign="right";context.textBaseline="bottom";
-      context.fillStyle="rgba(255,255,255,.82)";context.shadowColor="rgba(0,0,0,.5)";context.shadowBlur=5;
-      context.fillText("Tutor",canvas.width-Math.max(18,canvas.width*.025),canvas.height-Math.max(16,canvas.height*.022));
-      const output=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,"image/png"));
-      if(!output)throw new Error("PNG export failed.");
-      const url=URL.createObjectURL(output);const link=document.createElement("a");link.href=url;link.download="tutor-image-"+Date.now()+".png";link.click();URL.revokeObjectURL(url);bitmap.close();
-    }catch(error){setNotice(error instanceof Error?error.message:"Image download failed.");}
+  const downloadGeneratedImage=async(image:{url?:string;dataUrl?:string;filename?:string})=>{
+    const source=image.url||image.dataUrl;if(!source){setNotice("This image is not available to download.");return;}
+    const link=document.createElement("a");link.href=source+(source.startsWith("/api/images/")?"?download=1":"");link.download=image.filename||("Tutor-image-"+Date.now()+".png");document.body.appendChild(link);link.click();link.remove();
   };
   const sendMessage=async(override?:string)=>{
     const text=(override??input).trim();
@@ -664,7 +683,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
                   {item.pending&&!imageGenerating&&<WorkFeed activity={activity} steps={activitySteps} open={activityOpen} onToggle={toggleActivityOpen} compact={!!item.content}/>}
                   {item.content&&<div className="message-content text-sm leading-7 text-neutral-200"><TutorMarkdown content={item.content} isStreaming={!!item.pending}/></div>}
                   {item.images?.map(image=><div key={image.id} className="tutor-generated-image my-4 max-w-3xl overflow-hidden rounded-2xl border border-white/10">
-                    <div className="relative"><Image src={image.url} alt={image.prompt} width={image.width} height={image.height} unoptimized className="block h-auto w-full"/><span className="tutor-image-watermark pointer-events-none absolute bottom-3 right-3 rounded-md bg-black/30 px-2 py-1 text-[11px] font-semibold tracking-wide text-white/85">Tutor</span></div>
+                    <div className="relative"><Image src={image.url||image.dataUrl||""} alt={image.prompt} width={image.width} height={image.height} unoptimized className="block h-auto w-full"/><span className="tutor-image-watermark pointer-events-none absolute bottom-3 right-3 rounded-md bg-black/30 px-2 py-1 text-[11px] font-semibold tracking-wide text-white/85">Tutor</span></div>
                     <div className="flex items-center justify-between gap-3 border-t border-white/10 px-3 py-2.5"><span className="min-w-0 truncate text-[11px] text-neutral-400">{image.width} × {image.height} · {image.model.split("/").at(-1)}</span><div className="flex shrink-0 items-center gap-1"><button onClick={()=>void editGeneratedImage(image)} className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-neutral-300 hover:bg-white/10"><PenLine size={14}/> Edit</button><button onClick={()=>void downloadGeneratedImage(image)} className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-neutral-300 hover:bg-white/10"><Download size={14}/> Download</button></div></div>
                   </div>)}
                   {item.sources&&<SourceList sources={item.sources}/>}
