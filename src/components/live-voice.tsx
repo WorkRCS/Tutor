@@ -1,12 +1,13 @@
 "use client";
 
 import {useCallback,useEffect,useRef,useState,type CSSProperties} from "react";
+import TutorMarkdown from "@/components/tutor-markdown";
 import {GoogleGenAI,Modality,Type} from "@google/genai";
 import Image from "next/image";
 import {AudioLines,Check,ChevronDown,FileText,Mic,MicOff,MonitorUp,Paperclip,Phone,PhoneOff,Play,ShieldCheck,Volume2,X} from "lucide-react";
 import type {ChatAttachment,ChatRole} from "@/lib/types";
 
-type Props={onClose:()=>void;onHistorySaved?:()=>void};
+type Props={incognito:boolean;onClose:()=>void;onHistorySaved?:()=>void};
 type LiveSession=Awaited<ReturnType<InstanceType<typeof GoogleGenAI>["live"]["connect"]>>;
 type TranscriptLine={id:string;role:ChatRole;content:string;saved:boolean};
 type LiveToolCall={id?:string;name?:string;args?:Record<string,unknown>};
@@ -39,7 +40,7 @@ function readBlobBase64(blob:Blob):Promise<string>{
   });
 }
 
-export default function LiveVoice({onClose,onHistorySaved}:Props){
+export default function LiveVoice({incognito,onClose,onHistorySaved}:Props){
   const [connecting,setConnecting]=useState(false);
   const [connected,setConnected]=useState(false);
   const [muted,setMuted]=useState(false);
@@ -56,7 +57,6 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
   const [inputLevel,setInputLevel]=useState(0);
   const [outputLevel,setOutputLevel]=useState(0);
   const [activity,setActivity]=useState("Ready when you are");
-  const [sessionModel,setSessionModel]=useState("");
   const [voiceName,setVoiceName]=useState("Kore");
   const [previewingVoice,setPreviewingVoice]=useState(false);
   const [voiceMenuOpen,setVoiceMenuOpen]=useState(false);
@@ -84,6 +84,8 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
   const previewSessionRef=useRef<LiveSession|null>(null);
   const previewContextRef=useRef<AudioContext|null>(null);
   const previewTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const webSearchResultRef=useRef<string|null>(null);
+  const webSearchPromiseRef=useRef<Promise<string>|null>(null);
   useEffect(()=>{
     let active=true;
     queueMicrotask(()=>{if(!active)return;try{const saved=localStorage.getItem("tutor:live-voice");if(saved&&VOICES.some(([name])=>name===saved))setVoiceName(saved);}catch{}});
@@ -106,7 +108,7 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
       const ai=new GoogleGenAI({apiKey:tokenData.token,httpOptions:{apiVersion:"v1beta"}});
       const previewSession=await ai.live.connect({
         model:tokenData.model,
-        config:{responseModalities:[Modality.AUDIO],inputAudioTranscription:{},outputAudioTranscription:{},speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName}}},systemInstruction:"You are Tutor. Detect the language the person is currently using and reply in that same language and writing system. Do not switch languages unless requested. Keep answers concise by default, but expand when requested. Use web_search only for current facts or external verification. If the user shares files or a screen, analyse the supplied content and state uncertainty clearly.",tools:[{functionDeclarations:[{name:"web_search",description:"Search the public web for recent facts, external verification, and source-backed answers. Call only when live web information is necessary.",parameters:{type:Type.OBJECT,properties:{query:{type:Type.STRING,description:"A focused search query"}},required:["query"]}}]}]},
+        config:{responseModalities:[Modality.AUDIO],inputAudioTranscription:{},outputAudioTranscription:{},speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName}}},systemInstruction:"You are Tutor. Always use the same language and writing system as the person. Be concise but complete by default and expand only when requested. Format spoken answers naturally for the same language. For mathematical or scientific content, explain formulas, symbols and units clearly; use plain spoken notation naturally rather than reading markup. Use one focused web operation only when necessary; never repeat search. Continue and complete your answer after receiving results. Do not mention hidden models, providers, tools or infrastructure. When files or a screen are shared, explain the useful details and any uncertainty.",tools:[{functionDeclarations:[{name:"web_search",description:"One web operation per user turn. Use search by default. Use extract only for one explicit URL, crawl only when asked to crawl a site, and research only when explicitly asked for deep research. Never repeat an operation in the same turn.",parameters:{type:Type.OBJECT,properties:{query:{type:Type.STRING,description:"A focused request"},mode:{type:Type.STRING,enum:["search","extract","crawl","research"]},url:{type:Type.STRING,description:"Exact website URL for extraction or crawl"}},required:["query"]}}]}]},
         callbacks:{onmessage:(message)=>{
           for(const part of message.serverContent?.modelTurn?.parts??[]){
             if(!part.inlineData?.data||!part.inlineData.mimeType?.startsWith("audio/pcm"))continue;
@@ -135,7 +137,8 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
     const value=content.trim();
     if(!value&&!attachments?.length)return;
     const id=crypto.randomUUID();
-    setLines(current=>[...current,{id,role,content:value||"Shared an attachment.",saved:false}]);
+    setLines(current=>[...current,{id,role,content:value||"Shared an attachment.",saved:incognito}]);
+    if(incognito)return;
     const save=async()=>{
       const response=await fetch("/api/live/history",{
         method:"POST",headers:{"Content-Type":"application/json"},
@@ -149,7 +152,7 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
       setLines(current=>current.map(line=>line.id===id?{...line,saved:false}:line));
       setNotice("A transcript could not be saved. Check MongoDB in Settings → Check now.");
     });
-  },[onHistorySaved]);
+  },[incognito,onHistorySaved]);
 
   const flushPendingTranscripts=useCallback(()=>{
     const input=inputBufferRef.current.trim();
@@ -204,21 +207,39 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
     const session=sessionRef.current;
     if(!session||!call.id||!call.name)return;
     try{
-      if(call.name!=="web_search")throw new Error("That live tool is not available.");
-      setActivity("Searching the web");
-      const query=String(call.args?.query??"").slice(0,500);
-      const response=await fetch("/api/live/tool",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query})});
-      const result=await response.json();
-      if(!response.ok)throw new Error(result.error||"Search failed.");
-      const text=JSON.stringify({results:result.results,sources:result.sources,openedPages:result.pages}).slice(0,30000);
-      sessionRef.current?.sendToolResponse({functionResponses:[{id:call.id,name:call.name,response:{output:text}}]});
+      if(call.name!=="web_search")throw new Error("This Tutor action is not available.");
+      const query=String(call.args?.query??"").slice(0,1000);
+      const mode=String(call.args?.mode??"search");
+      const selectedMode=["search","extract","crawl","research"].includes(mode)?mode:"search";
+      setActivity(selectedMode==="search"?"Searching the web":selectedMode==="extract"?"Reading the requested page":selectedMode==="crawl"?"Crawling the selected website":"Researching the topic");
+      if(webSearchResultRef.current!==null){
+        sessionRef.current?.sendToolResponse({functionResponses:[{id:call.id,name:call.name,response:{output:webSearchResultRef.current}}]});
+        return;
+      }
+      if(!webSearchPromiseRef.current){
+        webSearchPromiseRef.current=(async()=>{
+          const response=await fetch("/api/live/tool",{
+            method:"POST",
+            headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({query,mode:selectedMode,url:typeof call.args?.url==="string"?call.args.url:undefined,incognito})
+          });
+          const result=await response.json();
+          if(!response.ok)throw new Error(result.error||"Tutor web access is unavailable.");
+          return JSON.stringify(result).slice(0,selectedMode==="research"?14000:10000);
+        })();
+      }
+      const output=await webSearchPromiseRef.current;
+      webSearchResultRef.current=output;
+      sessionRef.current?.sendToolResponse({functionResponses:[{id:call.id,name:call.name,response:{output}}]});
       setActivity("Preparing your spoken answer");
     }catch(caught){
-      const message=caught instanceof Error?caught.message:"Live tool failed.";
-      sessionRef.current?.sendToolResponse({functionResponses:[{id:call.id,name:call.name,response:{error:message}}]});
-      setNotice(message);
+      webSearchPromiseRef.current=null;
+      const output="Tutor could not complete the requested web operation. Do not claim it succeeded or invent sources. Answer using only available information and state that live verification was unavailable.";
+      webSearchResultRef.current=output;
+      sessionRef.current?.sendToolResponse({functionResponses:[{id:call.id,name:call.name,response:{output}}]});
+      setNotice(output);
     }
-  },[]);
+  },[incognito]);
 
   const connect=useCallback(async()=>{
     setConnecting(true);setError("");setNotice("");setActivity("Requesting microphone access");
@@ -254,6 +275,7 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
               onmessage:(message)=>{
                 const server=message.serverContent;
                 if(server?.inputTranscription?.text){
+                  if(!inputBufferRef.current.trim()){webSearchResultRef.current=null;webSearchPromiseRef.current=null;}
                   inputBufferRef.current+=server.inputTranscription.text;
                   setInterimInput(inputBufferRef.current);
                   if(server.inputTranscription.finished){const value=inputBufferRef.current;inputBufferRef.current="";setInterimInput("");persistTranscript("user",value);}
@@ -283,7 +305,7 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
         }
       }
       if(!session)throw new Error("No available Gemini Live model could start this session.");
-      sessionRef.current=session;setSessionModel(model);
+      sessionRef.current=session;
       const context=new AudioContext();await context.resume();contextRef.current=context;
       const source=context.createMediaStreamSource(media);
       const processor=context.createScriptProcessor(4096,1,1);
@@ -368,7 +390,7 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
       const prompt="Please analyse the shared file "+attachment.name+" and use it as context in our live conversation.\n\n"+(attachment.analysis??"No text could be extracted.");
       sessionRef.current?.sendClientContent({turns:[{role:"user",parts:[{text:prompt}]}],turnComplete:true});
       persistTranscript("user","Shared file: "+attachment.name,[attachment]);
-      setActivity("File added to live context");setNotice("File analysed and saved with this live conversation.");
+      setActivity("File added to live context");setNotice(incognito?"File analysed and added to this private live session.":"File analysed and added to this live conversation.");
     }catch(caught){setNotice(caught instanceof Error?caught.message:"The file could not be analysed.");setActivity("Listening");}
     finally{setAnalysing(false);}
   },[persistTranscript]);
@@ -399,7 +421,7 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
           <div className="relative">
             <button onClick={()=>setVoiceMenuOpen(value=>!value)} className="live-control-button flex items-center gap-2 rounded-full px-3 py-2 text-[11px]" aria-expanded={voiceMenuOpen}><Volume2 size={14}/><span>{voiceName}</span><ChevronDown size={13}/></button>
             {voiceMenuOpen&&<div className="tutor-scroll-popup absolute right-0 top-11 z-[90] max-h-72 w-64 overflow-y-auto rounded-2xl border border-white/15 bg-[#171e2b] p-2 shadow-2xl">
-              <p className="px-2 py-2 text-[10px] uppercase tracking-widest text-white/45">Gemini prebuilt voices · save for next session</p>
+              <p className="px-2 py-2 text-[10px] uppercase tracking-widest text-white/45">Choose a voice · save for next session</p>
               {VOICES.map(([name,style])=><button key={name} onClick={()=>saveVoiceChoice(name)} className={"flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-xs transition "+(voiceName===name?"bg-white/10 text-white":"text-white/65 hover:bg-white/5")}><span>{name}</span><span className="text-[10px] text-white/40">{style}</span></button>)}
               <div className="sticky bottom-0 border-t border-white/10 bg-[#171e2b] p-2"><button onClick={()=>void previewVoice()} disabled={previewingVoice} className="flex w-full items-center justify-center gap-2 rounded-xl bg-white px-3 py-2.5 text-xs font-medium text-black disabled:opacity-50"><Play size={13}/>{previewingVoice?"Playing preview…":"Preview selected voice"}</button></div>
             </div>}
@@ -469,8 +491,8 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
           </div>}
         </div>
         <div className="mt-3 flex items-center justify-between gap-2 text-[10px] text-white/35">
-          <span className="flex items-center gap-1.5"><ShieldCheck size={12}/> Voice transcript saves to Recent chats</span>
-          <span className="truncate">{sessionModel||"Gemini Live"}{analysing?" · Vision processing":""}</span>
+          <span className="flex items-center gap-1.5"><ShieldCheck size={12}/>{incognito?"Private session · Transcript is not saved":"Transcript saves to Recent chats"}</span>
+          <span className="truncate">{analysing?"Tutor is analysing a file":"Tutor Live"}</span>
         </div>
       </footer>
     </section>
