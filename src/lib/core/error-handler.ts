@@ -37,7 +37,10 @@ export function safeTutorError(error: unknown, stage: string, id: string): strin
       " service rejected its credentials. Verify " + variable + " in .env.local and restart the app.";
   }
   if (status === 429 || /rate.?limit|quota exceeded|resource exhausted/.test(lower)) {
-    return "The service reached its current usage limit. Check the provider quota or retry after a short pause.";
+    const exhausted = /quota exceeded|resource exhausted|insufficient_quota|billing.*(limit|disabled)/.test(lower);
+    return exhausted
+      ? "The AI provider has no available API quota for this request. Restore provider quota or billing to continue. Diagnostic ID: " + id + "."
+      : "The AI provider is temporarily rate-limiting requests. Wait for the limit window to reset, then send again. Diagnostic ID: " + id + ".";
   }
   if (/model.*(not found|does not exist|unsupported)|unsupported.*model|not_found/.test(lower)) {
     return "The selected model is not available for this API key. Check the model name in .env.local; Tutor's recommended Live model is gemini-3.8-live.";
