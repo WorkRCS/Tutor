@@ -776,9 +776,8 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
         previousSource?.disconnect();
         if(previousStream&&previousStream!==freshStream)previousStream.getTracks().forEach(track=>track.stop());
         watchMicrophoneTracks(freshStream);
-        setMuted(false);mutedRef.current=false;
         setError("");
-        setNotice("Microphone reconnected. Continue speaking.");
+        setNotice(mutedRef.current?"Microphone reconnected. Your mute setting is unchanged.":"Microphone reconnected. Continue speaking.");
       }catch{
         setNotice("Microphone is temporarily unavailable. The live conversation remains open while audio input retries.");
         if(connectionId===connectionGenerationRef.current&&!intentionalCloseRef.current){
