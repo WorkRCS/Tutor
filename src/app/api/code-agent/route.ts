@@ -11,7 +11,7 @@ import type {ChatSource} from "@/lib/types";
 
 export const runtime="nodejs";
 export const maxDuration=120;
-const MAX_FILES=1500,MAX_FILE_CHARS=240_000,MAX_CHANGED_CHARS=850_000,MAX_OPERATIONS=45;
+const MAX_FILES=1500,MAX_FILE_CHARS=240_000,MAX_CHANGED_CHARS=1_500_000,MAX_OPERATIONS=100;
 const OMIT_DIRS=new Set([".git","node_modules",".next","dist","build","out","coverage",".turbo",".vercel",".cache","vendor","venv",".venv","__pycache__"]);
 const OMIT_FILES=[/(^|\/)\.env(?:$|\.)/i,/\.pem$/i,/\.key$/i,/id_rsa/i,/id_ed25519/i,/(^|\/)\.npmrc$/i,/(?:secret|credentials|service[-_]?account|private[-_]?key)/i,/\.(?:p12|pfx|keystore|jks|sqlite|db)$/i];
 type Operation={type:"write";path:string;content:string;created:boolean}|{type:"delete";path:string}|{type:"mkdir";path:string};
@@ -63,7 +63,7 @@ export async function POST(request:Request){
      }
      const initialPaths=new Set(workspace.keys()),operations=new Map<string,Operation>();
      let changedChars=0,toolCalls=0,searchResult:string|null=null;
-     const ensureBudget=()=>{request.signal.throwIfAborted();toolCalls++;if(toolCalls>55)throw new Error("The agent reached the 55-step tool limit. Continue with a smaller task.");};
+     const ensureBudget=()=>{request.signal.throwIfAborted();toolCalls++;if(toolCalls>160)throw new Error("This task exceeded the safe 160-tool execution budget. Continue from the saved task history.");};
      const listFiles=tool(async({path,filter})=>{
       ensureBudget();status("tool","Listing project files",path||"Project root");
       const prefix=path?safePath(path):"";
@@ -145,13 +145,13 @@ export async function POST(request:Request){
       "Tools available: list files, read file, search file contents, create/update a text file, delete one file, create a directory, and optionally one web lookup. There is no shell, terminal, package installer, OS-level access, or unrestricted network access. Never pretend to run a build, test, or command.",
       "All paths must be relative to the selected workspace root. Never use absolute paths or parent traversal. Do not access .env, credentials, private keys, dependency folders, Git metadata or generated files. Uploaded attachments are read-only.",
       "Do not delete directories recursively. Preserve unrelated user changes. Keep edits focused and stage operations for the user to review and apply.",
-      "After editing, read back key files when useful. Finish with a concise summary in the user's language: what changed, files touched, any assumptions, and what verification still needs to be run. Never claim changes are already on disk.",
+      "Treat the user request as an acceptance checklist. Do not stop after a plan or partial implementation. Work through every requirement that can be completed with available tools, inspect final changed files for consistency, and keep going through tool rounds until all feasible acceptance criteria are implemented. If a requirement cannot be tested because no terminal is connected, state that clearly rather than claiming success. Finish with a formatted Markdown summary in the user's language: changes, files touched, verification and remaining blockers. Never claim changes are already on disk.",
       "Workspace paths (names only; use tools to read contents):\n"+pathList.slice(0,500).join("\n")
      ].join("\n\n");
      const candidates=await getAIEngineCandidates(effort);
      status("thinking","Connecting the configured coding brain",effort.toUpperCase()+" effort · "+candidates.length+" model candidates");
      const agent=createTutorAgent(candidates,tools,token=>send({type:"token",token}),(label,kind="thinking",detail)=>status(kind,label,detail),()=>send({type:"reset"}));
-     await agent.invoke({messages:[new SystemMessage(system),new HumanMessage(task)]},{recursionLimit:24,signal:request.signal});
+     await agent.invoke({messages:[new SystemMessage(system),new HumanMessage(task)]},{recursionLimit:120,signal:request.signal});
      request.signal.throwIfAborted();
      const staged=[...operations.values()];
      if(staged.length)send({type:"changes",operations:staged});

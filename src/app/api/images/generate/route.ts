@@ -290,7 +290,7 @@ export async function POST(request:Request){
           const compatible=references.length
             ?CLOUDFLARE_MODELS.filter(model=>model.supportsReferences)
             :CLOUDFLARE_MODELS;
-          const models=compatible.filter(model=>!isModelCooledDown(model.id)).slice(0,3);
+          const models=compatible.filter(model=>!isModelCooledDown(model.id));
           if(!models.length)throw new Error("All supported image models are cooling down. Please retry shortly.");
           const seed=randomInt(1,2_147_483_647);
           let generated:{buffer:Buffer;mimeType:string}|null=null;
@@ -323,7 +323,7 @@ export async function POST(request:Request){
           }
           if(!generated){
             if(providerRateLimited)throw Object.assign(new Error("Cloudflare image generation is temporarily rate-limited. Tutor paused further model attempts to protect your credits. Retry in about 60 seconds."),{status:429});
-            if(lastFailure){const failureStatus=statusOf(lastFailure);if(failureStatus===401||failureStatus===403)throw lastFailure;throw new Error("Cloudflare could not accept this image request. Check Workers AI model access or adjust the prompt and retry.");}
+            if(lastFailure){const failureStatus=statusOf(lastFailure);if(failureStatus===401||failureStatus===403)throw lastFailure;throw Object.assign(new Error("Cloudflare image model request failed: "+(lastFailure instanceof Error?lastFailure.message:"Check Workers AI model access and provider response.")),{status:failureStatus});}
             throw new Error("No compatible Cloudflare image model is currently available. Please retry shortly.");
           }
           request.signal.throwIfAborted();

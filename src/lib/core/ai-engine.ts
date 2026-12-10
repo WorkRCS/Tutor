@@ -86,7 +86,7 @@ export async function getAIEngineCandidates(thinking:boolean|TutorEffort=true):P
   }
 
   const groqCandidates:TutorModelCandidate[]=groqModels.map(model=>({
-    model:new ChatGroq({apiKey:groqApiKey,model,temperature:0.35,maxTokens:4096,timeout:12000,maxRetries:0,...(/qwen3/i.test(model)?{reasoningEffort:effort,reasoningFormat:"hidden" as const}:/gpt-oss|muse-spark/i.test(model)?{...(useThinking?{reasoningEffort:effort as "low"|"medium"|"high"}:{}),reasoningFormat:"hidden" as const}:{})}),
+    model:new ChatGroq({apiKey:groqApiKey,model,temperature:0.35,maxTokens:4096,timeout:30000,maxRetries:0,...(/qwen3/i.test(model)?{reasoningEffort:effort,reasoningFormat:"hidden" as const}:/gpt-oss|muse-spark/i.test(model)?{...(useThinking?{reasoningEffort:effort as "low"|"medium"|"high"}:{}),reasoningFormat:"hidden" as const}:{})}),
     provider:"Groq",modelId:model
   }));
   const geminiCandidates:TutorModelCandidate[]=geminiModels.map(model=>({

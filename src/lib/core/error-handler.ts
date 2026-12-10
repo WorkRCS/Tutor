@@ -1,5 +1,6 @@
 import "server-only";
 import { env } from "@/lib/config/env";
+import {storeTutorDiagnostic} from "@/lib/db/mongodb";
 
 function rawMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
@@ -17,7 +18,10 @@ function redact(value: string): string {
 }
 
 export function logTutorError(id: string, stage: string, error: unknown): void {
-  console.error("[Tutor][" + id + "][" + stage + "] " + redact(rawMessage(error)));
+  const safeMessage=redact(rawMessage(error));
+  const status=Number((error as {status?:number;statusCode?:number}|null)?.status??(error as {statusCode?:number}|null)?.statusCode??0);
+  console.error("[Tutor][" + id + "][" + stage + "] " + safeMessage);
+  void storeTutorDiagnostic(id,stage,safeMessage,status).catch(()=>{});
 }
 
 export function safeTutorError(error: unknown, _stage: string, id: string): string {
@@ -40,6 +44,9 @@ export function safeTutorError(error: unknown, _stage: string, id: string): stri
   }
   if (/model.*(not found|does not exist|unsupported)|unsupported.*model|not_found/.test(lower)) {
     return "No compatible Tutor model is currently available. Check the server configuration and model access.";
+  }
+  if (/invalid.*request|malformed.*request|bad request/.test(lower)) {
+    return "The AI service rejected this request format. Check the task input and model compatibility. Diagnostic ID: " + id + ".";
   }
   if (/enotfound|econnrefused|etimedout|timeout|fetch failed|network error|server selection/.test(lower)) {
     return "Tutor could not reach a required service. Check the server's network connection and service availability.";

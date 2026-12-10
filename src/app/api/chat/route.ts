@@ -201,7 +201,7 @@ export async function POST(request: Request) {
           () => send({type:"reset"}));
           const result = await agent.invoke(
             { messages: [new SystemMessage(systemText), ...historyMessages, new HumanMessage(prompt)] },
-            { recursionLimit: 6, signal: request.signal },
+            { recursionLimit: 48, signal: request.signal },
           );
           const finalMessage = result.messages[result.messages.length - 1];
           const answer = textOf(finalMessage?.content);
