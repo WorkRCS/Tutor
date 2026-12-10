@@ -730,11 +730,11 @@ export default function TutorChat({initialConversationId}:{initialConversationId
         </div>
         <div className="tutor-settings-section space-y-2.5">
           <p className="tutor-settings-label px-1 text-xs font-medium text-neutral-400">Interface</p>
-          <button className="tutor-setting-row w-full text-left" onClick={toggleCompact}>
+          <button className="tutor-setting-row w-full text-left" onClick={toggleCompact} aria-pressed={compactMode}>
             <span><span className="block text-sm font-medium text-neutral-200">Compact chat</span><span className="mt-1 block text-xs text-neutral-500">Reduce message spacing and padding.</span></span>
             <span className="tutor-switch shrink-0" data-active={compactMode}><span/></span>
           </button>
-          <button className="tutor-setting-row w-full text-left" onClick={toggleReduceMotion}>
+          <button className="tutor-setting-row w-full text-left" onClick={toggleReduceMotion} aria-pressed={reduceMotion}>
             <span><span className="block text-sm font-medium text-neutral-200">Reduce motion</span><span className="mt-1 block text-xs text-neutral-500">Minimize transitions and animated effects.</span></span>
             <span className="tutor-switch shrink-0" data-active={reduceMotion}><span/></span>
           </button>

@@ -503,7 +503,7 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
         const mic=Math.max(inputLevelRef.current,Math.sqrt(inputEnergy/inputBins.length)*3);
         const speaker=Math.sqrt(outputEnergy/outputBins.length)*3.8;
         frame++;
-        if(frame%4===0){setInputLevel(Math.min(1,mic));setOutputLevel(Math.min(1,speaker));}
+        if(frame%6===0){setInputLevel(Math.min(1,mic));setOutputLevel(Math.min(1,speaker));}
         animationRef.current=requestAnimationFrame(animate);
       };
       animationRef.current=requestAnimationFrame(animate);
