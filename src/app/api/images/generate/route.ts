@@ -262,7 +262,7 @@ export async function POST(request:Request){
           const filename=sanitizeFilename("Tutor-"+prompt.slice(0,30)+"-"+imageId.slice(0,8))+".png";
           const image:GeneratedImage={
             id:imageId,prompt,model:selectedModel,width:size.width,height:size.height,
-            aspectRatio:size.aspectRatio,mimeType:"image/png",filename,createdAt:new Date().toISOString(),url:incognito?"":"/api/images/"+imageId,url:"/api/images/"+imageId
+            aspectRatio:size.aspectRatio,mimeType:"image/png",filename,createdAt:new Date().toISOString(),url:"/api/images/"+imageId
           };
 
           if(incognito){
