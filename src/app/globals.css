@@ -285,3 +285,31 @@ button{cursor:pointer}
   to{height:18px;opacity:1}
 }
 @media(prefers-reduced-motion:reduce){.dictation-wave{animation:none;height:8px}}
+
+
+/* Scientific notation, long equations and responsive diagrams. */
+.message-content .katex-display {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: .4rem .1rem;
+}
+.message-content .katex {
+  color: inherit;
+  max-width: 100%;
+}
+.message-content .katex-display > .katex {
+  white-space: nowrap;
+}
+.message-content table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.tutor-diagram svg {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+}
