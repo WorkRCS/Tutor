@@ -117,9 +117,11 @@ async function runModel(
     form.set("height",String(size.height));
     form.set("seed",String(seed));
     form.set("guidance","3.5");
-    references.slice(0,4).forEach((reference,index)=>{
-      form.set("input_image_"+index,new Blob([new Uint8Array(reference.buffer)],{type:reference.mimeType}),reference.name||("reference-"+(index+1)+".png"));
-    });
+    for(let index=0;index<references.length&&index<4;index++){
+      const reference=references[index];
+      const optimized=await sharp(reference.buffer,{limitInputPixels:30_000_000}).resize(512,512,{fit:"inside",withoutEnlargement:true}).png().toBuffer();
+      form.set("input_image_"+index,new Blob([new Uint8Array(optimized)],{type:"image/png"}),reference.name||("reference-"+(index+1)+".png"));
+    }
     response=await fetch("https://api.cloudflare.com/client/v4/accounts/"+encodeURIComponent(accountId)+"/ai/run/"+model.id,{
       method:"POST",
       headers:{"Authorization":"Bearer "+token},
