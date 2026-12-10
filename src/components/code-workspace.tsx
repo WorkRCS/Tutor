@@ -326,8 +326,8 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
   setActiveTaskId(taskId);
   setMessages(current=>[...current,userMessage,{id:assistantId,role:"assistant",content:""}]);
   setTask("");changeSteps([{id:crypto.randomUUID(),label:"Preparing workspace context",detail:files.length+" files · "+folder,kind:"preparing",status:"active"}]);setExpanded(true);
-   try{await persistTask({id:taskId,title:prompt.slice(0,120),status:"running",messages:[userMessage,{id:assistantId,role:"assistant",content:"Task started. Workspace snapshot saved; execution is in progress."}],steps:stepsRef.current,snapshot:initialSnapshot,operations:allOperations,testResults:finalTestResults});}catch(error){setNotice("Task is running, but its recovery snapshot could not be saved: "+(error instanceof Error?error.message:"history unavailable"));}
   let currentSnapshot=initialSnapshot,allOperations:Operation[]=[...ops],finalContent="",finalTestResults:LocalTestResult[]=[...testResults];
+  try{await persistTask({id:taskId,title:prompt.slice(0,120),status:"running",messages:[userMessage,{id:assistantId,role:"assistant",content:"Task started. Workspace snapshot saved; execution is in progress."}],steps:stepsRef.current,snapshot:currentSnapshot,operations:allOperations,testResults:finalTestResults});}catch(error){setNotice("Task is running, but its recovery snapshot could not be saved: "+(error instanceof Error?error.message:"history unavailable"));}
   try{
    const first=await runAgentPass(prompt,initialSnapshot,assistantId,attachments);
    allOperations=mergeOps(allOperations,first.operations);currentSnapshot=virtualChanges(currentSnapshot,first.operations);finalContent=first.content;
