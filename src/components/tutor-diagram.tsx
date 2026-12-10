@@ -34,7 +34,7 @@ function normalizeMermaidSource(source:string){
 }
 
 function removeMermaidEdgeLabels(source:string){
-  return stripIncompleteTrailingEdges(source.replace(/(-->|==>|-\.->)[ \t]*\|[^|\r\n]*\|[ \t]*/g,"$1 "));
+  return stripIncompleteTrailingEdges(source.replace(/(-->|==>|-\\.->)[ \\t]*\\|[^|\\r\\n]*\\|[ \\t]*/g,"$1 ")).replace(/₹/g,"#8377;");
 }
 
 export default function TutorDiagram({source,defer=false}:Props){
