@@ -55,11 +55,13 @@ export async function POST(request: Request) {
           let previous: Awaited<ReturnType<typeof loadConversation>> = null;
           try {
             previous = await loadConversation(conversationId);
-            request.signal.throwIfAborted();
           } catch (error) {
-            logTutorError(diagnosticId, stage + " (continuing without history)", error);
-            send({ type: "warning", message: "Chat history is temporarily unavailable. Tutor will still answer; this reply may not be saved." });
+            if (!request.signal.aborted) {
+              logTutorError(diagnosticId, stage + " (continuing without history)", error);
+              send({ type: "warning", message: "Chat history is temporarily unavailable. Tutor will still answer; this reply may not be saved." });
+            }
           }
+          request.signal.throwIfAborted();
 
           stage = "file analysis";
           const attachments: ChatAttachment[] = [];
@@ -82,9 +84,12 @@ export async function POST(request: Request) {
             await appendConversationMessage(conversationId, title, userMessage);
           } catch (error) {
             persistenceAvailable = false;
-            logTutorError(diagnosticId, stage + " (continuing without persistence)", error);
-            send({ type: "warning", message: "Chat history could not connect to the database. Tutor will continue this reply, but it may not appear in Recent chats." });
+            if (!request.signal.aborted) {
+              logTutorError(diagnosticId, stage + " (continuing without persistence)", error);
+              send({ type: "warning", message: "Chat history could not connect to the database. Tutor will continue this reply, but it may not appear in Recent chats." });
+            }
           }
+          request.signal.throwIfAborted();
 
           const history = (previous?.messages ?? []).slice(-12);
           const systemText = [
