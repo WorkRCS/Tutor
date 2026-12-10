@@ -204,7 +204,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const [recording,setRecording]=useState(false);
   const [transcribing,setTranscribing]=useState(false);
   useEffect(()=>{
-    try{if(localStorage.getItem("tutor:workspace-mode")==="code")changeAppMode("code");}catch{}
+    try{if(localStorage.getItem("tutor:workspace-mode")==="code")setAppMode("code");}catch{}
   },[]);
   const toggleActivityOpen=useCallback(()=>setActivityOpen(value=>!value),[]);
   const closeLive=useCallback(()=>setLiveOpen(false),[]);
