@@ -188,6 +188,7 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
 
   const conversationIdRef=useRef<string>(crypto.randomUUID());
   const sessionRef=useRef<LiveSession|null>(null);
+  const connectionGenerationRef=useRef(0);
   const intentionalCloseRef=useRef(false);
   const socketClosedRef=useRef(false);
   const mediaRef=useRef<MediaStream|null>(null);
@@ -381,6 +382,7 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
   },[]);
 
   const stop=useCallback(()=>{
+    connectionGenerationRef.current+=1;
     intentionalCloseRef.current=true;
     flushPendingTranscripts();
     stopScreenShare();
@@ -439,20 +441,26 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
   },[incognito,webSearchEnabled]);
 
   const connect=useCallback(async()=>{
+    const connectionId=++connectionGenerationRef.current;
     intentionalCloseRef.current=false;socketClosedRef.current=false;
     setConnecting(true);setError("");setNotice("");setActivity("Requesting microphone access");
     let media:MediaStream|null=null;
     try{
       media=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+      if(connectionId!==connectionGenerationRef.current){
+        media.getTracks().forEach(track=>track.stop());
+        return;
+      }
       mediaRef.current=media;
       media.getAudioTracks().forEach(track=>track.addEventListener("ended",()=>{
-        if(intentionalCloseRef.current)return;
+        if(connectionId!==connectionGenerationRef.current||intentionalCloseRef.current)return;
         stop();
         setError("The microphone became unavailable. Start a new conversation to reconnect.");
         setActivity("Microphone disconnected");
       },{once:true}));
       const response=await fetch("/api/live/token",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({voiceName:LIVE_VOICE,webSearch:webSearchEnabled})});
       const data=await response.json();
+      if(connectionId!==connectionGenerationRef.current)return;
       if(!response.ok)throw new Error(data.error||"Could not start live conversation.");
       const model=String(data.model??"gemini-3.8-live");
       const session=await connectLiveSession(data.token,model,{
@@ -468,6 +476,7 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
             }]}]}:{})
           },{
             onmessage:(message)=>{
+                if(connectionId!==connectionGenerationRef.current)return;
                 const server=message.serverContent;
                 if(server?.inputTranscription?.text){
                   if(!inputBufferRef.current.trim()){webSearchResultRef.current=null;webSearchPromiseRef.current=null;}
@@ -491,12 +500,13 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
                 for(const call of calls)void handleToolCall(call);
               },
               onerror:()=>{
-                if(intentionalCloseRef.current)return;
+                if(connectionId!==connectionGenerationRef.current||intentionalCloseRef.current)return;
                 stop();
                 setError("The live connection was interrupted. Start a new conversation to reconnect.");
                 setActivity("Connection lost");
               },
               onclose:()=>{
+                if(connectionId!==connectionGenerationRef.current)return;
                 socketClosedRef.current=true;
                 if(!intentionalCloseRef.current){
                   stop();
@@ -508,8 +518,12 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
               }
             }
           );
+      if(connectionId!==connectionGenerationRef.current||socketClosedRef.current||!session.isOpen()){
+        session.close();
+        if(connectionId!==connectionGenerationRef.current)return;
+        throw new Error("The live connection closed before audio setup finished.");
+      }
       sessionRef.current=session;
-      if(socketClosedRef.current||!session.isOpen())throw new Error("The live connection closed before audio setup finished.");
       const context=new AudioContext();contextRef.current=context;await context.resume();
       const source=context.createMediaStreamSource(media);
       const processor=context.createScriptProcessor(4096,1,1);
@@ -545,9 +559,13 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
         animationRef.current=requestAnimationFrame(animate);
       };
       animationRef.current=requestAnimationFrame(animate);
-      if(socketClosedRef.current||!session.isOpen())throw new Error("The live connection closed while audio was starting.");
+      if(connectionId!==connectionGenerationRef.current||socketClosedRef.current||!session.isOpen())throw new Error("The live connection closed while audio was starting.");
       setConnected(true);setActivity("Listening");setError("");
     }catch(error){
+      if(connectionId!==connectionGenerationRef.current){
+        media?.getTracks().forEach(track=>track.stop());
+        return;
+      }
       stop();
       const detail=error instanceof Error?error.message:"";
       const microphoneBlocked=/permission|denied|microphone|notallowed/i.test(detail);
@@ -555,7 +573,9 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
         ?"Tutor needs microphone permission to start a live conversation."
         :"Tutor could not start the live conversation. Check the connection and try again.");
       setActivity("Connection failed");
-    }finally{setConnecting(false);}
+    }finally{
+      if(connectionId===connectionGenerationRef.current)setConnecting(false);
+    }
   },[handleToolCall,persistTranscript,playPcm,stop,webSearchEnabled]);
 
   const toggleMute=()=>{mutedRef.current=!mutedRef.current;setMuted(mutedRef.current);};
