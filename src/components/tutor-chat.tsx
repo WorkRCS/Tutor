@@ -611,7 +611,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
             {messages.map(item=><article key={item.id} className={item.role==="user"?"flex justify-end":"flex justify-start"}>
               <div className={"min-w-0 "+(item.role==="user"?"tutor-user-bubble max-w-[88%] rounded-3xl bg-[#242424] px-4 py-3.5 sm:max-w-[82%]":"w-full max-w-full")}>
                 {item.attachments&&item.attachments.length>0&&<div className="mb-3 flex flex-wrap gap-2">{item.attachments.map(file=><div key={file.name} className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs"><FileText size={15}/><span className="max-w-40 truncate">{file.name}</span></div>)}</div>}
-                {item.role==="assistant"?<div id={"message-export-"+item.id} className="tutor-export-surface">                  {item.pending&&<WorkFeed activity={activity} steps={activitySteps} open={activityOpen} onToggle={()=>setActivityOpen(value=>!value)} compact={!!item.content}/>}
+                {item.role==="assistant"?<div id={"message-export-"+item.id} className="tutor-export-surface">
                   {item.pending&&<WorkFeed activity={activity} steps={activitySteps} open={activityOpen} onToggle={()=>setActivityOpen(value=>!value)} compact={!!item.content}/>}
                   {item.content&&<div className="message-content text-sm leading-7 text-neutral-200"><TutorMarkdown content={item.content} isStreaming={!!item.pending}/></div>}
                   {item.sources&&<SourceList sources={item.sources}/>}
