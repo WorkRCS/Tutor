@@ -19,7 +19,6 @@ export async function POST() {
         liveConnectConstraints: {
           model,
           config: {
-            responseModalities: ["AUDIO"],
             inputAudioTranscription: {},
             outputAudioTranscription: {},
             systemInstruction:
