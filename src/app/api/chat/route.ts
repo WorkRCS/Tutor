@@ -53,13 +53,15 @@ export async function POST(request: Request) {
       };
       const diagnosticId = crypto.randomUUID().slice(0, 8);
       let stage = "starting request";
+      const emitStatus=(status:string,label:string,detail?:string)=>send({type:"status",status,label,detail});
 
       void (async () => {
         try {
           request.signal.throwIfAborted();
-          send({ type: "status", status: "thinking", label: "Thinking" });
+          emitStatus("preparing","Preparing your request","Checking the message and attachments");
 
           stage = "conversation history";
+          emitStatus("context","Reviewing this conversation",incognito?"Private session · using only this message":"Checking recent messages for useful context");
           let previous: Awaited<ReturnType<typeof loadConversation>> = null;
           try {
             if (!incognito) previous = await loadConversation(conversationId);
@@ -75,7 +77,7 @@ export async function POST(request: Request) {
           const attachments: ChatAttachment[] = [];
           for (const file of files) {
             request.signal.throwIfAborted();
-            send({ type: "status", status: "analysing", label: "Analysing " + file.name });
+            emitStatus("analysing","Reading "+file.name,"Extracting text and relevant details from the attachment");
             attachments.push(await analyseUpload(file, message));
             request.signal.throwIfAborted();
           }
@@ -89,7 +91,10 @@ export async function POST(request: Request) {
           stage = "saving conversation";
           let persistenceAvailable = true;
           try {
-            if (!incognito) await appendConversationMessage(conversationId, title, userMessage);
+            if (!incognito) {
+              emitStatus("saving","Saving your message","Adding this turn to chat history");
+              await appendConversationMessage(conversationId, title, userMessage);
+            }
           } catch (error) {
             persistenceAvailable = false;
             if (!request.signal.aborted) {
@@ -114,6 +119,7 @@ export async function POST(request: Request) {
             ? new AIMessage(item.content.slice(0, 1400))
             : new HumanMessage([item.content.slice(0, 2200), attachmentPrompt((item.attachments ?? []).map(file => ({ ...file, analysis: file.analysis?.slice(0, 900) })))].filter(Boolean).join("\n\n")));
           const prompt = [message || "Please analyse the attached file(s).", attachmentPrompt(attachments)].filter(Boolean).join("\n\n");
+          emitStatus("context","Context ready",incognito?"Using this message and its attachments":"Using recent messages and supplied attachments");
 
           let sources: ChatSource[] = [];
           let cachedToolResult: string | null = null;
@@ -126,38 +132,42 @@ export async function POST(request: Request) {
             const selectedMode = mode ?? "search";
             try {
               if (selectedMode === "search") {
-                send({ type: "status", status: "searching", label: "Searching the web" });
+                emitStatus("searching","Searching the web",query.slice(0,140));
                 const search = await searchWeb(query, { cache: !incognito });
                 request.signal.throwIfAborted();
                 sources = toSources(search.results);
                 send({ type: "sources", sources });
+                emitStatus("reviewing","Reviewing search results",sources.length+" source(s) returned");
                 cachedToolResult = search.results.length
                   ? JSON.stringify({ mode: "search", results: search.results.map(({ title, url, content }) => ({ title, url, content })) }).slice(0, 4200)
                   : "No relevant web results were found. Say so clearly and answer only what can be supported.";
               } else if (selectedMode === "extract") {
                 const target = url || toolUrlFromQuery(query);
                 if (!target) throw new Error("A public page URL is required to read a specific page.");
-                send({ type: "status", status: "reading", label: "Reading the requested page" });
+                emitStatus("reading","Reading the requested page",target.slice(0,140));
                 const pages = await extractWebPages([target], { cache: !incognito });
                 request.signal.throwIfAborted();
                 sources = toSources(pages.map(page => ({ title: page.url, url: page.url, content: page.content })));
                 send({ type: "sources", sources });
+                emitStatus("reviewing","Reviewing page contents",sources.length+" page(s) read");
                 cachedToolResult = JSON.stringify({ mode: "extract", pages }).slice(0, 8500);
               } else if (selectedMode === "crawl") {
                 const target = url || toolUrlFromQuery(query);
                 if (!target) throw new Error("A public website URL is required for a site crawl.");
-                send({ type: "status", status: "crawling", label: "Crawling selected website pages" });
+                emitStatus("crawling","Exploring the selected website",target.slice(0,140));
                 const crawl = await crawlWebsite(target, { cache: !incognito });
                 request.signal.throwIfAborted();
                 sources = toSources(crawl.pages.map(page => ({ title: page.title || page.url, url: page.url, content: page.content })));
                 send({ type: "sources", sources });
+                emitStatus("reviewing","Reviewing website pages",sources.length+" page(s) processed");
                 cachedToolResult = JSON.stringify({ mode: "crawl", pages: crawl.pages }).slice(0, 12500);
               } else {
-                send({ type: "status", status: "researching", label: "Researching the topic" });
+                emitStatus("researching","Researching the topic",query.slice(0,140));
                 const research = await researchWeb(query, { cache: !incognito });
                 request.signal.throwIfAborted();
                 sources = toSources(research.sources.map(source => ({ ...source })));
                 send({ type: "sources", sources });
+                emitStatus("reviewing","Synthesising research",sources.length+" source(s) reviewed");
                 cachedToolResult = JSON.stringify({ mode: "research", report: research.content, sources }).slice(0, 16500);
               }
             } catch (error) {
@@ -178,6 +188,7 @@ export async function POST(request: Request) {
           });
 
           stage = "AI response generation";
+          emitStatus("preparing","Preparing the response","Starting the selected reasoning mode");
           let writingStatusSent = false;
           const modelCandidates = await getAIEngineCandidates(thinkingEnabled);
           const agent = createTutorAgent(modelCandidates, webSearchEnabled ? [searchTool] : [], (token) => {
@@ -186,7 +197,7 @@ export async function POST(request: Request) {
               send({ type: "status", status: "writing", label: "Writing response" });
             }
             send({ type: "token", token });
-          }, (label) => send({ type: "status", status: "switching", label }));
+          }, (label,kind="switching",detail) => emitStatus(kind,label,detail));
           const result = await agent.invoke(
             { messages: [new SystemMessage(systemText), ...historyMessages, new HumanMessage(prompt)] },
             { recursionLimit: 6, signal: request.signal },
@@ -202,6 +213,7 @@ export async function POST(request: Request) {
           if (persistenceAvailable && !incognito) {
             stage = "saving response";
             try {
+              emitStatus("saving","Saving your response","Adding the finished answer to chat history");
               await appendConversationMessage(conversationId, title, assistantMessage);
             } catch (error) {
               logTutorError(diagnosticId, stage + " (answer preserved)", error);
