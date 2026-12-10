@@ -36,11 +36,11 @@ npm run dev
 
 Open http://localhost:3000.
 
-Fill in the values in `.env.local`. Tutor discovers active Groq chat/vision models and Gemini Live/GenerateContent capabilities at runtime. `gemini-4-live` is the default Live preference; Gemini 3.8 Live remains a fallback when the API key still exposes it. Never commit that file. Provider keys are only read by server-side modules; do not add `NEXT_PUBLIC_` to secret names.
+Fill in the values in `.env.local`. Tutor discovers active Groq chat/vision models and Gemini chat, Live and GenerateContent capabilities at runtime. Normal chat can fail over between Groq and Gemini before any response text is sent. `gemini-4-live` is the default Live preference; Gemini 3.8 Live remains a fallback when the API key still exposes it. Never commit that file. Provider keys are only read by server-side modules; do not add `NEXT_PUBLIC_` to secret names.
 
 ## Environment
 
-See [`.env.example`](.env.example). The model IDs are configurable so you can use models enabled for your account.
+See [`.env.example`](.env.example). The model IDs are preferences; Tutor checks which models your keys currently expose and builds a fallback order from those. If one provider is unavailable, normal chat can try the other provider. Failover cannot bypass an account-wide quota exhaustion, revoked credentials or a network outage affecting both providers.
 
 ## Upload support
 
