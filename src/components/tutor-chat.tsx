@@ -126,7 +126,7 @@ export default function TutorChat(){
   const submitFeedback=async(messageId:string,rating:"up"|"down")=>{
     const next=feedback[messageId]===rating?undefined:rating;
     setFeedback(current=>{const copy={...current};if(next)copy[messageId]=next;else delete copy[messageId];return copy;});
-    try{const response=await fetch("/api/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({conversationId,messageId,rating:next??rating})});if(!response.ok)throw new Error("Feedback service unavailable");}
+    try{const response=await fetch("/api/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({conversationId,messageId,rating:next??null})});if(!response.ok)throw new Error("Feedback service unavailable");}
     catch{setNotice("Your feedback could not be saved.");}
   };
   const downloadMessage=async(messageId:string,format:ExportFormat)=>{
@@ -310,7 +310,7 @@ export default function TutorChat(){
                 {item.stopped&&<p className="mt-2 text-[11px] text-neutral-500">Generation stopped.</p>}
               </div>
             </article>)}
-            {activitySteps.length>0&&<div className="tutor-activity ml-1 max-w-md rounded-2xl border border-white/[0.08] bg-white/[0.025]">
+            {activitySteps.length>0&&busy&&<div className="tutor-activity ml-1 max-w-md rounded-2xl border border-white/[0.08] bg-white/[0.025]">
               <button onClick={()=>setActivityOpen(value=>!value)} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs text-neutral-400" aria-expanded={activityOpen}>
                 <span className={"h-2 w-2 shrink-0 rounded-full "+(activity&&busy?"animate-pulse bg-neutral-300":"bg-emerald-400")}/>
                 <span className="min-w-0 flex-1 truncate">{activity&&busy?activity.label:"Task activity"}</span>
