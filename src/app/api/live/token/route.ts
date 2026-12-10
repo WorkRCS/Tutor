@@ -41,7 +41,7 @@ export async function POST(request:Request){
     const body=await request.json().catch(()=>({})) as {excludeModels?:unknown;voiceName?:unknown};
     const voiceName=typeof body.voiceName==="string"&&LIVE_VOICES.includes(body.voiceName)?body.voiceName:"Kore";
     const excluded=new Set(Array.isArray(body.excludeModels)?body.excludeModels.filter((item):item is string=>typeof item==="string"):[]);
-    const preferred=[env.geminiLiveModel,"gemini-4-live","gemini-3.8-live"];
+    const preferred=[env.geminiLiveModel,"gemini-4-live","gemini-3.8-live"].filter(Boolean);
     const available=await listLiveModels(apiKey);
     const candidates=Array.from(new Set([
       ...preferred.filter(model=>!excluded.has(model)&&(!available.length||available.includes(model))),
@@ -65,7 +65,7 @@ export async function POST(request:Request){
                 inputAudioTranscription:{},
                 outputAudioTranscription:{},
                 speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName}}},
-                systemInstruction:"You are Tutor, a warm, accurate real-time voice assistant. Answer in the user's language. Use web_search only when recent facts or external verification are needed.",
+                systemInstruction:"You are Tutor. Detect the language the person is currently using and reply in that same language and writing system. Do not switch languages unless requested. Keep answers concise by default, but expand when requested. Use web_search only for current facts or external verification.",
                 tools:[{functionDeclarations:[{
                   name:"web_search",
                   description:"Search the public web when recent facts or external verification are needed. Do not search for ordinary stable knowledge.",
