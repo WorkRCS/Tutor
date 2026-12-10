@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: tutor-ci-${{ github.ref }}
+  group: tutor-ci-v2-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
