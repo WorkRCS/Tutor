@@ -760,7 +760,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     </div>}
     {installHelpOpen&&<div className="tutor-dialog-backdrop tutor-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center p-4" onClick={()=>setInstallHelpOpen(false)}>
       <section role="dialog" aria-modal="true" aria-labelledby="tutor-install-title" className="tutor-dialog tutor-install-dialog w-full max-w-sm rounded-3xl p-5 sm:p-6" onClick={event=>event.stopPropagation()}>
-        <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.06] text-neutral-100"><Smartphone size={20}/></div>
+        <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.06] text-neutral-100"><AppWindow size={20}/></div>
         <h2 id="tutor-install-title" className="text-base font-semibold tracking-tight">Open Tutor like an app</h2>
         <p className="mt-2 text-sm leading-6 text-neutral-400">A normal browser tab always keeps its address bar. Add Tutor to your Home Screen or install it to open in a separate app window.</p>
         {installPlatform==="ios"
