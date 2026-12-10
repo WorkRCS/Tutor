@@ -649,12 +649,12 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
   });
 
   return <div className="tutor-dialog-backdrop tutor-modal-backdrop live-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto p-2 sm:p-4">
-    <section className="live-voice-surface tutor-live-dialog relative my-auto flex max-h-[min(94svh,900px)] w-full max-w-2xl flex-col overflow-visible rounded-[30px] border border-white/15 shadow-[0_35px_120px_rgba(0,0,0,.65)]">
+    <section role="dialog" aria-modal="true" aria-labelledby="tutor-live-title" className="live-voice-surface tutor-live-dialog relative my-auto flex max-h-[min(94svh,900px)] w-full max-w-2xl flex-col overflow-visible rounded-[30px] border border-white/15 shadow-[0_35px_120px_rgba(0,0,0,.65)]">
       <div className="live-glass absolute inset-0 pointer-events-none"/>
       <header className="live-header relative z-30 flex items-center justify-between border-b border-white/10 px-4 py-4 sm:px-6">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/15 bg-white/10"><AudioLines size={19}/></div>
-          <div><h2 className="text-base font-semibold tracking-tight">Tutor Live</h2><p className="text-[11px] text-white/45">{connected?"Real-time voice session":connecting?"Connecting securely":"Voice & vision workspace"}</p></div>
+          <div><h2 id="tutor-live-title" className="text-base font-semibold tracking-tight">Tutor Live</h2><p className="text-[11px] text-white/45">{connected?"Real-time voice session":connecting?"Connecting securely":"Voice & vision workspace"}</p></div>
         </div>
         <div className="flex items-center gap-2">
           <button onClick={()=>void previewVoice()} disabled={previewingVoice||connecting||connected} className="live-control-button flex items-center gap-2 rounded-full px-3 py-2 text-[11px] disabled:opacity-50" title="Preview the Tutor voice"><Volume2 size={14}/><span>{previewingVoice?"Previewing…":"Preview voice"}</span><Play size={12}/></button>
