@@ -147,7 +147,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
  const [filter,setFilter]=useState(""),[task,setTask]=useState(""),[effort,setEffort]=useState<"low"|"medium"|"high">("medium");
  const [messages,setMessages]=useState<AgentMessage[]>([]),[steps,setSteps]=useState<AgentStep[]>([]),[sources,setSources]=useState<ChatSource[]>([]),[attachments,setAttachments]=useState<File[]>([]);
  const stepsRef=useRef<AgentStep[]>([]);
- const changeSteps=(update:AgentStep[]|((current:AgentStep[])=>AgentStep[]))=>{const next=typeof update==="function"?update(stepsRef.current):update;stepsRef.current=next;setSteps(next);};
+ const changeSteps=useCallback((update:AgentStep[]|((current:AgentStep[])=>AgentStep[]))=>{const next=typeof update==="function"?update(stepsRef.current):update;stepsRef.current=next;setSteps(next);},[]);
  const [busy,setBusy]=useState(false),[scanning,setScanning]=useState(false),[applying,setApplying]=useState(false),[recording,setRecording]=useState(false),[transcribing,setTranscribing]=useState(false),[notice,setNotice]=useState("");
  const [expanded,setExpanded]=useState(true),[reviewOpen,setReviewOpen]=useState(true),[sideTab,setSideTab]=useState<"files"|"changes"|"history">("files"),[mobileTab,setMobileTab]=useState<"files"|"editor"|"agent">("editor");
  const [rightTab,setRightTab]=useState<"agent"|"browser"|"terminal">("agent"),[runnerConnected,setRunnerConnected]=useState(false),[runnerSession,setRunnerSession]=useState(""),[runnerProjectRoot,setRunnerProjectRoot]=useState(""),[runnerBusy,setRunnerBusy]=useState(false),[previewUrl,setPreviewUrl]=useState(""),[runnerLogs,setRunnerLogs]=useState<string[]>([]),[testResults,setTestResults]=useState<LocalTestResult[]>([]),[runnerNotice,setRunnerNotice]=useState("");
@@ -324,7 +324,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
    sessionHydrated.current=true;setRestoringSession(false);
   }).catch(()=>{if(active){sessionHydrated.current=true;setRestoringSession(false);setNotice("The saved Tutor X session could not be restored. You can still open your project folder.");}});
   return()=>{active=false;};
- },[]);
+ },[changeSteps]);
  useEffect(()=>{
   if(!sessionHydrated.current||!root.current||!folder)return;
   const timer=window.setTimeout(()=>{const snapshot=sessionSnapshot.current;if(snapshot)void saveTutorXSession(snapshot).catch(()=>{});},500);
