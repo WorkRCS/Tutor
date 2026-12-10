@@ -22,8 +22,8 @@ export async function POST(request:Request){
     const token=await ai.authTokens.create({
       config:{
         uses:1,
-        expireTime:new Date(Date.now()+5*60*1000).toISOString(),
-        newSessionExpireTime:new Date(Date.now()+60*1000).toISOString(),
+        expireTime:new Date(Date.now()+10*60*1000).toISOString(),
+        newSessionExpireTime:new Date(Date.now()+3*60*1000).toISOString(),
         liveConnectConstraints:{
           model:LIVE_MODEL,
           config:{
