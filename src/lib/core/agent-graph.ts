@@ -1,10 +1,43 @@
 import "server-only";
-import {AIMessage,SystemMessage,type AIMessageChunk} from "@langchain/core/messages";
+import {AIMessage,HumanMessage,SystemMessage,ToolMessage,type BaseMessage,type AIMessageChunk} from "@langchain/core/messages";
 import {END,MessagesAnnotation,START,StateGraph} from "@langchain/langgraph";
 import {ToolNode} from "@langchain/langgraph/prebuilt";
 import type {StructuredTool} from "@langchain/core/tools";
 import type {RunnableConfig} from "@langchain/core/runnables";
 import type {TutorModelCandidate} from "@/lib/core/ai-engine";
+
+
+function modelSafeContent(content:unknown):string{
+  if(typeof content==="string")return content;
+  if(content===null||content===undefined)return "";
+  if(Array.isArray(content)){
+    return content.map(part=>{
+      if(typeof part==="string")return part;
+      if(!part||typeof part!=="object")return "";
+      const block=part as Record<string,unknown>;
+      if(typeof block.text==="string")return block.text;
+      const kind=String(block.type??"content");
+      if(kind==="image"||kind==="image_url"||kind==="input_image")return "[Image content was analysed separately and is omitted from the text-only agent history.]";
+      return "[Non-text "+kind+" content omitted from the model history.]";
+    }).filter(Boolean).join("\n");
+  }
+  try{return JSON.stringify(content);}catch{return String(content);}
+}
+
+/** Strip provider-specific content blocks without losing LangGraph tool-call history. */
+function sanitizeModelHistory(messages:BaseMessage[]):BaseMessage[]{
+  return messages.map(message=>{
+    const content=modelSafeContent(message.content);
+    if(message instanceof AIMessage){
+      return new AIMessage({content,tool_calls:message.tool_calls??[],invalid_tool_calls:[],name:message.name,id:message.id});
+    }
+    if(message instanceof ToolMessage){
+      return new ToolMessage({content,tool_call_id:message.tool_call_id,name:message.name,status:message.status,id:message.id});
+    }
+    if(message instanceof SystemMessage)return new SystemMessage({content,name:message.name,id:message.id});
+    return new HumanMessage({content,name:message.name,id:message.id});
+  });
+}
 
 function textDelta(content:unknown):string{
   if(typeof content==="string")return content;
@@ -20,8 +53,9 @@ function retryableModelError(error:unknown){
     ??(error as {statusCode?:number}|null)?.statusCode??0);
   const message=error instanceof Error?error.message.toLowerCase():"";
   const toolCompatibilityFailure=/((tool|function call|function declaration).{0,90}(not supported|unsupported|not implemented|unavailable))|((does not support|doesn't support).{0,50}(tool|function calling))/i.test(message);
-  if(status===401||status===403||status===400&&!toolCompatibilityFailure||/invalid api key|unauthorized|permission denied|invalid argument|malformed request/.test(message))return false;
-  return toolCompatibilityFailure||[404,408,409,429,500,502,503,504].includes(status)
+  const contentBlockCompatibility=/messages\.\d+.*content\.\d+\.type|content\.\d+\.type.*(allowed values|one of)/i.test(message);
+  if(status===401||status===403||status===400&&!toolCompatibilityFailure&&!contentBlockCompatibility||/invalid api key|unauthorized|permission denied|invalid argument|malformed request/.test(message))return false;
+  return toolCompatibilityFailure||contentBlockCompatibility||[404,408,409,429,500,502,503,504].includes(status)
     ||/model.*(not found|unavailable|unsupported|does not exist)|overloaded|rate.?limit|resource exhausted|temporarily unavailable/.test(message);
 }
 
@@ -51,14 +85,14 @@ export function createTutorAgent(
       try{
         const runnable=tools.length?candidate.model.bindTools?.(tools):candidate.model;
         if(!runnable)throw new Error(candidate.provider+" model "+candidate.modelId+" cannot attach the requested Tutor tools.");
-        for await(const chunk of await runnable.stream(state.messages,{signal:config.signal})){
+        for await(const chunk of await runnable.stream(sanitizeModelHistory(state.messages),{signal:config.signal})){
           aggregate=aggregate?aggregate.concat(chunk):chunk;
           const delta=textDelta(chunk.content);
           if(delta){emittedVisibleText=true;emitToken(delta);}
         }
         if(!aggregate)throw new Error("The assistant did not return a message.");
         return {messages:[new AIMessage({
-          content:aggregate.content,
+          content:modelSafeContent(aggregate.content),
           tool_calls:aggregate.tool_calls??[],
           invalid_tool_calls:aggregate.invalid_tool_calls??[],
           additional_kwargs:aggregate.additional_kwargs??{},
