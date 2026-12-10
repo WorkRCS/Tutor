@@ -2,7 +2,7 @@
 
 import {useCallback,useEffect,useRef,useState,type CSSProperties} from "react";
 import {GoogleGenAI,Modality,Type} from "@google/genai";
-import {AudioLines,Check,ChevronDown,Mic,MicOff,MonitorUp,Paperclip,Phone,PhoneOff,Play,ShieldCheck,Volume2,X} from "lucide-react";
+import {AudioLines,Check,ChevronDown,FileText,Mic,MicOff,MonitorUp,Paperclip,Phone,PhoneOff,Play,ShieldCheck,Volume2,X} from "lucide-react";
 import type {ChatAttachment,ChatRole} from "@/lib/types";
 
 type Props={onClose:()=>void;onHistorySaved?:()=>void};
@@ -44,6 +44,8 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
   const [muted,setMuted]=useState(false);
   const [sharingScreen,setSharingScreen]=useState(false);
   const [analysing,setAnalysing]=useState(false);
+  const [selectedAttachment,setSelectedAttachment]=useState<File|null>(null);
+  const [attachmentPreview,setAttachmentPreview]=useState("");
   const [interimInput,setInterimInput]=useState("");
   const [interimOutput,setInterimOutput]=useState("");
   const [lines,setLines]=useState<TranscriptLine[]>([]);
@@ -56,6 +58,7 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
   const [voiceName,setVoiceName]=useState("Kore");
   const [previewingVoice,setPreviewingVoice]=useState(false);
   const [voiceMenuOpen,setVoiceMenuOpen]=useState(false);
+  useEffect(()=>{if(!selectedAttachment){setAttachmentPreview("");return;}const url=URL.createObjectURL(selectedAttachment);setAttachmentPreview(url);return()=>URL.revokeObjectURL(url);},[selectedAttachment]);
   const conversationIdRef=useRef<string>(crypto.randomUUID());
   const sessionRef=useRef<LiveSession|null>(null);
   const mediaRef=useRef<MediaStream|null>(null);
@@ -390,7 +393,7 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
           <div className="relative">
             <button onClick={()=>setVoiceMenuOpen(value=>!value)} className="live-control-button flex items-center gap-2 rounded-full px-3 py-2 text-[11px]" aria-expanded={voiceMenuOpen}><Volume2 size={14}/><span>{voiceName}</span><ChevronDown size={13}/></button>
             {voiceMenuOpen&&<div className="tutor-scroll-popup absolute right-0 top-11 z-[90] max-h-72 w-64 overflow-y-auto rounded-2xl border border-white/15 bg-[#171e2b] p-2 shadow-2xl">
-              <p className="px-2 py-2 text-[10px] uppercase tracking-widest text-white/45">Gemini prebuilt voices</p>
+              <p className="px-2 py-2 text-[10px] uppercase tracking-widest text-white/45">Gemini prebuilt voices · save for next session</p>
               {VOICES.map(([name,style])=><button key={name} onClick={()=>saveVoiceChoice(name)} className={"flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-xs transition "+(voiceName===name?"bg-white/10 text-white":"text-white/65 hover:bg-white/5")}><span>{name}</span><span className="text-[10px] text-white/40">{style}</span></button>)}
               <div className="sticky bottom-0 border-t border-white/10 bg-[#171e2b] p-2"><button onClick={()=>void previewVoice()} disabled={previewingVoice} className="flex w-full items-center justify-center gap-2 rounded-xl bg-white px-3 py-2.5 text-xs font-medium text-black disabled:opacity-50"><Play size={13}/>{previewingVoice?"Playing preview…":"Preview selected voice"}</button></div>
             </div>}
@@ -420,6 +423,11 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
           </div>
         </div>
 
+        {selectedAttachment&&<div className="mt-3 flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3">
+          {attachmentPreview?<img src={attachmentPreview} alt={selectedAttachment.name} className="h-14 w-14 shrink-0 rounded-xl object-cover"/>:<div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-white/[0.07]"><FileText size={22}/></div>}
+          <div className="min-w-0 flex-1"><p className="truncate text-xs font-medium text-white/85">{selectedAttachment.name}</p><p className="mt-1 text-[10px] text-white/45">{analysing?"Uploading and analysing…":"Attached to this live conversation"}</p></div>
+          {analysing&&<span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-white/25 border-t-white"/>}
+        </div>}
         <div className={sharingScreen?"mt-3 overflow-hidden rounded-2xl border border-sky-200/20 bg-black/30":"hidden"}>
           <div className="flex items-center gap-2 px-3 py-2 text-[11px] text-sky-100"><MonitorUp size={14}/> Screen sharing is active</div>
           <video ref={screenVideoRef} autoPlay muted playsInline className="max-h-44 w-full bg-black object-contain"/>
@@ -443,7 +451,7 @@ export default function LiveVoice({onClose,onHistorySaved}:Props){
       </div>
 
       <footer className="relative z-10 border-t border-white/10 bg-black/10 px-4 py-4 sm:px-6">
-        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,application/pdf,.docx,.txt,.md,.csv" className="hidden" onChange={event=>{const file=event.target.files?.[0];if(file)void analyseFile(file);event.target.value="";}}/>
+        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,application/pdf,.docx,.txt,.md,.csv" className="hidden" onChange={event=>{const file=event.target.files?.[0];if(file){setSelectedAttachment(file);void analyseFile(file);}event.target.value="";}}/>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <button disabled={!connected||analysing} onClick={()=>fileRef.current?.click()} className="live-control-button flex items-center gap-2 rounded-full px-3.5 py-2.5 text-xs disabled:opacity-40"><Paperclip size={15}/><span>Vision files</span></button>
