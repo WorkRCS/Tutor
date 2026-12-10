@@ -268,20 +268,7 @@ export default function CodeWorkspace({onExit,theme,onOpenLive,liveOpen,onCloseL
    instance.onstop=async()=>{
     stream.getTracks().forEach(track=>track.stop());media.current=null;recorder.current=null;speechRecognition.current?.stop();speechRecognition.current=null;setRecording(false);
     const blob=new Blob(chunks.current,{type:instance.mimeType||"audio/webm"});chunks.current=[];if(!blob.size)return;setTranscribing(true);setNotice("Checking the live words against the full audio transcription…");
-    try{const audio=new File([blob],"tutor-x-voice.webm",{type:blob.type});const form=new FormData();form.append("audio",audio);const response=await fetch("/api/transcribe",{method:"POST",body:form});const result=await response.json() as {text?:string;error?:string};if(!response.ok)throw new Error(result.error||"Voice transcription failed.");const base=dictationBase.current,text=String(result.text??"").trim();setTask([base,text].filter(Boolean).join(base&&text?" ":""));setNotice("Transcript ready. Review or edit the task text before sending.");}
-    catch(error){setNotice(error instanceof Error?error.message:"Could not transcribe the recording.");}
-    finally{setTranscribing(false);dictationBase.current="";}
-   };
-   instance.start();setRecording(true);setNotice(speechRecognition.current?"Listening — words will appear live in the task box. Press the microphone to finish.":"Listening — the full transcript will appear when you stop.");
-  }catch(error){setNotice(error instanceof Error?error.message:"Microphone access is unavailable.");}
- };
-append("audio",audio);const response=await fetch("/api/transcribe",{method:"POST",body:form});const result=await response.json() as {text?:string;error?:string};if(!response.ok)throw new Error(result.error||"Voice transcription failed.");setTask(current=>(current.trim()?current.trim()+" ":"")+String(result.text??"").trim());}
-    catch(error){setNotice(error instanceof Error?error.message:"Could not transcribe the recording.");}finally{setTranscribing(false);}
-   };
-   instance.start();setRecording(true);setNotice("Listening. Press the microphone again to turn speech into editable text.");
-  }catch(error){setNotice(error instanceof Error?error.message:"Microphone access is unavailable.");}
- };
- const filteredFiles=filter.trim()?files.filter(file=>file.path.toLowerCase().includes(filter.trim().toLowerCase())):files;
+    try{const audio=new File([blob],"tutor-x-voice.webm",{type:blob.type});const form=new FormData();form. const filteredFiles=filter.trim()?files.filter(file=>file.path.toLowerCase().includes(filter.trim().toLowerCase())):files;
  const addAttachments=(list:FileList|null)=>{if(!list)return;const next=[...attachments,...Array.from(list)];if(next.length>3||next.some(file=>file.size>10*1024*1024)){setNotice("Attach up to three files, each no larger than 10 MB.");return;}setAttachments(next);};
 
  return <main className="code-workspace flex h-[100svh] min-h-0 w-full flex-col overflow-hidden" data-theme={theme}>
