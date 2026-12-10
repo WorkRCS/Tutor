@@ -2,7 +2,8 @@
 import {useCallback,useRef,useState} from "react";
 import {GoogleGenAI,Modality} from "@google/genai";
 import {AudioLines,Mic,MicOff,Phone,PhoneOff,X} from "lucide-react";
-type Props={onClose:()=>void};\ntype LiveSession={close:()=>void;sendRealtimeInput:(params:{audio:Blob})=>void};
+type Props={onClose:()=>void};
+type LiveSession={close:()=>void;sendRealtimeInput:(params:{audio:Blob})=>void};
 function downsample(input:Float32Array,sourceRate:number,targetRate:number){
   if(targetRate>=sourceRate)return input;
   const ratio=sourceRate/targetRate,length=Math.floor(input.length/ratio),output=new Float32Array(length);
