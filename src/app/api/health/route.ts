@@ -52,20 +52,30 @@ async function checkTavily():Promise<Check>{
   }catch(error){return {id:"tavily",label:"Web search",status:"error",message:providerMessage(error,"Web search")};}
 }
 
+let geminiModelsCache:{expiresAt:number;models:GeminiModel[]}|null=null;
+
+async function listGeminiModels():Promise<GeminiModel[]>{
+  if(geminiModelsCache&&geminiModelsCache.expiresAt>Date.now())return geminiModelsCache.models;
+  const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",{
+    headers:{"x-goog-api-key":env.geminiApiKey},cache:"no-store",signal:AbortSignal.timeout(8000)
+  });
+  if(!response.ok){
+    const body=await response.json().catch(()=>({})) as {error?:{message?:string}};
+    const error=Object.assign(new Error(body.error?.message||"Gemini model list failed"),{status:response.status});
+    throw error;
+  }
+  const data=await response.json() as {models?:GeminiModel[]};
+  const models=data.models??[];
+  geminiModelsCache={expiresAt:Date.now()+45_000,models};
+  return models;
+}
+
 async function checkGeminiCapability(preferred:string,id:string,label:string,method:"bidiGenerateContent"|"generateContent"):Promise<Check>{
   if(!env.geminiApiKey)return missing(id,label,"GEMINI_API_KEY");
   try{
-    const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",{
-      headers:{"x-goog-api-key":env.geminiApiKey},cache:"no-store",signal:AbortSignal.timeout(8000)
-    });
-    if(!response.ok){
-      const body=await response.json().catch(()=>({})) as {error?:{message?:string}};
-      const error=Object.assign(new Error(body.error?.message||"Gemini model list failed"),{status:response.status});
-      return {id,label,status:"error",message:providerMessage(error,"Gemini")};
-    }
-    const data=await response.json() as {models?:GeminiModel[]};
-    const available=(data.models??[]).filter(model=>model.name&&model.supportedGenerationMethods?.includes(method))
-      .map(model=>String(model.name).replace(/^models\//,""));
+    const models=await listGeminiModels();
+    const available=models.filter(model=>model.name&&model.supportedGenerationMethods?.includes(method))
+      .map(model=>String(model.name).replace(/^models\\//,""));
     const ordered=Array.from(new Set([preferred,...(method==="bidiGenerateContent"?["gemini-4-live","gemini-3.8-live"]:["gemini-4-flash","gemini-3.8-flash"])]));
     const selected=ordered.find(model=>available.includes(model))??(method==="bidiGenerateContent"
       ?available.find(model=>/live/i.test(model)&&!/translate|transcribe/i.test(model))
@@ -92,6 +102,7 @@ export async function GET(){
     checkGroq(),
     checkTavily(),
     checkGeminiCapability(env.geminiLiveModel,"gemini-live","Live voice","bidiGenerateContent"),
+    checkGeminiCapability(env.geminiChatModel,"gemini-chat","Gemini chat fallback","generateContent"),
     checkGeminiCapability(env.geminiDocumentModel,"gemini-docs","Scanned PDF + image fallback","generateContent"),
     checkMongo(),
     checkRedis()
