@@ -40,6 +40,7 @@ export async function POST(request: Request) {
     start(controller) {
       const encoder = new TextEncoder();
       const send = (event: Record<string, unknown>) => {
+        if (request.signal.aborted) return;
         try { controller.enqueue(encoder.encode("data: " + JSON.stringify(event) + "\n\n")); } catch {}
       };
       const diagnosticId = crypto.randomUUID().slice(0, 8);
@@ -47,12 +48,14 @@ export async function POST(request: Request) {
 
       void (async () => {
         try {
+          request.signal.throwIfAborted();
           send({ type: "status", status: "thinking", label: "Thinking" });
 
           stage = "conversation history";
           let previous: Awaited<ReturnType<typeof loadConversation>> = null;
           try {
             previous = await loadConversation(conversationId);
+            request.signal.throwIfAborted();
           } catch (error) {
             logTutorError(diagnosticId, stage + " (continuing without history)", error);
             send({ type: "warning", message: "Chat history is temporarily unavailable. Tutor will still answer; this reply may not be saved." });
@@ -61,8 +64,10 @@ export async function POST(request: Request) {
           stage = "file analysis";
           const attachments: ChatAttachment[] = [];
           for (const file of files) {
+            request.signal.throwIfAborted();
             send({ type: "status", status: "analysing", label: "Analysing " + file.name });
             attachments.push(await analyseUpload(file, message));
+            request.signal.throwIfAborted();
           }
 
           const title = previous?.title || (message || files[0]?.name || "New chat").slice(0, 72);
@@ -86,7 +91,8 @@ export async function POST(request: Request) {
             "You are Tutor, a helpful, accurate and thoughtful AI assistant.",
             "Answer in the same language as the user's latest message.",
             "Use uploaded file analysis as source material. Be explicit when a file is unclear or incomplete.",
-            "For current, recent, time-sensitive or niche questions, use the web_search tool before answering.",
+            "Use web_search only when the request needs current or recent facts, external verification, live website information, reliable citations, or niche facts you cannot answer confidently. Do not use tools for ordinary explanations, stable general knowledge, calculations, translation, rewriting, brainstorming, or other tasks that can be answered directly.",
+            "Do not search just to appear thorough. Prefer a direct answer when live evidence is not necessary. If one focused search is enough, do not make another. Use a second search only when an important part of the question remains unanswered.",
             "When web sources are provided, cite them with Markdown links and distinguish sourced facts from your own explanation.",
             "Never claim that you searched or opened a source unless the search tool actually returned it.",
             "If the web_search tool reports it is unavailable, answer only what you can support and clearly state that live web verification was unavailable.",
@@ -98,38 +104,48 @@ export async function POST(request: Request) {
           const prompt = [message || "Please analyse the attached file(s).", attachmentPrompt(attachments)].filter(Boolean).join("\n\n");
 
           let sources: ChatSource[] = [];
+          let searchCalls = 0;
+          let writingStatusSent = false;
           const searchTool = tool(async ({ query }) => {
+            request.signal.throwIfAborted();
+            searchCalls += 1;
+            if (searchCalls > 2) return "Two focused web searches have already been completed for this message. Use the available results and answer without searching again.";
             send({ type: "status", status: "searching", label: "Searching the web" });
             let search: Awaited<ReturnType<typeof searchWeb>>;
             try {
               search = await searchWeb(query);
             } catch (error) {
+              if (request.signal.aborted) throw error;
               logTutorError(diagnosticId, "web search", error);
               send({ type: "warning", message: safeTutorError(error, "web search", diagnosticId) });
               return "Live web search was unavailable for this request. Do not fabricate sources. Give a careful answer from existing knowledge, state that current web verification was unavailable, and suggest retrying web search.";
             }
 
+            request.signal.throwIfAborted();
             const found = toSources(search.results);
             sources = [...sources.filter((source) => !found.some((item) => item.url === source.url)), ...found];
             send({ type: "sources", sources });
             if (!search.results.length) return "No relevant web results were found.";
 
             sources = sources.map((source) => found.some((item) => item.url === source.url) ? { ...source, status: "reading" } : source);
-            send({ type: "status", status: "reading", label: "Opening selected sources" });
+            send({ type: "status", status: "reading", label: "Reviewing selected sources" });
             send({ type: "sources", sources });
 
             let extracted: Array<{ url: string; content: string }> = [];
             try {
               extracted = await extractWebPages(search.results.slice(0, 3).map((item) => item.url));
             } catch (error) {
+              if (request.signal.aborted) throw error;
               logTutorError(diagnosticId, "source extraction", error);
               sources = sources.map((source) => found.some((item) => item.url === source.url) ? { ...source, status: "found" } : source);
               send({ type: "sources", sources });
             }
+            request.signal.throwIfAborted();
             sources = sources.map((source) => found.some((item) => item.url === source.url)
               ? { ...source, status: extracted.some((item) => item.url === source.url && item.content) ? "read" : "found" }
               : source);
             send({ type: "sources", sources });
+            send({ type: "status", status: "thinking", label: "Preparing an answer" });
             return JSON.stringify({
               searchResults: search.results.map((item) => ({ title: item.title, url: item.url, snippet: item.content })),
               openedPages: extracted,
@@ -141,10 +157,16 @@ export async function POST(request: Request) {
           });
 
           stage = "AI response generation";
-          const agent = createTutorAgent(getAIEngine(), [searchTool], (token) => send({ type: "token", token }));
+          const agent = createTutorAgent(getAIEngine(), [searchTool], (token) => {
+            if (!writingStatusSent) {
+              writingStatusSent = true;
+              send({ type: "status", status: "writing", label: "Writing response" });
+            }
+            send({ type: "token", token });
+          });
           const result = await agent.invoke(
             { messages: [new SystemMessage(systemText), ...historyMessages, new HumanMessage(prompt)] },
-            { recursionLimit: 8 },
+            { recursionLimit: 8, signal: request.signal },
           );
           const finalMessage = result.messages[result.messages.length - 1];
           const answer = textOf(finalMessage?.content);
@@ -165,6 +187,7 @@ export async function POST(request: Request) {
           }
           send({ type: "done", conversationId, messageId: assistantMessage.id });
         } catch (error) {
+          if (request.signal.aborted || (error instanceof Error && error.name === "AbortError")) return;
           logTutorError(diagnosticId, stage, error);
           send({ type: "error", message: safeTutorError(error, stage, diagnosticId), diagnosticId });
         } finally {
