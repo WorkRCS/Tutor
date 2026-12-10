@@ -1,1 +1,299 @@
-// Image generation endpoint is implemented in the next change.
+import {NextResponse} from "next/server";
+import sharp from "sharp";
+import {env,requireEnv} from "@/lib/config/env";
+import {appendConversationMessage,loadConversation,loadGeneratedImage,storeGeneratedImage} from "@/lib/db/mongodb";
+import {logTutorError} from "@/lib/core/error-handler";
+import type {ChatAttachment,ChatMessage,GeneratedImage} from "@/lib/types";
+
+export const runtime="nodejs";
+export const maxDuration=120;
+
+type ImageSize={width:number;height:number;aspectRatio:string;format:"square"|"portrait"|"landscape"|"banner"};
+type ReferenceImage={buffer:Buffer;mimeType:string;name:string};
+type ImageModel={id:string;label:string;api:"gateway"|"workers";supportsReferences:boolean};
+
+const generationModels:ImageModel[]=[
+  {id:"black-forest-labs/flux-2-max",label:"FLUX.2 Max",api:"gateway",supportsReferences:false},
+  {id:"black-forest-labs/flux-2-pro-preview",label:"FLUX.2 Pro",api:"gateway",supportsReferences:false},
+  {id:"@cf/black-forest-labs/flux-2-dev",label:"FLUX.2 Dev",api:"workers",supportsReferences:true},
+  {id:"@cf/black-forest-labs/flux-2-klein-9b",label:"FLUX.2 Klein 9B",api:"workers",supportsReferences:true}
+];
+const editingModels:ImageModel[]=[
+  {id:"@cf/black-forest-labs/flux-2-dev",label:"FLUX.2 Dev Edit",api:"workers",supportsReferences:true},
+  {id:"@cf/black-forest-labs/flux-2-klein-9b",label:"FLUX.2 Klein 9B Edit",api:"workers",supportsReferences:true}
+];
+
+function inferImageSize(prompt:string):ImageSize{
+  const value=prompt.toLowerCase();
+  if(/thumbnail|youtube cover|video cover|ভিডিও থাম্বনেইল|থাম্বনেইল/.test(value))return {width:1536,height:864,aspectRatio:"16:9",format:"landscape"};
+  if(/poster|movie poster|event poster|পোস্টার|পোস্টারের/.test(value))return {width:1024,height:1536,aspectRatio:"2:3",format:"portrait"};
+  if(/avatar|profile picture|profile photo|dp\b|প্রোফাইল ছবি|অ্যাভাটার/.test(value))return {width:1024,height:1024,aspectRatio:"1:1",format:"square"};
+  if(/story|reel cover|phone wallpaper|৯:১৬|9:16|স্টোরি/.test(value))return {width:864,height:1536,aspectRatio:"9:16",format:"portrait"};
+  if(/banner|header image|website hero|cover photo|ব্যানার|কভার ছবি/.test(value))return {width:1536,height:512,aspectRatio:"3:1",format:"banner"};
+  if(/landscape|wide|horizontal|প্রশস্ত|ল্যান্ডস্কেপ/.test(value))return {width:1536,height:1024,aspectRatio:"3:2",format:"landscape"};
+  if(/portrait|vertical|পোর্ট্রেট|লম্বা ছবি/.test(value))return {width:1024,height:1536,aspectRatio:"2:3",format:"portrait"};
+  return {width:1024,height:1024,aspectRatio:"1:1",format:"square"};
+}
+
+function progress(percent:number,stage:string,extra:Record<string,unknown>={}){
+  return {type:"progress",progress:{percent,stage,...extra}};
+}
+
+function readBase64Image(value:string):{buffer:Buffer;mimeType:string}|null{
+  const match=/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(value);
+  if(!match)return null;
+  return {mimeType:match[1],buffer:Buffer.from(match[2],"base64")};
+}
+
+async function imageFromCloudflareResponse(response:Response,signal:AbortSignal):Promise<{buffer:Buffer;mimeType:string}>{
+  if(!response.ok){
+    const text=await response.text().catch(()=>"");
+    const message=text.toLowerCase();
+    const status=response.status;
+    const reason=status===429?"rate limited":status===401||status===403?"Cloudflare token or model permission was rejected":status>=500?"Cloudflare model service is unavailable":"model request was rejected";
+    throw Object.assign(new Error(reason),{status,detail:message.slice(0,350)});
+  }
+  const contentType=response.headers.get("content-type")??"";
+  if(contentType.startsWith("image/")){
+    return {buffer:Buffer.from(await response.arrayBuffer()),mimeType:contentType.split(";")[0]};
+  }
+  const text=await response.text();
+  let payload:unknown;
+  try{payload=JSON.parse(text);}catch{throw new Error("Cloudflare returned an unsupported image response.");}
+  if(!payload||typeof payload!=="object")throw new Error("Cloudflare returned an empty image response.");
+  const body=payload as {success?:boolean;errors?:Array<{message?:string}>;result?:{image?:unknown;output?:unknown;url?:unknown};image?:unknown;output?:unknown;state?:string};
+  if(body.success===false)throw new Error(body.errors?.[0]?.message||"Cloudflare could not complete the image request.");
+  if(body.state&&body.state.toLowerCase()!=="completed")throw new Error("The image model did not return a completed result.");
+  const result=body.result??body;
+  const image=(result.image??result.output??result.url);
+  if(typeof image!=="string")throw new Error("Cloudflare did not return an image.");
+  const inline=readBase64Image(image);
+  if(inline)return inline;
+  if(/^https:\/\//i.test(image)){
+    const imageResponse=await fetch(image,{signal,redirect:"error"});
+    if(!imageResponse.ok)throw new Error("The generated image could not be downloaded from Cloudflare.");
+    const mimeType=(imageResponse.headers.get("content-type")??"image/png").split(";")[0];
+    if(!mimeType.startsWith("image/"))throw new Error("Cloudflare returned a non-image file.");
+    return {buffer:Buffer.from(await imageResponse.arrayBuffer()),mimeType};
+  }
+  const base64=image.replace(/^data:image\/[^;]+;base64,/,"");
+  if(!/^[A-Za-z0-9+/=]+$/.test(base64))throw new Error("Cloudflare returned invalid image data.");
+  return {buffer:Buffer.from(base64,"base64"),mimeType:"image/png"};
+}
+
+async function runModel(
+  model:ImageModel,
+  prompt:string,
+  size:ImageSize,
+  references:ReferenceImage[],
+  seed:number,
+  accountId:string,
+  token:string,
+  signal:AbortSignal
+){
+  let response:Response;
+  if(model.api==="gateway"){
+    const input:Record<string,unknown>={
+      prompt,
+      width:size.width,
+      height:size.height,
+      output_format:"png",
+      seed
+    };
+    response=await fetch("https://api.cloudflare.com/client/v4/accounts/"+encodeURIComponent(accountId)+"/ai/run",{
+      method:"POST",
+      headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},
+      body:JSON.stringify({model:model.id,input}),
+      signal
+    });
+  }else{
+    const form=new FormData();
+    form.set("prompt",prompt);
+    form.set("width",String(size.width));
+    form.set("height",String(size.height));
+    form.set("seed",String(seed));
+    form.set("guidance","3.5");
+    references.slice(0,4).forEach((reference,index)=>{
+      form.set("input_image_"+index,new Blob([new Uint8Array(reference.buffer)],{type:reference.mimeType}),reference.name||("reference-"+(index+1)+".png"));
+    });
+    response=await fetch("https://api.cloudflare.com/client/v4/accounts/"+encodeURIComponent(accountId)+"/ai/run/"+model.id,{
+      method:"POST",
+      headers:{"Authorization":"Bearer "+token},
+      body:form,
+      signal
+    });
+  }
+  return imageFromCloudflareResponse(response,signal);
+}
+
+async function applyTutorWatermark(input:Buffer):Promise<Buffer>{
+  const image=sharp(input,{failOn:"error",limitInputPixels:30_000_000});
+  const metadata=await image.metadata();
+  const width=metadata.width??1024;
+  const height=metadata.height??1024;
+  const fontSize=Math.max(14,Math.round(width*.022));
+  const horizontalPadding=Math.round(fontSize*.75);
+  const verticalPadding=Math.round(fontSize*.48);
+  const textWidth=Math.round(fontSize*3.15);
+  const boxWidth=textWidth+horizontalPadding*2;
+  const boxHeight=fontSize+verticalPadding*2;
+  const margin=Math.max(14,Math.round(Math.min(width,height)*.022));
+  const x=Math.max(0,width-margin-boxWidth);
+  const y=Math.max(0,height-margin-boxHeight);
+  const overlay=`<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">
+    <rect x="${x}" y="${y}" width="${boxWidth}" height="${boxHeight}" rx="${Math.round(fontSize*.38)}" fill="#08111f" fill-opacity=".62"/>
+    <text x="${x+horizontalPadding}" y="${y+verticalPadding+fontSize*.78}" fill="#ffffff" fill-opacity=".92" font-family="Arial,Helvetica,sans-serif" font-size="${fontSize}" font-weight="700" letter-spacing=".4">Tutor</text>
+  </svg>`;
+  return image.composite([{input:Buffer.from(overlay),left:0,top:0}]).png({compressionLevel:8}).toBuffer();
+}
+
+function sanitizeFilename(value:string){
+  return value.normalize("NFKD").replace(/[^a-zA-Z0-9_-]+/g,"-").replace(/^-+|-+$/g,"").slice(0,48)||"Tutor-image";
+}
+
+export async function POST(request:Request){
+  let form:FormData;
+  try{form=await request.formData();}
+  catch{return NextResponse.json({error:"The image request could not be read."},{status:400});}
+
+  const prompt=String(form.get("prompt")??"").trim();
+  const conversationId=String(form.get("conversationId")??crypto.randomUUID());
+  const incognito=String(form.get("incognito")??"false")==="true";
+  if(prompt.length<3||prompt.length>2400)return NextResponse.json({error:"Add an image prompt between 3 and 2,400 characters."},{status:400});
+
+  const uploads=form.getAll("files").filter((item):item is File=>item instanceof File&&item.size>0);
+  if(uploads.length>4)return NextResponse.json({error:"Use up to four reference images for an edit."},{status:400});
+  if(uploads.some(file=>!file.type.startsWith("image/")))return NextResponse.json({error:"Image generation and editing accepts image references only."},{status:400});
+  if(uploads.some(file=>file.size>8*1024*1024))return NextResponse.json({error:"Each reference image must be 8 MB or smaller."},{status:400});
+
+  let referenceIds:string[]=[];
+  try{
+    const parsed=JSON.parse(String(form.get("referenceImageIds")??"[]")) as unknown;
+    if(Array.isArray(parsed))referenceIds=parsed.filter((item):item is string=>typeof item==="string").slice(0,4);
+  }catch{}
+  if(uploads.length+referenceIds.length>4)return NextResponse.json({error:"Use up to four reference images in total."},{status:400});
+
+  const size=inferImageSize(prompt);
+  const diagnosticId=crypto.randomUUID().slice(0,8);
+  const stream=new ReadableStream<Uint8Array>({
+    start(controller){
+      const encoder=new TextEncoder();
+      const send=(event:Record<string,unknown>)=>{
+        if(request.signal.aborted)return;
+        try{controller.enqueue(encoder.encode("data: "+JSON.stringify(event)+"\n\n"));}catch{}
+      };
+      const sendProgress=(percent:number,stage:string,extra:Record<string,unknown>={})=>send(progress(percent,stage,{width:size.width,height:size.height,aspectRatio:size.aspectRatio,...extra}));
+      void (async()=>{
+        let stage="preparing image generation";
+        try{
+          request.signal.throwIfAborted();
+          const accountId=requireEnv(env.cloudflareAccountId,"CLOUDFLARE_ACCOUNT_ID");
+          const token=requireEnv(env.cloudflareApiToken,"CLOUDFLARE_API_TOKEN");
+          sendProgress(4,"Preparing your image","Checking the requested format and quality");
+          const references:ReferenceImage[]=[];
+          for(const file of uploads){
+            references.push({buffer:Buffer.from(await file.arrayBuffer()),mimeType:file.type,name:file.name});
+          }
+          for(const id of referenceIds){
+            request.signal.throwIfAborted();
+            const saved=await loadGeneratedImage(id);
+            if(!saved||saved.conversationId!==conversationId)throw new Error("A selected reference image is no longer available in this conversation.");
+            references.push({buffer:saved.buffer,mimeType:saved.image.mimeType,name:saved.image.filename});
+          }
+          request.signal.throwIfAborted();
+          const previous=incognito?null:await loadConversation(conversationId);
+          const title=previous?.title||prompt.slice(0,72);
+          const userAttachments:ChatAttachment[]=uploads.map(file=>({name:file.name,type:file.type,size:file.size}));
+          const userMessage:ChatMessage={
+            id:crypto.randomUUID(),role:"user",content:prompt,createdAt:new Date().toISOString(),
+            ...(userAttachments.length?{attachments:userAttachments}:{})
+          };
+          if(!incognito){
+            stage="saving image prompt";
+            sendProgress(8,"Saving your prompt","Keeping this image request in the conversation");
+            await appendConversationMessage(conversationId,title,userMessage);
+          }
+
+          const models=references.length?editingModels:generationModels;
+          const seed=crypto.randomInt(1,2_147_483_647);
+          let generated:{buffer:Buffer;mimeType:string}|null=null;
+          let selectedModel="";
+          let lastError:unknown=null;
+          for(let index=0;index<models.length;index++){
+            const model=models[index];
+            request.signal.throwIfAborted();
+            stage="generating with "+model.label;
+            const percent=Math.min(34,16+index*6);
+            sendProgress(percent,index===0?(references.length?"Editing with "+model.label:"Generating with "+model.label):"Switching to "+model.label,{
+              model:model.label,attempt:index+1,attempts:models.length,
+              detail:references.length?"Using your reference image(s)":"Building the requested composition"
+            });
+            try{
+              generated=await runModel(model,prompt,size,references,seed,accountId,token,request.signal);
+              selectedModel=model.label;
+              break;
+            }catch(error){
+              lastError=error;
+              const status=error&&typeof error==="object"&&"status" in error?Number((error as {status?:unknown}).status):0;
+              logTutorError(diagnosticId,"Cloudflare image model "+model.label,error);
+              if(status===401||status===403)throw new Error("Cloudflare rejected the API token or its Workers AI permissions. Check the token and account settings.");
+              if(index<models.length-1){
+                sendProgress(Math.min(42,24+index*6),model.label+" is unavailable · switching model",{
+                  model:model.label,nextModel:models[index+1].label,attempt:index+1,attempts:models.length
+                });
+              }
+            }
+          }
+          if(!generated)throw new Error(lastError instanceof Error?"All available Cloudflare image models failed. "+lastError.message:"All available Cloudflare image models failed.");
+          request.signal.throwIfAborted();
+
+          stage="applying Tutor watermark";
+          sendProgress(82,"Image ready · applying Tutor watermark",{model:selectedModel});
+          const watermarked=await applyTutorWatermark(generated.buffer);
+          const imageId=crypto.randomUUID();
+          const filename=sanitizeFilename("Tutor-"+prompt.slice(0,30)+"-"+imageId.slice(0,8))+".png";
+          const image:GeneratedImage={
+            id:imageId,prompt,model:selectedModel,width:size.width,height:size.height,
+            aspectRatio:size.aspectRatio,mimeType:"image/png",filename,createdAt:new Date().toISOString()
+          };
+
+          if(incognito){
+            const dataUrl="data:image/png;base64,"+watermarked.toString("base64");
+            sendProgress(96,"Finishing your private image",{model:selectedModel});
+            send({type:"complete",content:"Your image is ready.",image:{...image,dataUrl}});
+          }else{
+            stage="saving generated image";
+            sendProgress(91,"Saving image to Tutor history",{model:selectedModel});
+            await storeGeneratedImage(image,conversationId,watermarked);
+            const assistantMessage:ChatMessage={
+              id:crypto.randomUUID(),role:"assistant",content:"Your image is ready.",createdAt:new Date().toISOString(),
+              generatedImages:[image]
+            };
+            try{
+              await appendConversationMessage(conversationId,title,assistantMessage);
+            }catch(error){
+              logTutorError(diagnosticId,"saving image result to conversation",error);
+              throw new Error("The image was generated, but Tutor could not attach it to chat history. Please retry after checking MongoDB.");
+            }
+            sendProgress(100,"Image saved and ready to download",{model:selectedModel});
+            send({type:"complete",content:assistantMessage.content,image});
+          }
+        }catch(error){
+          if(request.signal.aborted||(error instanceof Error&&error.name==="AbortError"))return;
+          logTutorError(diagnosticId,stage,error);
+          send({type:"error",message:error instanceof Error?error.message:"Image generation failed. Please try again.",diagnosticId});
+        }finally{
+          try{controller.close();}catch{}
+        }
+      })();
+    }
+  });
+  return new Response(stream,{
+    headers:{
+      "Content-Type":"text/event-stream; charset=utf-8",
+      "Cache-Control":"no-store, no-cache, no-transform",
+      "Connection":"keep-alive",
+      "X-Accel-Buffering":"no"
+    }
+  });
+}
