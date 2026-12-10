@@ -197,7 +197,8 @@ export async function POST(request: Request) {
               send({ type: "status", status: "writing", label: "Writing response" });
             }
             send({ type: "token", token });
-          }, (label,kind="switching",detail) => emitStatus(kind,label,detail));
+          }, (label,kind="switching",detail) => emitStatus(kind,label,detail),
+          () => send({type:"reset"}));
           const result = await agent.invoke(
             { messages: [new SystemMessage(systemText), ...historyMessages, new HumanMessage(prompt)] },
             { recursionLimit: 6, signal: request.signal },
