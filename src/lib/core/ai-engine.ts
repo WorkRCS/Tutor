@@ -35,6 +35,6 @@ export async function getAIEngineCandidates(){
     model,
     temperature:0.35,
     maxTokens:4096,
-    timeout:12_000
+    timeout:6_000
   }));
 }
