@@ -74,9 +74,9 @@ export async function POST(request:Request){
           });
           const model=getAIEngine();
           const plan=await model.bindTools([searchTool]).invoke([new SystemMessage(systemText),...historyMessages,new HumanMessage(prompt)]);
-          const finalMessages:BaseMessage[]=[new SystemMessage(systemText),...historyMessages,new HumanMessage(prompt)];
+          let answer="";
           if(plan.tool_calls?.length){
-            finalMessages.push(plan as AIMessage);
+            const finalMessages:BaseMessage[]=[new SystemMessage(systemText),...historyMessages,new HumanMessage(prompt),plan as AIMessage];
             for(const call of plan.tool_calls){
               if(call.name!=="web_search")continue;
               const args=call.args as {query?:string};
@@ -86,13 +86,16 @@ export async function POST(request:Request){
                 content:typeof result==="string"?result:JSON.stringify(result)
               }));
             }
-          }
-          send({type:"status",status:"responding",label:"Writing response"});
-          let answer="";
-          const output=await model.stream(finalMessages);
-          for await(const chunk of output){
-            const text=textOf(chunk.content);
-            if(text){answer+=text;send({type:"token",token:text});}
+            send({type:"status",status:"responding",label:"Writing response"});
+            const output=await model.stream(finalMessages);
+            for await(const chunk of output){
+              const text=textOf(chunk.content);
+              if(text){answer+=text;send({type:"token",token:text});}
+            }
+          }else{
+            send({type:"status",status:"responding",label:"Preparing your answer"});
+            answer=textOf(plan.content);
+            if(answer)send({type:"token",token:answer});
           }
           const assistantMessage:ChatMessage={
             id:crypto.randomUUID(),role:"assistant",content:answer,createdAt:new Date().toISOString(),sources
@@ -100,8 +103,7 @@ export async function POST(request:Request){
           await appendConversationMessage(conversationId,title,assistantMessage);
           send({type:"done",conversationId,messageId:assistantMessage.id});
         }catch(error){
-          const detail=error instanceof Error?error.message:"Something went wrong.";
-          send({type:"error",message:detail.includes("Missing required environment")?detail:"Tutor couldn't complete that request. Check your configuration and try again."});
+          send({type:"error",message:"Tutor couldn't complete that request. Check the server configuration and try again."});
         }finally{controller.close();}
       })();
     }
