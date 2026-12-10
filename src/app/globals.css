@@ -2284,3 +2284,28 @@ html[data-theme="light"] .live-mode-toggle[data-enabled="true"] .live-mode-state
 .code-runner-connect{border:1px solid var(--code-border);border-radius:9px;padding:10px;background:var(--code-panel-soft);}
 .code-runner-status{border-left:2px solid var(--code-accent);padding:7px 9px;background:var(--code-panel-soft);border-radius:0 7px 7px 0;}
 .code-workspace button:focus-visible,.code-workspace input:focus-visible,.code-workspace textarea:focus-visible{outline:2px solid var(--code-accent);outline-offset:2px;}
+
+/* Tutor X composer, Explorer tree and application-owned dialogs */
+.code-composer-shell{border:1px solid var(--code-border);border-radius:16px;background:var(--code-bg);padding:8px;transition:border-color .15s ease,box-shadow .15s ease}
+.code-composer-shell:focus-within{border-color:color-mix(in srgb,var(--code-accent) 70%,var(--code-border));box-shadow:0 0 0 2px color-mix(in srgb,var(--code-accent) 12%,transparent)}
+.code-task-input{min-height:66px;max-height:180px;resize:vertical;padding:8px 9px;border:0;border-radius:9px;background:transparent;font-size:13px;line-height:1.55}
+.code-task-input:focus{border-color:transparent;outline:none;box-shadow:none}
+.code-composer-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--code-border);padding-top:7px}
+.code-composer-tool.is-active{background:color-mix(in srgb,var(--code-accent) 17%,var(--code-panel));border-color:color-mix(in srgb,var(--code-accent) 35%,var(--code-border));color:var(--code-text)}
+.code-composer-effort{display:inline-flex;height:32px;align-items:center;gap:5px;border:1px solid var(--code-border);border-radius:9px;padding:0 7px;color:var(--code-muted);font-size:10px}
+.code-composer-effort select{max-width:80px;border:0;background:transparent;color:var(--code-text);font-size:10px;outline:none}
+.code-composer-effort option{color:#111}
+.code-composer-recording{display:flex;align-items:center;gap:8px;margin:2px 2px 7px;border-radius:9px;background:rgba(220,75,90,.1);padding:7px 9px;color:var(--code-muted);font-size:10px}
+.code-composer-recording>span{width:7px;height:7px;border-radius:50%;background:#f87171;box-shadow:0 0 0 4px #f8717120}
+.code-composer-recording.is-transcribing{background:var(--code-panel-soft)}
+.code-tree-folder{display:flex;align-items:center;gap:7px;width:100%;min-height:31px;border-radius:7px;padding:5px 8px;color:var(--code-muted);font-size:11px;text-align:left}
+.code-tree-folder:hover{background:var(--code-panel-soft);color:var(--code-text)}
+.code-dialog-backdrop{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.62);backdrop-filter:blur(5px)}
+.code-dialog{width:min(100%,390px);border:1px solid var(--code-border);border-radius:20px;background:var(--code-panel);padding:20px;color:var(--code-text);box-shadow:0 24px 80px rgba(0,0,0,.38)}
+.code-dialog-input{width:100%;height:40px;border:1px solid var(--code-border);border-radius:10px;background:var(--code-bg);padding:0 11px;color:var(--code-text);font-size:12px;outline:none}
+.code-dialog-input:focus{border-color:var(--code-accent)}
+.code-dialog-secondary,.code-dialog-primary,.code-dialog-danger{display:inline-flex;min-height:36px;align-items:center;justify-content:center;gap:7px;border-radius:10px;padding:0 13px;font-size:11px;font-weight:600}
+.code-dialog-secondary{border:1px solid var(--code-border);color:var(--code-muted)}
+.code-dialog-primary{background:var(--code-accent);color:white}
+.code-dialog-danger{background:#be394a;color:white}
+@media(max-width:520px){.code-composer-effort span{display:none}.code-composer-effort{gap:4px;padding-inline:6px}.code-composer-effort select{max-width:68px}.code-upload-previews{grid-template-columns:minmax(0,1fr)}}
