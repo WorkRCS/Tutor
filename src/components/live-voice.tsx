@@ -207,7 +207,6 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
   const reconnectTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
   const transcriptFlushTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
   const reconnectInFlightRef=useRef(false);
-  const reconnectAttemptsRef=useRef(0);
   const reconnectRef=useRef<((reason:string)=>void)|null>(null);
   const transcriptContextRef=useRef<Array<{role:string;parts:Array<{text:string}>}>>([]);
   const mediaRef=useRef<MediaStream|null>(null);
@@ -409,7 +408,7 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
     if(transcriptFlushTimerRef.current)clearTimeout(transcriptFlushTimerRef.current);
     reconnectTimerRef.current=null;transcriptFlushTimerRef.current=null;
     reconnectRef.current=null;reconnectInFlightRef.current=false;
-    reconnectAttemptsRef.current=0;resumptionHandleRef.current=null;
+    resumptionHandleRef.current=null;
     activeSocketIdRef.current=0;pendingSocketIdRef.current=0;
     flushPendingTranscripts();
     stopScreenShare();
@@ -472,7 +471,7 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
   const connect=useCallback(async()=>{
     const connectionId=++connectionGenerationRef.current;
     intentionalCloseRef.current=false;socketClosedRef.current=false;
-    resumptionHandleRef.current=null;reconnectInFlightRef.current=false;reconnectAttemptsRef.current=0;
+    resumptionHandleRef.current=null;reconnectInFlightRef.current=false;
     activeSocketIdRef.current=0;pendingSocketIdRef.current=0;
     setConnecting(true);setConnected(false);setError("");setNotice("");setActivity("Requesting microphone access");
     let media:MediaStream|null=null;
@@ -623,11 +622,10 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
       // First restore the exact Live conversation state.
       if(previousHandle){
         for(let attempt=0;attempt<3;attempt++){
-          reconnectAttemptsRef.current=attempt+1;
           try{
             const resumed=await openConnection(previousHandle);
             if(connectionId!==connectionGenerationRef.current||intentionalCloseRef.current){resumed.close();return;}
-            reconnectInFlightRef.current=false;reconnectAttemptsRef.current=0;
+            reconnectInFlightRef.current=false;
             setConnected(true);setConnecting(false);setError("");setNotice("Conversation restored. You can continue speaking.");
             setActivity("Listening");
             return;
@@ -645,7 +643,7 @@ export default function LiveVoice({incognito,webSearchEnabled,onClose,onHistoryS
         if(connectionId!==connectionGenerationRef.current||intentionalCloseRef.current){restored.close();return;}
         const recentContext=transcriptContextRef.current.slice(-10);
         if(recentContext.length)restored.sendClientContent({turns:recentContext,turnComplete:false});
-        reconnectInFlightRef.current=false;reconnectAttemptsRef.current=0;
+        reconnectInFlightRef.current=false;
         setConnected(true);setConnecting(false);setError("");
         setNotice("Your conversation has been reconnected. Continue speaking.");
         setActivity("Listening");
