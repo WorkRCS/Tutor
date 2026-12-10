@@ -5,6 +5,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
+import "katex/contrib/mhchem";
 import TutorChart from "@/components/tutor-chart";
 import TutorDiagram from "@/components/tutor-diagram";
 
@@ -14,8 +15,8 @@ export default function TutorMarkdown({content}:{content:string}){
     rehypePlugins={[rehypeKatex]}
     components={{
       code({className,children}){
-        const language=/language-([\\w-]+)/.exec(className??"")?.[1];
-        const source=String(children).replace(/\\n$/,"");
+        const language=/language-([a-zA-Z0-9_-]+)/.exec(className??"")?.[1];
+        const source=String(children).trim();
         if(language==="chart"){
           try{return <TutorChart spec={JSON.parse(source)}/>;}
           catch{return <pre className="message-code-error">This chart data could not be rendered.</pre>;}
