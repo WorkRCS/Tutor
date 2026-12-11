@@ -35,7 +35,7 @@ function safeShare(value:number,total:number){return total>0?Math.min(100,Math.m
 function minutes(value:number){return unitFormat.format(value/60)+" min";}
 
 function UsageDetails({label,value}:{label:string;value:PeriodTotals}){
- return <div className="tutor-usage-tooltip" role="tooltip">
+ return <div className="tutor-usage-details">
   <p className="tutor-usage-tooltip-title">{label} breakdown</p>
   <div className="tutor-usage-tooltip-grid">
    <span>Input tokens</span><strong>{reportedMetric(value.inputTokens,value.inputTokenReports)}</strong>
@@ -86,11 +86,11 @@ function UsageRow({label,value,limit}:{label:string;value:PeriodTotals;limit:num
   </div>
   <div className="tutor-usage-row-foot">
    <span>{rowStatus}</span>
-   <span className="tutor-usage-info-wrap" onMouseEnter={()=>setDetailsOpen(true)} onMouseLeave={()=>setDetailsOpen(false)} onFocus={()=>setDetailsOpen(true)} onBlur={()=>setDetailsOpen(false)}>
-    <button type="button" className="tutor-usage-info" aria-label={"Show "+label+" usage breakdown"} aria-expanded={detailsOpen} onClick={()=>setDetailsOpen(value=>!value)}><AlertCircle size={14}/></button>
-    {detailsOpen&&<UsageDetails label={label} value={value}/>}
+   <span className="tutor-usage-info-wrap">
+    <button type="button" className="tutor-usage-info" aria-label={(detailsOpen?"Hide ":"Show ")+label+" usage breakdown"} title={(detailsOpen?"Hide ":"Show ")+label+" details"} aria-expanded={detailsOpen} onClick={()=>setDetailsOpen(value=>!value)}><AlertCircle size={14}/></button>
    </span>
   </div>
+  {detailsOpen&&<UsageDetails label={label} value={value}/>}
  </div>;
 }
 
