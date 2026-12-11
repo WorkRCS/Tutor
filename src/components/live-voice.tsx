@@ -237,7 +237,7 @@ export default function LiveVoice({incognito,webSearchEnabled=false,thinkingEnab
   const socketClosedRef=useRef(false);
   const resumptionHandleRef=useRef<string|null>(null);
   const currentLiveModelRef=useRef("");
-  const lastLiveUsageRef=useRef({inputTokens:0,outputTokens:0,totalTokens:0});
+  const lastLiveUsageRef=useRef({inputTokens:0,outputTokens:0,otherTokens:0,totalTokens:0});
   const failedLiveModelsRef=useRef<string[]>([]);
   const reconnectTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
   const transcriptFlushTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
@@ -618,27 +618,36 @@ export default function LiveVoice({incognito,webSearchEnabled=false,thinkingEnab
             const inputBase=Number.isSafeInteger(usage.promptTokenCount)&&Number(usage.promptTokenCount)>=0?Number(usage.promptTokenCount):null;
             const toolPrompt=Number.isSafeInteger(usage.toolUsePromptTokenCount)&&Number(usage.toolUsePromptTokenCount)>=0?Number(usage.toolUsePromptTokenCount):0;
             const outputBase=Number.isSafeInteger(usage.responseTokenCount)&&Number(usage.responseTokenCount)>=0?Number(usage.responseTokenCount):null;
+            const otherBase=Number.isSafeInteger(usage.thoughtsTokenCount)&&Number(usage.thoughtsTokenCount)>=0?Number(usage.thoughtsTokenCount):null;
             const totalBase=Number.isSafeInteger(usage.totalTokenCount)&&Number(usage.totalTokenCount)>=0?Number(usage.totalTokenCount):null;
-            if(inputBase!==null||outputBase!==null||totalBase!==null){
-              const inputTokens=inputBase===null?null:inputBase+toolPrompt;
-              const outputTokens=outputBase;
-              const totalTokens=totalBase??(inputTokens!==null&&outputTokens!==null?inputTokens+outputTokens:null);
-              if(totalTokens!==null){
-                const previous=lastLiveUsageRef.current;
-                const restarted=totalTokens<previous.totalTokens
-                  ||(inputTokens!==null&&inputTokens<previous.inputTokens)
-                  ||(outputTokens!==null&&outputTokens<previous.outputTokens);
-                const deltaInput=inputTokens===null?null:restarted?inputTokens:Math.max(0,inputTokens-previous.inputTokens);
-                const deltaOutput=outputTokens===null?null:restarted?outputTokens:Math.max(0,outputTokens-previous.outputTokens);
-                const deltaTotal=restarted?totalTokens:Math.max(0,totalTokens-previous.totalTokens);
-                const deltaOther=deltaInput!==null&&deltaOutput!==null?Math.max(0,deltaTotal-deltaInput-deltaOutput):null;
-                lastLiveUsageRef.current={inputTokens:inputTokens??previous.inputTokens,outputTokens:outputTokens??previous.outputTokens,totalTokens};
-                if(deltaTotal>0){
-                  void fetch("/api/usage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
-                    id:crypto.randomUUID(),source:"live",provider:"Gemini",model:currentLiveModelRef.current||tokenData.model,
-                    inputTokens:deltaInput,outputTokens:deltaOutput,otherTokens:deltaOther,totalTokens:deltaTotal
-                  }),keepalive:true}).catch(()=>{});
-                }
+            const inputTokens=inputBase===null?null:inputBase+toolPrompt;
+            const outputTokens=outputBase,otherTokens=otherBase;
+            const totalTokens=totalBase??(inputTokens!==null&&outputTokens!==null?inputTokens+outputTokens+(otherTokens??0):null);
+            if(inputTokens!==null||outputTokens!==null||otherTokens!==null||totalTokens!==null){
+              const previous=lastLiveUsageRef.current;
+              const restarted=(inputTokens!==null&&inputTokens<previous.inputTokens)
+                ||(outputTokens!==null&&outputTokens<previous.outputTokens)
+                ||(otherTokens!==null&&otherTokens<previous.otherTokens)
+                ||(totalTokens!==null&&totalTokens<previous.totalTokens);
+              const delta=(current:number|null,prior:number)=>current===null?null:restarted?current:Math.max(0,current-prior);
+              const deltaInput=delta(inputTokens,previous.inputTokens);
+              const deltaOutput=delta(outputTokens,previous.outputTokens);
+              let deltaOther=delta(otherTokens,previous.otherTokens);
+              const deltaTotal=delta(totalTokens,previous.totalTokens);
+              if(deltaOther===null&&deltaTotal!==null&&deltaInput!==null&&deltaOutput!==null){
+                deltaOther=Math.max(0,deltaTotal-deltaInput-deltaOutput);
+              }
+              lastLiveUsageRef.current={
+                inputTokens:inputTokens??previous.inputTokens,
+                outputTokens:outputTokens??previous.outputTokens,
+                otherTokens:otherTokens??previous.otherTokens,
+                totalTokens:totalTokens??previous.totalTokens
+              };
+              if([deltaInput,deltaOutput,deltaOther,deltaTotal].some(value=>value!==null&&value>0)){
+                void fetch("/api/usage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+                  id:crypto.randomUUID(),source:"live",provider:"Gemini",model:currentLiveModelRef.current||tokenData.model,
+                  inputTokens:deltaInput,outputTokens:deltaOutput,otherTokens:deltaOther,totalTokens:deltaTotal
+                }),keepalive:true}).catch(()=>{});
               }
             }
           }
