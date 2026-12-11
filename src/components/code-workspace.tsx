@@ -528,6 +528,14 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
    setRunnerLogs(current=>[...current,"--- Syncing workspace snapshot ---"]);
    try{
     const workspace=await syncRunnerWorkspace(snapshot),sessionId=workspace.sessionId;
+    if(!workspace.hasPackageJson){
+     setRunnerNotice("No package.json found. Starting an isolated static browser preview; npm checks are not applicable.");
+     const preview=await startPreview(snapshot,sessionId);
+     const result:LocalTestResult={script:"static preview",ok:preview.ok,exitCode:preview.ok?0:1,output:preview.output};
+     setTestResults([result]);
+     setRunnerNotice(preview.ok?"Static browser preview is running. No npm scripts were present.":preview.output);
+     return [result];
+    }
     setRunnerNotice("Installing dependencies in local sandbox"+(workspace.projectRoot?" · "+workspace.projectRoot:"")+"…");
     const install=await localRunnerRequest("/install",{sessionId,permissionMode});
     const installOutput=String(install.output??"");
@@ -571,15 +579,18 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
     if(!sessionId){
      const workspace=await syncRunnerWorkspace(snapshotOverride??virtualChanges(files,ops));
      sessionId=workspace.sessionId;
-     if(!workspace.hasPackageJson)throw new Error("No package.json found in this folder. Select the project directory containing the app package.json to start Browser preview.");
-     setRunnerNotice("Installing dependencies in local sandbox"+(workspace.projectRoot?" · "+workspace.projectRoot:"")+"…");
-     const install=await localRunnerRequest("/install",{sessionId,permissionMode});
-     setRunnerLogs(current=>[...current,String(install.output??"")]);
-     if(install.ok!==true)throw new Error("Dependency installation failed. See Terminal tab.");
+     if(workspace.hasPackageJson){
+      setRunnerNotice("Installing dependencies in local sandbox"+(workspace.projectRoot?" · "+workspace.projectRoot:"")+"…");
+      const install=await localRunnerRequest("/install",{sessionId,permissionMode});
+      setRunnerLogs(current=>[...current,String(install.output??"")]);
+      if(install.ok!==true)throw new Error("Dependency installation failed. See Terminal tab.");
+     }else{
+      setRunnerNotice("Starting the static HTML/CSS/JavaScript project in the isolated preview.");
+     }
     }
     const result=await localRunnerRequest("/preview/start",{sessionId});
     if(result.ok!==true)throw new Error(String(result.error??"The preview server did not start."));
-    const url=String(result.url??"");setPreviewUrl(url);setRightTab("browser");setMobileTab("editor");setRunnerNotice("Preview is running from the verified isolated project copy.");setRunnerConnected(true);
+    const url=String(result.url??"");setPreviewUrl(url);setRightTab("browser");setMobileTab("editor");setPreviewPaneOpen(true);setRunnerNotice("Preview is running from the isolated project copy.");setRunnerConnected(true);
     return {ok:true,output:"Preview server started successfully at "+url+"."};
    }catch(error){
     const message=error instanceof Error?error.message:"Could not start local preview.";
@@ -663,9 +674,11 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
    allOperations=mergeOps(allOperations,first.operations);generatedOperations=mergeOps(generatedOperations,first.operations);currentSnapshot=virtualChanges(initialSnapshot,allOperations);finalContent=first.content;
    if(first.error)throw new Error(first.error);
    const projectHasManifest=initialSnapshot.some(file=>file.path.toLowerCase()==="package.json"||file.path.toLowerCase().endsWith("/package.json"));
-   if(projectHasManifest&&!localChecksAvailable){
-    setRunnerNotice("Project verification is blocked: connect the Tutor X local runner before applying generated changes.");
-    throw new Error("Tutor X has not marked this project complete because package.json was found but the local test runner is unreachable. Your staged changes and task history are preserved. Start npm run dev on this device and reconnect the local runner, then continue this task to install dependencies, run the project's tests and start the preview.");
+   const verificationUnavailable=!localChecksAvailable;
+   if(verificationUnavailable){
+    setRunnerNotice(projectHasManifest
+      ?"The project changes will still be saved according to the selected access mode. Connect the Tutor X local runner to run npm checks and start the browser preview."
+      :"The project changes will still be saved. Connect the Tutor X local runner to start a local browser preview.");
    }
    if(localChecksAvailable&&first.operations.length){
     let checks=await runWorkspaceChecks(currentSnapshot),repairRound=0;finalTestResults=checks;queueProgress(assistantId,allOperations,finalContent);
@@ -732,6 +745,12 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
     setNotice(savedGenerated.filter(item=>item.type==="write").length+" file(s) and "+savedDeletes.length+" deletion(s) applied to "+folder+".");
    }else if(savedGenerated.length){
     setNotice(savedGenerated.filter(item=>item.type==="write").length+" generated file(s) auto-saved to "+folder+"."+(allOperations.some(item=>item.type==="delete")?" File deletions are still waiting for your review.":""));
+   }
+   if(verificationUnavailable){
+    const note=projectHasManifest
+      ?"\n\n**Verification not run:** the Tutor X local runner is not connected, so npm checks and browser preview were not executed. The generated files were still saved according to the selected access mode."
+      :"\n\n**Preview not run:** the Tutor X local runner is not connected. The generated files were still saved according to the selected access mode.";
+    finalContent=(finalContent||"The task implementation is complete.")+note;
    }
    if(!finalContent.trim())finalContent="The task completed. Generated file changes were automatically saved to your selected folder.";
    progressMessages=progressMessages.map(item=>item.id===assistantId?{...item,content:finalContent}:item);
