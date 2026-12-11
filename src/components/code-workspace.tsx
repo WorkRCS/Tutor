@@ -154,9 +154,9 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,thinkingEnable
  const [rightTab,setRightTab]=useState<"editor"|"browser"|"terminal">("editor"),[runnerConnected,setRunnerConnected]=useState(false),[runnerSession,setRunnerSession]=useState(""),[runnerProjectRoot,setRunnerProjectRoot]=useState(""),[runnerBusy,setRunnerBusy]=useState(false),[previewUrl,setPreviewUrl]=useState(""),[runnerLogs,setRunnerLogs]=useState<string[]>([]),[testResults,setTestResults]=useState<LocalTestResult[]>([]),[runnerNotice,setRunnerNotice]=useState("");
  const [activeTaskId,setActiveTaskId]=useState(""),[historyItems,setHistoryItems]=useState<TaskHistoryItem[]>([]),[historyLoading,setHistoryLoading]=useState(false),[deletingTaskId,setDeletingTaskId]=useState("");
  const [sidebarOpen,setSidebarOpen]=useState(false),[settingsOpen,setSettingsOpen]=useState(false);
- const [explorerWidth,setExplorerWidth]=useState(220),[editorWidth,setEditorWidth]=useState(400),[dockHeight,setDockHeight]=useState(36);
+ const [agentWidth,setAgentWidth]=useState(360),[explorerWidth,setExplorerWidth]=useState(220),[dockHeight,setDockHeight]=useState(36);
  const layoutRef=useRef<HTMLDivElement|null>(null);
- const resizingPane=useRef<{pane:"explorer"|"editor";pointerX:number;width:number}|null>(null);
+ const resizingPane=useRef<{pane:"agent"|"explorer";pointerX:number;width:number}|null>(null);
  const resizingDock=useRef<{pointerY:number;height:number;panelHeight:number}|null>(null);
 
  const [collapsedFolders,setCollapsedFolders]=useState<Set<string>>(()=>new Set()),[newFolderOpen,setNewFolderOpen]=useState(false),[newFolderName,setNewFolderName]=useState(""),[confirmDeleteTaskId,setConfirmDeleteTaskId]=useState("");
@@ -233,40 +233,40 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,thinkingEnable
   queueMicrotask(()=>{
    if(!active)return;
    try{
-    const saved=JSON.parse(localStorage.getItem("tutorx:pane-sizes")||"{}") as {explorer?:unknown;editor?:unknown;agent?:unknown;dockHeight?:unknown};
-    if(typeof saved.explorer==="number"&&Number.isFinite(saved.explorer))setExplorerWidth(Math.max(176,Math.min(320,saved.explorer)));
-    const savedEditor=saved.editor??saved.agent;
-    if(typeof savedEditor==="number"&&Number.isFinite(savedEditor))setEditorWidth(Math.max(320,Math.min(620,savedEditor)));
+    const saved=JSON.parse(localStorage.getItem("tutorx:pane-sizes")||"{}") as {explorer?:unknown;agent?:unknown;editor?:unknown;dockHeight?:unknown};
+     if(typeof saved.explorer==="number"&&Number.isFinite(saved.explorer))setExplorerWidth(Math.max(176,Math.min(320,saved.explorer)));
+     const savedAgent=saved.agent??saved.editor;
+     if(typeof savedAgent==="number"&&Number.isFinite(savedAgent))setAgentWidth(Math.max(260,Math.min(560,savedAgent)));
      if(typeof saved.dockHeight==="number"&&Number.isFinite(saved.dockHeight))setDockHeight(Math.max(24,Math.min(58,saved.dockHeight)));
    }catch{}
   });
   return()=>{active=false;};
  },[]);
- const persistPaneSizes=(nextExplorer=explorerWidth,nextEditor=editorWidth,nextDock=dockHeight)=>{try{localStorage.setItem("tutorx:pane-sizes",JSON.stringify({explorer:nextExplorer,editor:nextEditor,dockHeight:nextDock}));}catch{}};
- const beginPaneResize=(pane:"explorer"|"editor",event:ReactPointerEvent<HTMLDivElement>)=>{
-  if(!window.matchMedia("(min-width: 1024px)").matches)return;
-  event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);
-  resizingPane.current={pane,pointerX:event.clientX,width:pane==="explorer"?explorerWidth:editorWidth};
- };
- const movePaneResize=(event:ReactPointerEvent<HTMLDivElement>)=>{
-  const active=resizingPane.current;if(!active)return;
-  const delta=event.clientX-active.pointerX;
-  if(active.pane==="explorer")setExplorerWidth(Math.max(176,Math.min(320,active.width+delta)));
-  else setEditorWidth(Math.max(320,Math.min(620,active.width-delta)));
- };
- const endPaneResize=()=>{resizingPane.current=null;persistPaneSizes();};
- const onPaneResizeKey=(pane:"explorer"|"editor",event:ReactKeyboardEvent<HTMLDivElement>)=>{
-  const direction=event.key==="ArrowRight"?1:event.key==="ArrowLeft"?-1:0;if(!direction)return;
-  event.preventDefault();
-  if(pane==="explorer"){
-   const next=Math.max(176,Math.min(320,explorerWidth+direction*12));
-   setExplorerWidth(next);persistPaneSizes(next,editorWidth);
-  }else{
-   const next=Math.max(320,Math.min(620,editorWidth-direction*12));
-   setEditorWidth(next);persistPaneSizes(explorerWidth,next);
-  }
- };
- const beginDockResize=(event:ReactPointerEvent<HTMLDivElement>)=>{
+ const persistPaneSizes=(nextAgent=agentWidth,nextExplorer=explorerWidth,nextDock=dockHeight)=>{try{localStorage.setItem("tutorx:pane-sizes",JSON.stringify({agent:nextAgent,explorer:nextExplorer,dockHeight:nextDock}));}catch{}};
+ const beginPaneResize=(pane:"agent"|"explorer",event:ReactPointerEvent<HTMLDivElement>)=>{
+   if(!window.matchMedia("(min-width: 1024px)").matches)return;
+   event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);
+   resizingPane.current={pane,pointerX:event.clientX,width:pane==="agent"?agentWidth:explorerWidth};
+  };
+  const movePaneResize=(event:ReactPointerEvent<HTMLDivElement>)=>{
+   const active=resizingPane.current;if(!active)return;
+   const delta=event.clientX-active.pointerX;
+   if(active.pane==="agent")setAgentWidth(Math.max(260,Math.min(560,active.width+delta)));
+   else setExplorerWidth(Math.max(176,Math.min(320,active.width+delta)));
+  };
+  const endPaneResize=()=>{resizingPane.current=null;persistPaneSizes();};
+ const onPaneResizeKey=(pane:"agent"|"explorer",event:ReactKeyboardEvent<HTMLDivElement>)=>{
+   const direction=event.key==="ArrowRight"?1:event.key==="ArrowLeft"?-1:0;if(!direction)return;
+   event.preventDefault();
+   if(pane==="agent"){
+    const next=Math.max(260,Math.min(560,agentWidth+direction*12));
+    setAgentWidth(next);persistPaneSizes(next,explorerWidth);
+   }else{
+    const next=Math.max(176,Math.min(320,explorerWidth+direction*12));
+    setExplorerWidth(next);persistPaneSizes(agentWidth,next);
+   }
+  };
+  const beginDockResize=(event:ReactPointerEvent<HTMLDivElement>)=>{
   const panel=event.currentTarget.parentElement;
   if(!panel)return;
   event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);
@@ -283,7 +283,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,thinkingEnable
   event.preventDefault();
   const next=Math.max(24,Math.min(58,dockHeight+direction*2));
   setDockHeight(next);
-  try{localStorage.setItem("tutorx:pane-sizes",JSON.stringify({explorer:explorerWidth,editor:editorWidth,dockHeight:next}));}catch{}
+  try{localStorage.setItem("tutorx:pane-sizes",JSON.stringify({agent:agentWidth,explorer:explorerWidth,dockHeight:next}));}catch{}
  };
  const toggleSidebar=useCallback(()=>{
   setSidebarOpen(current=>{
@@ -741,7 +741,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,thinkingEnable
    </div>
   </header>
   <div className="code-mobile-tabs flex shrink-0 items-center gap-1 border-b px-2 py-1.5 lg:hidden">{(["files","editor","agent"] as const).map(item=><button key={item} onClick={()=>setMobileTab(item)} aria-pressed={mobileTab===item} className="code-mobile-tab">{item==="files"?"Files":item==="editor"?"Editor":"Agent"}</button>)}</div>
-  <div ref={layoutRef} className="code-layout grid min-h-0 flex-1" style={{"--code-layout-columns":`${explorerWidth}px 6px minmax(300px,1fr) 6px ${editorWidth}px`,"--code-explorer-width":`${explorerWidth}px`,"--code-editor-width":`${editorWidth}px`} as CSSProperties}>
+  <div ref={layoutRef} className="code-layout grid min-h-0 flex-1" style={{"--code-layout-columns":`${agentWidth}px 6px ${explorerWidth}px 6px minmax(300px,1fr)`,"--code-agent-width":`${agentWidth}px`,"--code-explorer-width":`${explorerWidth}px`} as CSSProperties}>
    <aside className={"code-explorer min-h-0 flex-col border-r "+(mobileTab==="files"?"flex":"hidden lg:flex")}>
     <div className="code-panel-heading flex h-11 items-center justify-between px-3"><span className="flex items-center gap-2"><FolderGlyph open/>Explorer</span><div className="flex gap-1"><button onClick={()=>{setNewFolderName("");setNewFolderOpen(true);}} disabled={!folder} className="code-small-icon" title="New folder"><FolderPlus size={14}/></button><button onClick={()=>void refresh()} disabled={!folder||scanning} className="code-small-icon" title="Refresh"><RefreshCw size={13}/></button></div></div>
     <div className="code-explorer-switch px-2 pb-2"><div className="grid grid-cols-2 rounded-lg bg-[var(--code-panel-soft)] p-1"><button onClick={()=>setSideTab("files")} aria-pressed={sideTab==="files"}>Files</button><button onClick={()=>setSideTab("changes")} aria-pressed={sideTab==="changes"}>Changes {ops.length>0&&<span>{ops.length}</span>}</button></div></div>
@@ -821,8 +821,8 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,thinkingEnable
      </div>
     </div>
    </aside>
+   <div className="code-pane-resizer" data-pane="agent" role="separator" aria-label="Resize agent chat" aria-orientation="vertical" aria-valuenow={agentWidth} tabIndex={0} onPointerDown={event=>beginPaneResize("agent",event)} onPointerMove={movePaneResize} onPointerUp={endPaneResize} onPointerCancel={endPaneResize} onKeyDown={event=>onPaneResizeKey("agent",event)}><span/></div>
    <div className="code-pane-resizer" data-pane="explorer" role="separator" aria-label="Resize file explorer" aria-orientation="vertical" aria-valuenow={explorerWidth} tabIndex={0} onPointerDown={event=>beginPaneResize("explorer",event)} onPointerMove={movePaneResize} onPointerUp={endPaneResize} onPointerCancel={endPaneResize} onKeyDown={event=>onPaneResizeKey("explorer",event)}><span/></div>
-   <div className="code-pane-resizer" data-pane="editor" role="separator" aria-label="Resize editor panel" aria-orientation="vertical" aria-valuenow={editorWidth} tabIndex={0} onPointerDown={event=>beginPaneResize("editor",event)} onPointerMove={movePaneResize} onPointerUp={endPaneResize} onPointerCancel={endPaneResize} onKeyDown={event=>onPaneResizeKey("editor",event)}><span/></div>
   </div>
 
   {newFolderOpen&&<div className="code-dialog-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)setNewFolderOpen(false);}}>
