@@ -17,10 +17,13 @@ type ThemePreference="system"|"light"|"dark";
 type WorkspaceMode="chat"|"code";
 const WORKSPACE_MODE_KEY="tutor:workspace-mode";
 const WORKSPACE_MODE_EVENT="tutor:workspace-mode-change";
+let runtimeWorkspaceMode:WorkspaceMode="chat";
 function getWorkspaceModeSnapshot():WorkspaceMode{
  if(typeof window==="undefined")return "chat";
- if(new URLSearchParams(window.location.search).get("mode")==="code")return "code";
- try{return localStorage.getItem(WORKSPACE_MODE_KEY)==="code"?"code":"chat";}catch{return "chat";}
+ const params=new URLSearchParams(window.location.search);
+ if(params.get("mode")!=="code")return "chat";
+ if(params.get("task"))return "code";
+ return runtimeWorkspaceMode;
 }
 function subscribeWorkspaceMode(listener:()=>void){
  if(typeof window==="undefined")return ()=>{};
@@ -196,7 +199,8 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const [theme,setTheme]=useState<ThemePreference>("system");
   const appMode=useSyncExternalStore(subscribeWorkspaceMode,getWorkspaceModeSnapshot,()=> "chat");
   const setAppMode=useCallback((mode:WorkspaceMode)=>{
-    try{localStorage.setItem(WORKSPACE_MODE_KEY,mode);}catch{}
+    runtimeWorkspaceMode=mode;
+    try{localStorage.removeItem(WORKSPACE_MODE_KEY);}catch{}
     const url=new URL(window.location.href);
     if(mode==="code")url.searchParams.set("mode","code");
     else{url.searchParams.delete("mode");url.searchParams.delete("task");}
