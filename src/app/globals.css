@@ -3480,3 +3480,131 @@ html[data-theme="light"] .live-voice-surface[data-live-activity="assistant-speak
   .code-upload-thumb,.code-upload-document-preview,.code-upload-media-preview{width:52px;height:46px;flex-basis:52px}
   .code-workspace .code-view-toggle{width:36px;height:36px;flex-basis:36px}
 }
+
+
+/* Tutor X + chat response refinement: transparent composer and readable live feed. */
+.code-workspace .code-composer-shell{
+  border-color:transparent!important;
+  background:transparent!important;
+  -webkit-backdrop-filter:none!important;
+  backdrop-filter:none!important;
+  box-shadow:none!important;
+}
+.code-workspace .code-composer-shell:focus-within{
+  border-color:var(--ui-border)!important;
+  background:transparent!important;
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--ui-accent) 8%,transparent)!important;
+}
+.code-workspace .code-composer{
+  background:transparent!important;
+  border-color:transparent!important;
+}
+.code-workspace .code-agent-feed{
+  padding:clamp(16px,2.4vw,28px) clamp(13px,2.2vw,25px);
+  scroll-padding-block:22px;
+  overflow-wrap:anywhere;
+}
+.code-workspace .code-agent-message.is-agent{
+  width:100%;
+  max-width:min(100%,900px);
+  padding:8px 0 12px;
+  border-bottom:1px solid color-mix(in srgb,var(--ui-border) 64%,transparent);
+  background:transparent;
+}
+.code-workspace .code-agent-message.is-user{
+  max-width:min(92%,720px);
+  margin-left:auto;
+}
+.code-workspace .code-agent-markdown{
+  min-width:0;
+  color:var(--ui-text);
+  font-size:clamp(13px,.91rem,15px);
+  line-height:1.78;
+  overflow-wrap:anywhere;
+  word-break:normal;
+}
+.code-workspace .code-agent-markdown p{margin-block:.55em}
+.code-workspace .code-agent-markdown pre,
+.code-workspace .code-agent-markdown table{max-width:100%;overflow-x:auto}
+.code-workspace .code-agent-message.is-streaming .code-agent-markdown::after,
+.tutor-assistant-response.is-streaming::after{
+  display:inline-block;
+  width:6px;
+  height:1em;
+  margin-left:3px;
+  border-radius:2px;
+  background:var(--ui-accent);
+  content:"";
+  vertical-align:-.12em;
+  animation:tutor-stream-caret 1s steps(2,end) infinite;
+}
+@keyframes tutor-stream-caret{50%{opacity:0}}
+.code-workspace .code-agent-progress{
+  display:grid;
+  gap:8px;
+  margin-top:12px;
+  color:var(--ui-muted);
+  font-size:10px;
+}
+.code-workspace .code-agent-progress>div{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+}
+.code-workspace .code-agent-progress-track,
+.tutor-workfeed-progress{
+  display:block;
+  height:3px;
+  overflow:hidden;
+  border-radius:999px;
+  background:var(--ui-border);
+}
+.code-workspace .code-agent-progress-track>i,
+.tutor-workfeed-progress>span{
+  display:block;
+  height:100%;
+  border-radius:inherit;
+  background:var(--ui-accent);
+  transition:width .24s ease;
+}
+.tutor-workfeed-header{min-width:0}
+.tutor-workfeed-state{
+  flex:0 0 auto;
+  border-radius:999px;
+  padding:3px 7px;
+  background:rgba(126,174,218,.09);
+  color:var(--ui-muted);
+  font-size:9px;
+  font-weight:600;
+}
+.tutor-workfeed-state.is-complete{background:rgba(67,160,120,.1);color:#65b995}
+.tutor-workfeed-state.is-error{background:rgba(224,92,104,.1);color:#e88991}
+.tutor-workflow.has-error{border-color:rgba(224,92,104,.25)}
+.tutor-workflow.is-complete{border-color:rgba(67,160,120,.2)}
+.tutor-workfeed-step.is-active>span:nth-child(2)>span:first-child{color:var(--ui-text)}
+.tutor-workfeed-step.is-error>span:nth-child(2)>span:first-child{color:#e88991}
+.tutor-workfeed-indicator{
+  display:inline-flex;
+  width:17px;
+  height:17px;
+  flex:0 0 17px;
+  align-items:center;
+  justify-content:center;
+  border-radius:50%;
+  background:rgba(126,174,218,.1);
+  color:var(--ui-accent);
+}
+.tutor-workfeed-indicator.is-complete{background:rgba(67,160,120,.1);color:#65b995}
+.tutor-workfeed-indicator.is-error{background:rgba(224,92,104,.1);color:#e88991}
+@media(max-width:640px){
+  .code-workspace .code-composer-shell{padding:8px 9px!important;border-radius:19px!important}
+  .code-workspace .code-agent-feed{padding:13px 12px}
+  .code-workspace .code-agent-message.is-user{max-width:96%}
+  .tutor-workfeed-state{display:none}
+  .tutor-workflow .tutor-workfeed-header{gap:8px;padding:10px}
+}
+@media(prefers-reduced-motion:reduce){
+  .code-workspace .code-agent-message.is-streaming .code-agent-markdown::after,
+  .tutor-assistant-response.is-streaming::after{animation:none}
+}
