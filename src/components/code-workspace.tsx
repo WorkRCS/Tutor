@@ -240,7 +240,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
   });
   return()=>{active=false;};
  },[]);
- useEffect(()=>{try{localStorage.setItem("tutorx:pane-sizes",JSON.stringify({explorer:explorerWidth,agent:agentWidth}));}catch{}},[explorerWidth,agentWidth]);
+ const persistPaneSizes=()=>{try{localStorage.setItem("tutorx:pane-sizes",JSON.stringify({explorer:explorerWidth,agent:agentWidth}));}catch{}};
  const beginPaneResize=(pane:"explorer"|"agent",event:ReactPointerEvent<HTMLDivElement>)=>{
   if(!window.matchMedia("(min-width: 1024px)").matches)return;
   event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);
@@ -258,6 +258,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
   event.preventDefault();
   if(pane==="explorer")setExplorerWidth(value=>Math.max(176,Math.min(320,value+direction*12)));
   else setAgentWidth(value=>Math.max(320,Math.min(620,value-direction*12)));
+  persistPaneSizes();
  };
  const toggleSidebar=useCallback(()=>{
   setSidebarOpen(current=>{
@@ -764,7 +765,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
     </div>
 </section>
    <aside className={"code-agent-panel min-h-0 flex-col border-l "+(mobileTab==="agent"?"flex":"hidden lg:flex")}>
-    <div className="code-panel-heading flex h-11 shrink-0 items-center justify-between border-b px-3"><span className="flex items-center gap-2 text-xs font-semibold"><Sparkles size={14} className="text-violet-300"/>Agent workspace</span><div className="flex items-center gap-1"><button onClick={()=>void connectRunner()} disabled={runnerBusy} className="code-small-icon" title="Connect device terminal"><TerminalSquare size={14}/></button><button onClick={()=>setMessages([])} disabled={busy} className="code-small-icon" title="Clear agent chat"><RefreshCw size={13}/></button></div></div>
+    <div className="code-panel-heading flex h-11 shrink-0 items-center justify-between border-b px-3"><span className="flex items-center gap-2 text-xs font-semibold"><Sparkles size={14} className="text-violet-300"/>Agent</span><div className="flex items-center gap-1"><button onClick={()=>setMessages([])} disabled={busy} className="code-small-icon" title="Clear agent chat"><RefreshCw size={13}/></button></div></div>
         <div className="code-agent-feed min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
      
      {!messages.length&&<div className="code-agent-welcome"><div className="mb-3 flex h-10 w-10 items-center justify-center rounded-2xl bg-violet-400/10 text-violet-200"><BrainCircuit size={20}/></div><h2 className="text-base font-semibold">What should we build?</h2><p className="mt-2 text-xs leading-5 text-[var(--code-muted)]">Tutor X can inspect your selected project, plan work, create and edit files, and stage deletions. Review changes, preview every supported file, and verify your work before applying it to your folder.</p><div className="mt-4 space-y-2">{["Inspect this project and explain its architecture.","Find and fix a bug in this codebase.","Build a responsive settings page with accessible controls."].map(example=><button key={example} onClick={()=>setTask(example)} className="code-prompt-suggestion">{example}</button>)}</div></div>}
