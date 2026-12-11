@@ -672,6 +672,13 @@ export default function LiveVoice({conversationId,incognito,webSearchEnabled=fal
 
           const server=message.serverContent;
           const extendedThinkingActive=server?.interactionStatus==="IN_PROGRESS";
+          if(extendedThinkingActive){
+            setActivity("Thinking");
+          }else if(server?.outputTranscription?.text||server?.modelTurn?.parts?.some(part=>part.inlineData?.mimeType?.startsWith("audio/pcm"))){
+            setActivity("Speaking");
+          }else if(server?.inputTranscription?.text){
+            setActivity("Listening");
+          }
           if(server?.modelTurn?.parts?.length||server?.outputTranscription?.text)modelTurnActiveRef.current=extendedThinkingActive||!server?.turnComplete;
           if(server?.inputTranscription?.text){
             if(!inputBufferRef.current.trim()){
