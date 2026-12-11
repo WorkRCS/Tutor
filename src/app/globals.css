@@ -3482,22 +3482,29 @@ html[data-theme="light"] .live-voice-surface[data-live-activity="assistant-speak
 }
 
 
-/* Tutor X + chat response refinement: transparent composer and readable live feed. */
+/* Tutor X composer: keep the complete input dock on the same surface as the feed. */
+.code-workspace .code-composer{
+  background:var(--code-bg)!important;
+  border-top:0!important;
+}
 .code-workspace .code-composer-shell{
-  border-color:transparent!important;
-  background:transparent!important;
+  border:1px solid var(--code-border)!important;
+  border-radius:24px!important;
+  background:var(--code-bg)!important;
   -webkit-backdrop-filter:none!important;
   backdrop-filter:none!important;
   box-shadow:none!important;
 }
 .code-workspace .code-composer-shell:focus-within{
-  border-color:var(--ui-border)!important;
-  background:transparent!important;
-  box-shadow:0 0 0 3px color-mix(in srgb,var(--ui-accent) 8%,transparent)!important;
+  border-color:color-mix(in srgb,var(--code-accent) 38%,var(--code-border))!important;
+  background:var(--code-bg)!important;
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--code-accent) 9%,transparent)!important;
 }
-.code-workspace .code-composer{
+.code-workspace .code-task-input{
   background:transparent!important;
-  border-color:transparent!important;
+}
+.code-workspace .code-composer-toolbar{
+  border-color:var(--code-border)!important;
 }
 .code-workspace .code-agent-feed{
   padding:clamp(16px,2.4vw,28px) clamp(13px,2.2vw,25px);
