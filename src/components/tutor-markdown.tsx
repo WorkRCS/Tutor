@@ -1,6 +1,6 @@
 "use client";
 
-import {Children,isValidElement,memo,useEffect,useMemo,useState,type ReactNode} from "react";
+import {Children,isValidElement,memo,useMemo,useState,type ReactNode} from "react";
 import ReactMarkdown, {type Components} from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -24,15 +24,10 @@ function VisualizationPending({label}:{label:string}){
 
 const CodeBlock=memo(function CodeBlock({language,code,isStreaming=false}:{language:string;code:string;isStreaming?:boolean}){
   const [copied,setCopied]=useState(false);
-  const [displayCode,setDisplayCode]=useState(code);
   const [draft,setDraft]=useState(code);
   const [editing,setEditing]=useState(false);
-  useEffect(()=>{
-    setDisplayCode(code);
-    setDraft(code);
-    setEditing(false);
-    setCopied(false);
-  },[code]);
+  const [override,setOverride]=useState<{source:string;value:string}|null>(null);
+  const displayCode=override?.source===code?override.value:code;
   const copy=async()=>{
     try{
       await navigator.clipboard.writeText(displayCode);
@@ -42,7 +37,7 @@ const CodeBlock=memo(function CodeBlock({language,code,isStreaming=false}:{langu
   };
   const beginEdit=()=>{setDraft(displayCode);setEditing(true);};
   const cancelEdit=()=>{setDraft(displayCode);setEditing(false);};
-  const applyEdit=()=>{setDisplayCode(draft);setEditing(false);setCopied(false);};
+  const applyEdit=()=>{setOverride({source:code,value:draft});setEditing(false);setCopied(false);};
   const highlighted=useMemo(()=>{
     // Highlighting an ever-growing code block on every streamed token is
     // expensive. Render plain code while streaming, then highlight once complete.
