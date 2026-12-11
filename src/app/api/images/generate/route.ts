@@ -310,6 +310,7 @@ export async function POST(request:Request){
           let providerRateLimited=false;
           for(let index=0;index<models.length;index++){
             const model=models[index];
+             const usageEventId=crypto.randomUUID();
             request.signal.throwIfAborted();
             stage="generating image with Cloudflare Workers AI";
             const percent=Math.min(48,14+index*5);
@@ -321,7 +322,7 @@ export async function POST(request:Request){
               generated=await runCloudflareModel(model,prompt,size,references,seed,env.cloudflareAccountId,env.cloudflareApiToken,request.signal);
               try{
                 await recordTutorUsageEvent({
-                  ownerId:usageOwnerId,source:"image",provider:"Cloudflare Workers AI",model:model.id,status:generated.tokenUsage.status,
+                  id:usageEventId,ownerId:usageOwnerId,source:"image",provider:"Cloudflare Workers AI",model:model.id,status:generated.tokenUsage.status,
                   inputTokens:generated.tokenUsage.inputTokens,outputTokens:generated.tokenUsage.outputTokens,
                   otherTokens:generated.tokenUsage.otherTokens,totalTokens:generated.tokenUsage.totalTokens,
                   cachedInputTokens:generated.tokenUsage.cachedInputTokens,
@@ -334,6 +335,20 @@ export async function POST(request:Request){
               selectedModel="Cloudflare Workers AI · "+model.label;
               break;
             }catch(error){
+               const providerError=error&&typeof error==="object"?error as {neurons?:unknown;tokenUsage?:ModelTokenUsage}:null;
+               const errorUsage=providerError?.tokenUsage??readModelTokenUsage({});
+               const errorNeurons=reportedNeurons(null,providerError?.neurons);
+               try{
+                 await recordTutorUsageEvent({
+                   id:usageEventId,ownerId:usageOwnerId,source:"image",provider:"Cloudflare Workers AI",model:model.id,status:errorUsage.status,
+                   inputTokens:errorUsage.inputTokens,outputTokens:errorUsage.outputTokens,otherTokens:errorUsage.otherTokens,
+                   totalTokens:errorUsage.totalTokens,cachedInputTokens:errorUsage.cachedInputTokens,
+                   billableUnits:errorNeurons,billableUnit:errorNeurons!==null?"neurons":null,durationSeconds:null
+                 });
+               }catch(recordError){
+                 logTutorError(diagnosticId,"record failed image provider usage",recordError);
+                 send({type:"warning",message:"An image model attempt could not be recorded in Settings."});
+               }
               if(request.signal.aborted||(error instanceof Error&&error.name==="AbortError"))throw error;
               lastFailure=error;markModelCooldown(model.id,error);
               if(isRateLimitError(error)){
