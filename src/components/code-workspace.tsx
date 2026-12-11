@@ -24,7 +24,7 @@ type AgentMessage={id:string;role:"user"|"assistant";content:string};
 type AgentStep={id:string;label:string;detail?:string;kind:string;status:"active"|"complete"|"error"};
 type FileLike={kind:"file";name:string;getFile:()=>Promise<File>;createWritable:()=>Promise<{write:(value:string)=>Promise<void>;close:()=>Promise<void>}>};
 type DirectoryLike={kind:"directory";name:string;entries:()=>AsyncIterable<[string,DirectoryLike|FileLike]>;getDirectoryHandle:(name:string,options?:{create?:boolean})=>Promise<DirectoryLike>;getFileHandle:(name:string,options?:{create?:boolean})=>Promise<FileLike>;removeEntry:(name:string,options?:{recursive?:boolean})=>Promise<void>;queryPermission?:(descriptor:{mode:"readwrite"})=>Promise<PermissionState>;requestPermission?:(descriptor:{mode:"readwrite"})=>Promise<PermissionState>};
-type Props={onExit:()=>void;theme:"system"|"light"|"dark";onToggleTheme:()=>void;onChangeTheme:(theme:"system"|"light"|"dark")=>void};
+type Props={onExit:()=>void;theme:"light"|"dark";onChangeTheme:(theme:"light"|"dark")=>void};
 type LocalTestResult={script:string;ok:boolean;exitCode:number;output:string};
 
 
