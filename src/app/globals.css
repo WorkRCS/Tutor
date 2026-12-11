@@ -2677,3 +2677,85 @@ html[data-theme="light"] .live-mode-toggle[data-enabled="true"] .live-mode-state
 @media(prefers-reduced-motion:reduce){
  .code-workspace .code-location-button,.code-workspace .code-theme-toggle,.code-workspace .code-prompt-suggestion{transition:none}
 }
+
+
+/* One persistent navigation rail shared by Tutor and Tutor X. */
+.workspace-sidebar{
+  position:relative;z-index:40;display:flex;flex:0 0 278px;width:278px;min-width:0;flex-direction:column;
+  overflow:visible;border-right:1px solid rgba(255,255,255,.075);
+  color:#edf1f7;background:linear-gradient(180deg,rgba(19,22,28,.99),rgba(15,18,23,.98));
+  transition:width .2s ease,flex-basis .2s ease,transform .2s ease;
+}
+.workspace-sidebar[data-expanded="false"]{flex-basis:64px;width:64px}
+.workspace-sidebar-backdrop{display:none}
+.workspace-sidebar-top{display:flex;height:64px;flex:0 0 64px;align-items:center;justify-content:space-between;gap:6px;padding:0 12px;border-bottom:1px solid rgba(255,255,255,.055)}
+.workspace-sidebar-mode{position:relative;min-width:0;flex:1}
+.workspace-sidebar-brand{display:flex;min-width:0;width:100%;height:44px;align-items:center;gap:10px;border-radius:12px;padding:4px;color:inherit;text-align:left}
+.workspace-sidebar-brand:hover,.workspace-sidebar-toggle:hover{background:rgba(255,255,255,.065)}
+.workspace-sidebar-mark{display:flex;width:34px;height:34px;flex:0 0 34px;align-items:center;justify-content:center;border-radius:11px;background:linear-gradient(145deg,#f8fbff,#bfcce0);color:#10141b;font-size:19px;font-weight:700}
+.workspace-sidebar-brand-label{min-width:0;overflow:hidden;font-size:16px;font-weight:650;letter-spacing:-.025em}
+.workspace-sidebar-brand>svg{margin-left:auto;color:#8c96a5}
+.workspace-sidebar-toggle{display:flex;width:36px;height:36px;flex:0 0 36px;align-items:center;justify-content:center;border-radius:10px;color:#9aa5b5}
+.workspace-sidebar-menu{position:absolute;top:calc(100% + 8px);left:0;z-index:100;width:236px;padding:6px;border:1px solid rgba(190,210,240,.16);border-radius:15px;background:rgba(18,24,34,.99);box-shadow:0 22px 64px rgba(0,0,0,.5);backdrop-filter:blur(22px)}
+.workspace-sidebar-menu>button{display:flex;width:100%;min-height:54px;align-items:center;gap:10px;border-radius:11px;padding:7px 9px;text-align:left}
+.workspace-sidebar-menu>button:hover{background:rgba(255,255,255,.07)}
+.workspace-sidebar-menu>button>span:nth-child(2){display:flex;min-width:0;flex:1;flex-direction:column}
+.workspace-sidebar-menu b{font-size:12px;font-weight:650}
+.workspace-sidebar-menu small{margin-top:3px;color:#858f9f;font-size:10px}
+.workspace-sidebar-menu>button>svg:last-child{color:#93a5c2}
+.workspace-sidebar-menu-icon{display:flex;width:34px;height:34px;flex:0 0 34px;align-items:center;justify-content:center;border-radius:10px}
+.workspace-sidebar-menu-icon.is-chat{background:rgba(125,211,252,.1);color:#bae6fd}
+.workspace-sidebar-menu-icon.is-code{background:rgba(196,181,253,.1);color:#ddd6fe}
+.workspace-sidebar-new-wrap{padding:13px 12px 0}
+.workspace-sidebar-new{display:flex;width:100%;min-height:44px;align-items:center;gap:11px;border:1px solid rgba(255,255,255,.065);border-radius:12px;padding:0 12px;background:rgba(255,255,255,.055);color:#e5eaf2;font-size:13px;font-weight:550;text-align:left;transition:background .16s ease,border-color .16s ease}
+.workspace-sidebar-new:hover{border-color:rgba(190,214,252,.2);background:rgba(255,255,255,.09)}
+.workspace-sidebar-new>svg{flex:0 0 auto;color:#c5d4ee}
+.workspace-sidebar-shortcut{margin-left:auto;color:#737f90;font-size:10px}
+.workspace-sidebar-history{display:flex;min-height:0;flex:1;flex-direction:column;margin-top:20px;padding:0 10px 10px}
+.workspace-sidebar-heading{padding:0 10px 8px;color:#818c9c;font-size:10px;font-weight:650;letter-spacing:.14em;text-transform:uppercase}
+.workspace-sidebar-list{min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain}
+.workspace-sidebar-item{display:flex;min-width:0;align-items:center;gap:3px;margin:2px 0;border:1px solid transparent;border-radius:10px;color:#a7b0bf}
+.workspace-sidebar-item:hover{background:rgba(255,255,255,.055)}
+.workspace-sidebar-item.is-active{border-color:rgba(255,255,255,.07);background:rgba(255,255,255,.075);color:#fff}
+.workspace-sidebar-item>button:first-child{display:flex;min-width:0;min-height:42px;flex:1;align-items:center;gap:10px;border-radius:9px;padding:6px 10px;text-align:left}
+.workspace-sidebar-item>button:first-child>svg{flex:0 0 auto;opacity:.72}
+.workspace-sidebar-item-copy{display:flex;min-width:0;flex:1;flex-direction:column;gap:3px}
+.workspace-sidebar-item-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+.workspace-sidebar-item-meta{overflow:hidden;color:#737f90;font-size:9px;text-overflow:ellipsis;white-space:nowrap}
+.workspace-sidebar-delete{display:flex;width:29px;height:29px;flex:0 0 29px;align-items:center;justify-content:center;border-radius:8px;color:#7d8797;opacity:0}
+.workspace-sidebar-item:hover .workspace-sidebar-delete{opacity:1}
+.workspace-sidebar-delete:hover{background:rgba(251,113,133,.12);color:#fda4af}
+.workspace-sidebar-empty{padding:12px 10px;color:#687383;font-size:11px;line-height:1.6}
+.workspace-sidebar-footer{flex:0 0 auto;border-top:1px solid rgba(255,255,255,.07);padding:10px 9px}
+.workspace-sidebar-footer>button{display:flex;width:100%;min-height:42px;align-items:center;gap:11px;border-radius:10px;padding:0 10px;color:#aeb8c7;font-size:12px;text-align:left}
+.workspace-sidebar-footer>button:hover{background:rgba(255,255,255,.06);color:#fff}
+.workspace-sidebar-footer>p{padding:3px 10px 0;color:#717d8e;font-size:9px}
+.workspace-sidebar[data-expanded="false"] .workspace-sidebar-top{justify-content:center;padding-inline:5px}
+.workspace-sidebar[data-expanded="false"] .workspace-sidebar-mode{display:flex;flex:0 0 auto;justify-content:center}
+.workspace-sidebar[data-expanded="false"] .workspace-sidebar-brand{width:42px;justify-content:center;padding:4px}
+.workspace-sidebar[data-expanded="false"] .workspace-sidebar-toggle{position:absolute;right:5px;top:48px;width:24px;height:24px;background:#202631}
+.workspace-sidebar[data-expanded="false"] .workspace-sidebar-new-wrap{padding:12px 9px 0}
+.workspace-sidebar[data-expanded="false"] .workspace-sidebar-new{justify-content:center;padding:0}
+.workspace-sidebar[data-expanded="false"] .workspace-sidebar-new>span{display:none}
+.workspace-sidebar[data-expanded="false"] .workspace-sidebar-history{margin-top:16px;padding-inline:5px}
+.workspace-sidebar[data-expanded="false"] .workspace-sidebar-heading{display:none}
+.workspace-sidebar[data-expanded="false"] .workspace-sidebar-item{justify-content:center}
+.workspace-sidebar[data-expanded="false"] .workspace-sidebar-item>button:first-child{min-height:42px;justify-content:center;padding:0}
+.workspace-sidebar[data-expanded="false"] .workspace-sidebar-item-copy,.workspace-sidebar[data-expanded="false"] .workspace-sidebar-delete{display:none}
+.workspace-sidebar[data-expanded="false"] .workspace-sidebar-footer{padding-inline:7px}
+.workspace-sidebar[data-expanded="false"] .workspace-sidebar-footer>button{justify-content:center;padding:0}
+.workspace-sidebar[data-expanded="false"] .workspace-sidebar-footer>button span,.workspace-sidebar[data-expanded="false"] .workspace-sidebar-footer>p{display:none}
+@media(max-width:1023px){
+ .workspace-sidebar-backdrop{position:fixed;inset:0;z-index:39;display:block;background:rgba(0,0,0,.56);backdrop-filter:blur(3px)}
+ .workspace-sidebar{position:fixed;inset:0 auto 0 0;width:min(86vw,320px);max-width:320px;flex-basis:auto;transform:translateX(-105%);box-shadow:20px 0 65px rgba(0,0,0,.42)}
+ .workspace-sidebar[data-expanded="true"]{transform:translateX(0)}
+ .workspace-sidebar[data-expanded="false"]{width:min(86vw,320px);flex-basis:auto;transform:translateX(-105%)}
+ .workspace-sidebar[data-expanded="true"] .workspace-sidebar-toggle{transform:rotate(0)}
+}
+@media(prefers-reduced-motion:reduce){.workspace-sidebar{transition:none}}
+html[data-theme="light"] .workspace-sidebar{background:linear-gradient(180deg,#fbfcff,#f0f4fa);border-color:rgba(31,48,73,.11);color:#1d2735}
+html[data-theme="light"] .workspace-sidebar-new{background:rgba(44,62,89,.055);border-color:rgba(44,62,89,.09);color:#263246}
+html[data-theme="light"] .workspace-sidebar-new:hover,html[data-theme="light"] .workspace-sidebar-menu>button:hover,html[data-theme="light"] .workspace-sidebar-footer>button:hover{background:rgba(44,62,89,.07)}
+html[data-theme="light"] .workspace-sidebar-item{color:#5d6878}
+html[data-theme="light"] .workspace-sidebar-item.is-active{background:rgba(44,62,89,.07);border-color:rgba(44,62,89,.1);color:#172235}
+html[data-theme="light"] .workspace-sidebar-item-meta,html[data-theme="light"] .workspace-sidebar-empty,html[data-theme="light"] .workspace-sidebar-footer>p{color:#7c8796}
