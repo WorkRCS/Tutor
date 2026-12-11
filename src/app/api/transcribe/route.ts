@@ -2,6 +2,8 @@ import {NextResponse} from "next/server";
 import Groq from "groq-sdk";
 import {env,requireEnv} from "@/lib/config/env";
 import {logTutorError} from "@/lib/core/error-handler";
+import {getTutorBrowserScope} from "@/lib/server/user-scope";
+import {recordTutorUsageEvent} from "@/lib/db/mongodb";
 
 export const runtime="nodejs";
 export const maxDuration=30;
@@ -27,6 +29,7 @@ async function getTranscriptionModels(client:Groq):Promise<string[]>{
 export async function POST(request:Request){
   const diagnosticId=crypto.randomUUID().slice(0,8);
   try{
+    const usageOwnerId=await getTutorBrowserScope();
     const apiKey=requireEnv(env.groqApiKey,"GROQ_API_KEY");
     const form=await request.formData();
     const audio=form.get("audio");
@@ -45,9 +48,23 @@ export async function POST(request:Request){
         const result=await client.audio.transcriptions.create({file,model,response_format:"verbose_json"});
         const text=result.text?.trim()??"";
         if(!text)return NextResponse.json({error:"Tutor could not detect speech in that recording."},{status:422});
+        const durationValue=(result as typeof result&{duration?:unknown}).duration;
+        const durationSeconds=typeof durationValue==="number"&&Number.isFinite(durationValue)&&durationValue>=0?durationValue:null;
+        let usageRecorded=true;
+        try{
+          await recordTutorUsageEvent({
+            ownerId:usageOwnerId,source:"transcription",provider:"Groq",model,status:"unreported",
+            inputTokens:null,outputTokens:null,otherTokens:null,totalTokens:null,cachedInputTokens:null,
+            billableUnits:null,billableUnit:null,durationSeconds
+          });
+        }catch(error){
+          usageRecorded=false;
+          logTutorError(diagnosticId,"record transcription provider usage",error);
+        }
         return NextResponse.json({
           text,
-          language:"language" in result?String(result.language??"auto"):"auto"
+          language:"language" in result?String(result.language??"auto"):"auto",
+          usageRecorded
         },{headers:{"Cache-Control":"no-store"}});
       }catch(error){
         lastError=error;
