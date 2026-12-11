@@ -623,7 +623,7 @@ export default function LiveVoice({incognito,webSearchEnabled=false,thinkingEnab
             const otherTokens=Number.isSafeInteger(usage.thoughtsTokenCount)&&Number(usage.thoughtsTokenCount)>=0?Number(usage.thoughtsTokenCount):null;
             const inputTokens=inputBase===null?null:inputBase+toolPrompt;
             const providerTotal=Number.isSafeInteger(usage.totalTokenCount)&&Number(usage.totalTokenCount)>=0?Number(usage.totalTokenCount):null;
-            const isGemini38Live=/gemini-3\\.8.*live/i.test(currentLiveModelRef.current||tokenData.model);
+            const isGemini38Live=/gemini-3\.8.*live/i.test(currentLiveModelRef.current||tokenData.model);
             // Gemini 3.8 Live reports thoughts separately from totalTokenCount.
             const totalTokens=providerTotal===null
               ?(inputTokens!==null&&outputTokens!==null?inputTokens+outputTokens+(otherTokens??0):null)
