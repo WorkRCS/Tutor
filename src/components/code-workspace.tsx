@@ -6,7 +6,7 @@ import TutorWorkspaceSidebar from "@/components/tutor-workspace-sidebar";
 import TutorUsagePanel from "@/components/tutor-usage-panel";
 import hljs from "highlight.js/lib/common";
 import Image from "next/image";
-import {ArrowUp,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,CircleAlert,Code2,Copy,ExternalLink,FlaskConical,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Menu,Mic,MicOff,Paperclip,PenLine,Play,RefreshCw,Save,Search,ShieldCheck,SlidersHorizontal,Sparkles,Sun,Moon,TerminalSquare,Trash2,X} from "lucide-react";
+import {ArrowUp,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,CircleAlert,Code2,Copy,ExternalLink,FlaskConical,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Menu,Mic,MicOff,Paperclip,PenLine,Play,RefreshCw,Save,Search,ShieldCheck,SlidersHorizontal,Sparkles,Sun,Moon,PanelLeftOpen,TerminalSquare,Trash2,X} from "lucide-react";
 import type {ChatSource} from "@/lib/types";
 type SpeechRecognitionAlternativeLike={transcript:string};
 type SpeechRecognitionResultLike=ArrayLike<SpeechRecognitionAlternativeLike>&{isFinal:boolean};
@@ -176,7 +176,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
  const resizingPane=useRef<{pane:"agent"|"explorer";pointerX:number;width:number}|null>(null);
  const resizingDock=useRef<{pointerY:number;height:number;panelHeight:number}|null>(null);
 
- const [collapsedFolders,setCollapsedFolders]=useState<Set<string>>(()=>new Set()),[newFolderOpen,setNewFolderOpen]=useState(false),[newFolderName,setNewFolderName]=useState(""),[confirmDeleteTaskId,setConfirmDeleteTaskId]=useState("");
+ const [collapsedFolders,setCollapsedFolders]=useState<Set<string>>(()=>new Set()),[confirmDeleteTaskId,setConfirmDeleteTaskId]=useState("");
 
  const refreshTaskHistory=async()=>{setHistoryLoading(true);try{const response=await fetch("/api/code-tasks",{cache:"no-store"});if(response.ok)setHistoryItems(await response.json() as TaskHistoryItem[]);}catch{}finally{setHistoryLoading(false);}};
  const persistTask=async(input:{id:string;title:string;status:"running"|"complete"|"error"|"applied";messages:AgentMessage[];steps:AgentStep[];snapshot:WorkspaceFile[];operations:Operation[];testResults:LocalTestResult[]},refresh=true)=>{
@@ -197,14 +197,6 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
    setNotice("Deleted the saved Tutor X task history.");
   }catch(error){setNotice(error instanceof Error?error.message:"Task history could not be deleted.");}
   finally{setDeletingTaskId("");setConfirmDeleteTaskId("");}
- };
- const createStagedFolder=()=>{
-  const path=safePath(newFolderName);
-  if(!path){setNotice("Enter a valid folder name or relative path.");return;}
-  if(ops.some(op=>op.type==="mkdir"&&op.path===path)){setNotice("That folder is already staged.");return;}
-  setOps(current=>mergeOps(current,[{type:"mkdir",path}]));
-  setCollapsedFolders(current=>{const next=new Set(current);for(const part of path.split("/"))next.delete(part);return next;});
-  setNewFolderName("");setNewFolderOpen(false);setSideTab("files");setNotice("Folder "+path+" is staged. Approve it in Changes to create it on disk.");
  };
  const discardStagedChanges=async()=>{
   if(!ops.length)return;
@@ -278,7 +270,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
   const movePaneResize=(event:ReactPointerEvent<HTMLDivElement>)=>{
    const active=resizingPane.current;if(!active)return;
    const delta=event.clientX-active.pointerX;
-   if(active.pane==="agent")setAgentWidth(Math.max(260,Math.min(560,active.width+delta)));
+   if(active.pane==="agent")setAgentWidth(Math.max(260,Math.min(560,active.width-delta)));
    else setExplorerWidth(Math.max(176,Math.min(320,active.width+delta)));
   };
   const endPaneResize=()=>{resizingPane.current=null;persistPaneSizes();};
@@ -286,7 +278,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
    const direction=event.key==="ArrowRight"?1:event.key==="ArrowLeft"?-1:0;if(!direction)return;
    event.preventDefault();
    if(pane==="agent"){
-    const next=Math.max(260,Math.min(560,agentWidth+direction*12));
+    const next=Math.max(260,Math.min(560,agentWidth-direction*12));
     setAgentWidth(next);persistPaneSizes(next,explorerWidth);
    }else{
     const next=Math.max(176,Math.min(320,explorerWidth+direction*12));
@@ -808,8 +800,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
   <div className="code-workspace-content flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
   <header className="code-topbar flex h-14 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-5">
    <div className="code-topbar-brand flex min-w-0 items-center gap-2">
-    <button type="button" onClick={()=>setSidebarOpen(true)} className="code-icon-button lg:hidden" aria-label="Open sidebar" title="Open sidebar"><Menu size={17}/></button>
-    <span className="truncate text-sm font-semibold tracking-tight text-[var(--code-text)]">Tutor X</span>
+    <button type="button" onClick={()=>setSidebarOpen(true)} className="code-icon-button lg:hidden" aria-label="Open sidebar" title="Open sidebar"><PanelLeftOpen size={17}/></button>
    </div>
    <div className="code-topbar-actions">
     <button type="button" onClick={onLocationClick} disabled={scanning||restoringSession} className="code-location-button" title={folderPermissionRequired?"Restore access to your remembered project folder.":"Project folder and current file, shown relative to the folder you selected. Browsers do not expose the drive letter or absolute device path. Click to choose another folder."} aria-label={folder?"Project folder: "+folder+(activePath?". Selected file: "+activePath:"")+". Click to change folder.":"Choose a device folder"}>
@@ -821,9 +812,9 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
    </div>
   </header>
   <div className="code-mobile-tabs flex shrink-0 items-center gap-1 border-b px-2 py-1.5 lg:hidden">{(["files","editor","agent"] as const).map(item=><button key={item} onClick={()=>setMobileTab(item)} aria-pressed={mobileTab===item} className="code-mobile-tab">{item==="files"?"Files":item==="editor"?"Editor":"Agent"}</button>)}</div>
-  <div ref={layoutRef} className="code-layout grid min-h-0 flex-1" style={{"--code-layout-columns":`${agentWidth}px 6px ${explorerWidth}px 6px minmax(300px,1fr)`,"--code-agent-width":`${agentWidth}px`,"--code-explorer-width":`${explorerWidth}px`} as CSSProperties}>
+  <div ref={layoutRef} className="code-layout grid min-h-0 flex-1" style={{"--code-layout-columns":`${explorerWidth}px 6px minmax(300px,1fr) 6px ${agentWidth}px`,"--code-agent-width":`${agentWidth}px`,"--code-explorer-width":`${explorerWidth}px`} as CSSProperties}>
    <aside className={"code-explorer min-h-0 flex-col border-r "+(mobileTab==="files"?"flex":"hidden lg:flex")}>
-    <div className="code-panel-heading flex h-11 items-center justify-between px-3"><span className="flex items-center gap-2"><FolderGlyph open/>Explorer</span><div className="flex gap-1"><button onClick={()=>{setNewFolderName("");setNewFolderOpen(true);}} disabled={!folder} className="code-small-icon" title="New folder"><FolderPlus size={14}/></button><button onClick={()=>void refresh()} disabled={!folder||scanning} className="code-small-icon" title="Refresh"><RefreshCw size={13}/></button></div></div>
+    <div className="code-panel-heading flex h-11 items-center justify-between px-3"><span className="flex items-center gap-2"><FolderGlyph open/>Explorer</span><button type="button" onClick={()=>void refresh()} disabled={!folder||scanning} className="code-small-icon" title="Refresh" aria-label="Refresh files">{scanning?<LoaderCircle size={13} className="animate-spin"/>:<RefreshCw size={13}/>}</button></div>
     <div className="code-explorer-switch px-2 pb-2"><div className="grid grid-cols-2 rounded-lg bg-[var(--code-panel-soft)] p-1"><button onClick={()=>setSideTab("files")} aria-pressed={sideTab==="files"}>Files</button><button onClick={()=>setSideTab("changes")} aria-pressed={sideTab==="changes"}>Changes {ops.length>0&&<span>{ops.length}</span>}</button></div></div>
     {sideTab==="files"?<>
      <div className="px-2 pb-2"><div className="code-filter"><Search size={13}/><input value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Filter files"/></div></div>
@@ -902,19 +893,10 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
      </div>
     </div>
    </aside>
-   <div className="code-pane-resizer" data-pane="agent" role="separator" aria-label="Resize agent chat" aria-orientation="vertical" aria-valuenow={agentWidth} tabIndex={0} onPointerDown={event=>beginPaneResize("agent",event)} onPointerMove={movePaneResize} onPointerUp={endPaneResize} onPointerCancel={endPaneResize} onKeyDown={event=>onPaneResizeKey("agent",event)}><span/></div>
    <div className="code-pane-resizer" data-pane="explorer" role="separator" aria-label="Resize file explorer" aria-orientation="vertical" aria-valuenow={explorerWidth} tabIndex={0} onPointerDown={event=>beginPaneResize("explorer",event)} onPointerMove={movePaneResize} onPointerUp={endPaneResize} onPointerCancel={endPaneResize} onKeyDown={event=>onPaneResizeKey("explorer",event)}><span/></div>
+    <div className="code-pane-resizer" data-pane="agent" role="separator" aria-label="Resize agent chat" aria-orientation="vertical" aria-valuenow={agentWidth} tabIndex={0} onPointerDown={event=>beginPaneResize("agent",event)} onPointerMove={movePaneResize} onPointerUp={endPaneResize} onPointerCancel={endPaneResize} onKeyDown={event=>onPaneResizeKey("agent",event)}><span/></div>
   </div>
 
-  {newFolderOpen&&<div className="code-dialog-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)setNewFolderOpen(false);}}>
-   <section role="dialog" aria-modal="true" aria-labelledby="code-new-folder-title" className="code-dialog">
-    <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-violet-400/10 text-violet-200"><FolderPlus size={18}/></div>
-    <h2 id="code-new-folder-title" className="text-sm font-semibold">Create a folder</h2>
-    <p className="mt-1 text-xs leading-5 text-[var(--code-muted)]">Enter a folder name or relative path inside {folder}. It will be staged for approval, not created immediately.</p>
-    <input autoFocus value={newFolderName} onChange={event=>setNewFolderName(event.target.value)} onKeyDown={event=>{if(event.key==="Enter")createStagedFolder();if(event.key==="Escape")setNewFolderOpen(false);}} placeholder="src/components/new-folder" className="code-dialog-input mt-3"/>
-    <div className="mt-4 flex justify-end gap-2"><button type="button" onClick={()=>setNewFolderOpen(false)} className="code-dialog-secondary">Cancel</button><button type="button" onClick={createStagedFolder} disabled={!newFolderName.trim()} className="code-dialog-primary">Stage folder</button></div>
-   </section>
-  </div>}
   {confirmDeleteTaskId&&<div className="code-dialog-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget&&!deletingTaskId)setConfirmDeleteTaskId("");}}>
    <section role="alertdialog" aria-modal="true" aria-labelledby="code-delete-title" className="code-dialog">
     <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-rose-400/10 text-rose-300"><Trash2 size={18}/></div>
