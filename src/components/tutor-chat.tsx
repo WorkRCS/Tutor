@@ -808,6 +808,16 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     const assistant:UiMessage={id:crypto.randomUUID(),role:"assistant",content:"",createdAt:new Date().toISOString(),pending:true,sources:[]};
     setMessages(current=>[...(editedBase??current),user,assistant]);setInput("");setEditingMessageId(null);
     if(textareaRef.current)textareaRef.current.style.height="auto";
+    let pendingAssistantText="",assistantRenderFrame:number|null=null;
+    const flushAssistantText=()=>{
+      if(assistantRenderFrame!==null){cancelAnimationFrame(assistantRenderFrame);assistantRenderFrame=null;}
+      const delta=pendingAssistantText;pendingAssistantText="";
+      if(delta)setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:item.content+delta}:item));
+    };
+    const queueAssistantText=(delta:string)=>{
+      pendingAssistantText+=delta;
+      if(assistantRenderFrame===null)assistantRenderFrame=requestAnimationFrame(()=>{assistantRenderFrame=null;flushAssistantText();});
+    };
     try{
       let finalText=text;
       for(const audioFile of audioFiles){
@@ -849,13 +859,15 @@ export default function TutorChat({initialConversationId}:{initialConversationId
             });
           }else if(event.type==="reset"){
             writingStarted=false;
+            if(assistantRenderFrame!==null)cancelAnimationFrame(assistantRenderFrame);
+            assistantRenderFrame=null;pendingAssistantText="";
             setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:""}:item));
             setActivityOpen(true);
           }else if(event.type==="sources"){
             setMessages(current=>current.map(item=>item.id===assistant.id?{...item,sources:event.sources}:item));
           }else if(event.type==="token"){
             if(!writingStarted){writingStarted=true;setActivityOpen(false);}
-            setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:item.content+event.token}:item));
+            queueAssistantText(String(event.token??""));
           }else if(event.type==="warning"){
             setNotice(event.message);
           }else if(event.type==="error"){
@@ -875,9 +887,11 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       }
       buffer+=decoder.decode();
       if(buffer.trim())processFrame(buffer);
+      flushAssistantText();
       setMessages(current=>current.map(item=>item.id===assistant.id?{...item,pending:false}:item));
       if(!incognito)await refreshHistory();
     }catch(error){
+      flushAssistantText();
       const aborted=abortController.signal.aborted||(error instanceof Error&&error.name==="AbortError");
       if(aborted){
         setMessages(current=>current.map(item=>item.id===assistant.id?{...item,pending:false,stopped:true}:item));
