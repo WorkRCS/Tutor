@@ -662,6 +662,11 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
    const first=await runAgentPass(prompt,initialSnapshot,assistantId,attachments,progressFor(assistantId));
    allOperations=mergeOps(allOperations,first.operations);generatedOperations=mergeOps(generatedOperations,first.operations);currentSnapshot=virtualChanges(initialSnapshot,allOperations);finalContent=first.content;
    if(first.error)throw new Error(first.error);
+   const projectHasManifest=initialSnapshot.some(file=>file.path.toLowerCase()==="package.json"||file.path.toLowerCase().endsWith("/package.json"));
+   if(projectHasManifest&&!localChecksAvailable){
+    setRunnerNotice("Project verification is blocked: connect the Tutor X local runner before applying generated changes.");
+    throw new Error("Tutor X has not marked this project complete because package.json was found but the local test runner is unreachable. Your staged changes and task history are preserved. Start npm run dev on this device and reconnect the local runner, then continue this task to install dependencies, run the project's tests and start the preview.");
+   }
    if(localChecksAvailable&&first.operations.length){
     let checks=await runWorkspaceChecks(currentSnapshot),repairRound=0;finalTestResults=checks;queueProgress(assistantId,allOperations,finalContent);
     while(checks.some(item=>!item.ok)&&repairRound<5){
