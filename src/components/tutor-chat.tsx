@@ -4,6 +4,7 @@ import Image from "next/image";
 import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,ChevronUp,FileSearch,FileText,Globe2,Menu,MessageSquarePlus,PenLine,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,PanelLeftClose,PanelLeftOpen,VenetianMask,AppWindow,Monitor,Sun,Moon,AlignJustify,Accessibility,Code2} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import CodeWorkspace from "@/components/code-workspace";
+import TutorWorkspaceSidebar from "@/components/tutor-workspace-sidebar";
 import TutorMarkdown from "@/components/tutor-markdown";
 import ComposerActionMenus from "@/components/composer-action-menus";
 import ComposerActiveModes from "@/components/composer-active-modes";
@@ -857,40 +858,18 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const headerTitle=titleWords.length>3?titleWords.slice(0,3).join(" ")+"…":activeTitle;
   if(appMode==="code")return <CodeWorkspace onExit={()=>changeAppMode("chat")} theme={theme} onToggleTheme={()=>changeTheme(theme==="dark"?"light":"dark")} onOpenLive={()=>setLiveOpen(true)} liveOpen={liveOpen} onCloseLive={closeLive} thinkingEnabled={thinkingEnabled}/>;
   return <main className="tutor-app flex h-[100svh] min-w-0 overflow-hidden bg-[#101010] text-neutral-100" data-theme={theme} data-density={compactMode?"compact":"comfortable"} data-reduced-motion={reduceMotion}>
-    {sidebarOpen&&<button className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={()=>setSidebarOpen(false)} aria-label="Close menu"/>}
-    <aside aria-label="Conversation sidebar" data-collapsed={!sidebarOpen} className={"tutor-sidebar tutor-sidebar-shell fixed inset-y-0 left-0 z-40 flex w-[min(86vw,320px)] shrink-0 flex-col overflow-visible border-r border-white/[0.07] bg-[#151515] transition-[width,transform] duration-200 lg:static lg:translate-x-0 "+(sidebarOpen?"translate-x-0 lg:w-[278px] lg:translate-x-0":"-translate-x-full lg:translate-x-0 lg:w-14 lg:border-r")}>
-      <div className="tutor-sidebar-top flex h-16 items-center justify-between px-3">
-        <div className="tutor-mode-switcher relative min-w-0">
-          <button onClick={()=>setModeMenuOpen(value=>!value)} aria-expanded={modeMenuOpen} aria-haspopup="menu" aria-label="Choose workspace" title="Choose workspace" className="tutor-sidebar-brand flex min-w-0 items-center gap-2.5 rounded-xl px-1 py-1.5 text-left transition hover:bg-white/[0.06]">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl tutor-brand-mark bg-white text-black"><span className="text-lg font-semibold">T</span></span>
-            <span className="tutor-sidebar-brand-label text-[17px] font-semibold tracking-tight">Tutor</span>
-            <ChevronDown size={14} className="ml-auto shrink-0 text-neutral-500"/>
-          </button>
-          {modeMenuOpen&&<div role="menu" aria-label="Workspace selector" className="tutor-mode-popover absolute left-0 top-[calc(100%+8px)] z-[90] w-[236px] rounded-2xl border border-white/10 p-1.5 shadow-2xl">
-            <button role="menuitem" onClick={()=>{changeAppMode("chat");setModeMenuOpen(false);}} className="tutor-mode-option" aria-current="page">
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-300/10 text-sky-200"><Sparkles size={16}/></span>
-              <span className="min-w-0 flex-1"><span className="block text-xs font-semibold">Tutor</span><span className="mt-0.5 block text-[10px] text-neutral-500">Chat and learning</span></span>
-              <Check size={14} className="text-sky-200"/>
-            </button>
-            <button role="menuitem" onClick={()=>{changeAppMode("code");setModeMenuOpen(false);setSidebarOpen(false);}} className="tutor-mode-option">
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-violet-300/10 text-violet-200"><Code2 size={16}/></span>
-              <span className="min-w-0 flex-1"><span className="block text-xs font-semibold">Tutor X</span><span className="mt-0.5 block text-[10px] text-neutral-500">Agentic code workspace</span></span>
-              <ChevronRight size={14} className="text-neutral-500"/>
-            </button>
-          </div>}
-        </div>
-        <button onClick={toggleSidebar} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-neutral-400 transition hover:bg-white/[0.08] hover:text-white" aria-label={sidebarOpen?"Collapse sidebar":"Expand sidebar"} title={sidebarOpen?"Collapse sidebar":"Expand sidebar"}>{sidebarOpen?<PanelLeftClose size={18}/>:<PanelLeftOpen size={18}/>}</button>
-      </div>
-      <div className="tutor-new-chat-wrap px-3 pt-3"><button onClick={()=>newChat()} className="tutor-new-chat flex w-full items-center gap-3 rounded-xl bg-white/[0.06] px-3 py-3 text-sm font-medium transition hover:bg-white/[0.1]" aria-label="New chat" title="New chat"><MessageSquarePlus size={17}/><span className="tutor-new-chat-label">New chat</span><span className="ml-auto text-[10px] text-neutral-500">⌘ K</span></button></div>
-      <div className="tutor-history-panel mt-6 flex min-h-0 flex-1 flex-col px-3">
-        <button onClick={()=>setHistoryOpen(value=>!value)} className="tutor-history-heading flex items-center justify-between px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-neutral-500"><span>Recent chats</span>{historyOpen?<ChevronDown size={13}/>:<ChevronRight size={13}/>}</button>
-        {historyOpen&&<div className="tutor-history-list min-h-0 flex-1 space-y-1 overflow-y-auto">
-          {history.map(item=><div key={item.id} className={"tutor-history-item group flex min-w-0 items-center rounded-lg transition hover:bg-white/[0.06] "+(conversationId===item.id?"is-active bg-white/[0.07] text-white":"text-neutral-400")}><button onClick={()=>void openConversation(item.id)} aria-current={conversationId===item.id?"page":undefined} className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5 text-left text-xs"><MessageSquarePlus size={14} className="shrink-0 opacity-60"/><span className="truncate">{item.title||"New chat"}</span></button><button onClick={()=>deleteConversation(item)} disabled={busy} className="mr-1 rounded-md p-1.5 text-neutral-500 opacity-100 transition hover:bg-rose-400/10 hover:text-rose-300 disabled:cursor-not-allowed disabled:opacity-30 sm:opacity-0 sm:group-hover:opacity-100" aria-label={"Delete "+item.title} title="Delete conversation"><Trash2 size={13}/></button></div>)}
-          {!history.length&&<p className="px-3 py-3 text-xs text-neutral-600">Your conversations will appear here.</p>}
-        </div>}
-      </div>
-      <div className="tutor-sidebar-profile border-t border-white/[0.07] p-3"><div className="flex items-center gap-3 rounded-xl px-2 py-2"><div className="flex h-8 w-8 items-center justify-center rounded-full bg-neutral-700 text-xs font-semibold">T</div><div className="min-w-0 flex-1"><p className="text-xs font-medium">Tutor</p><p className="mt-0.5 text-[10px] text-neutral-500">Personal workspace</p></div><button onClick={()=>setSettingsOpen(true)} className="rounded-lg p-2 text-neutral-500 hover:bg-white/[0.06]" aria-label="Settings"><Settings2 size={16}/></button></div></div>
-    </aside>
+    <TutorWorkspaceSidebar
+      mode="chat"
+      expanded={sidebarOpen}
+      items={history.map(item=>({id:item.id,title:item.title||"New chat"}))}
+      selectedId={conversationId}
+      onToggle={toggleSidebar}
+      onModeChange={changeAppMode}
+      onNew={()=>void newChat()}
+      onSelect={id=>void openConversation(id)}
+      onDelete={id=>{const item=history.find(entry=>entry.id===id);if(item)void deleteConversation(item);}}
+      onSettings={()=>setSettingsOpen(true)}
+    />
     <section className="relative flex min-w-0 flex-1 flex-col">
       <header className="tutor-header tutor-topbar flex h-16 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 sm:px-5">
         <div className="flex items-center gap-2"><button onClick={()=>setSidebarOpen(true)} className="tutor-mobile-sidebar-toggle tutor-icon-button flex h-10 w-10 items-center justify-center rounded-xl p-0 text-neutral-400 transition hover:bg-white/[0.06] hover:text-white lg:hidden" aria-label="Open sidebar" title="Open sidebar"><Menu size={18}/></button><span className="min-w-0 max-w-[min(58vw,420px)] truncate text-sm font-medium text-neutral-200" title={activeTitle}>{headerTitle}</span>{incognito&&<span className="ml-1 flex items-center gap-1.5 rounded-full border border-white/10 px-2 py-1 text-[10px] text-neutral-300"><VenetianMask size={12}/> Private</span>}</div>
