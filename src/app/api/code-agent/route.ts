@@ -35,8 +35,8 @@ function explicitlyRequestsWebResearch(task:string){
 }
 function requiresCurrentWebEvidence(task:string){
  const patterns=[
-  /\\b(?:latest|current|today|tonight|yesterday|tomorrow|this\\s+(?:week|month|year)|recent|newest|breaking|live|real[- ]time|up[- ]to[- ]date|as\\s+of\\s+now|market\\s+price|exchange\\s+rate|weather|news|release\\s+notes?|changelog|pricing|availability)\\b/i,
-  /(?:সর্বশেষ|সাম্প্রতিক|আজকের|আজ|এখনকার|বর্তমান|এই\\s+সপ্তাহ|এই\\s+মাস|খবর|নিউজ|দাম|রেট|আবহাওয়া|আবহাওয়া|লাইভ|রিলিজ|আপডেট)/i,
+  /\b(?:latest|current|today|tonight|yesterday|tomorrow|this\s+(?:week|month|year)|recent|newest|breaking|live|real[- ]time|up[- ]to[- ]date|as\s+of\s+now|market\s+price|exchange\s+rate|weather|news|release\s+notes?|changelog|pricing|availability)\b/i,
+  /(?:সর্বশেষ|সাম্প্রতিক|আজকের|আজ|এখনকার|বর্তমান|এই\s+সপ্তাহ|এই\s+মাস|খবর|নিউজ|দাম|রেট|আবহাওয়া|আবহাওয়া|লাইভ|রিলিজ|আপডেট)/i,
   /(?:aajker|ajke|ekhonkar|shorbosesh|sorbosesh|latest|current|news|weather|price|rate|release)/i
  ];
  return patterns.some(pattern=>pattern.test(task));
