@@ -5,7 +5,7 @@ import {AlertCircle,RefreshCw} from "lucide-react";
 
 type PeriodTotals={
  inputTokens:number;outputTokens:number;otherTokens:number;totalTokens:number;
- reportedRequests:number;unreportedRequests:number;requests:number;
+ reportedRequests:number;partialRequests:number;unreportedRequests:number;requests:number;
 };
 type UsageResponse={
  scope:"browser";
@@ -72,7 +72,7 @@ export default function TutorUsagePanel(){
   {loading&&!data?<p className="tutor-usage-state">Loading server usage…</p>:error&&!data?<div className="tutor-usage-error">{error}</div>:data&&<>
    <UsageRow label="Daily usage" value={data.daily} limit={data.limits.dailyTokens}/>
    <UsageRow label="Weekly usage" value={data.weekly} limit={data.limits.weeklyTokens}/>
-   {(data.daily.unreportedRequests>0||data.weekly.unreportedRequests>0)&&<p className="tutor-usage-warning"><AlertCircle size={13}/> {data.weekly.unreportedRequests} model request(s) in this week did not return complete provider token metadata. They are counted separately and are not estimated or added to token totals.</p>}
+   {(data.weekly.partialRequests>0||data.weekly.unreportedRequests>0)&&<p className="tutor-usage-warning"><AlertCircle size={13}/> {data.weekly.partialRequests} request(s) returned partial counters and {data.weekly.unreportedRequests} returned no counters. Every numeric counter the provider supplied is included; missing values are not estimated. Open the information icon for the breakdown.</p>}
    <p className="tutor-usage-footnote">Daily totals reset at local midnight; weekly totals start on Monday. Input, output and total are based on provider usage reports. Daily and weekly percentage bars require server limits to be configured.</p>
    {error&&<p className="tutor-usage-error mt-2">{error}</p>}
   </>}
