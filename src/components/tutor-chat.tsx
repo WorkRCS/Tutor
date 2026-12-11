@@ -1,7 +1,7 @@
 "use client";
 import {memo,useCallback,useEffect,useRef,useState,useSyncExternalStore,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import Image from "next/image";
-import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronUp,FileSearch,FileText,Globe2,Menu,PenLine,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,VenetianMask,AppWindow,Monitor,Sun,Moon,AlignJustify,Accessibility} from "lucide-react";
+import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronUp,FileSearch,FileText,Globe2,Menu,PenLine,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,VenetianMask,AppWindow,Monitor,Sun,Moon} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import CodeWorkspace from "@/components/code-workspace";
 import TutorWorkspaceSidebar from "@/components/tutor-workspace-sidebar";
@@ -855,7 +855,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const titleWords=activeTitle.split(/\s+/).filter(Boolean);
   const headerTitle=titleWords.length>3?titleWords.slice(0,3).join(" ")+"…":activeTitle;
   if(appMode==="code")return <CodeWorkspace onExit={()=>changeAppMode("chat")} theme={theme} onToggleTheme={()=>changeTheme(theme==="dark"?"light":"dark")} onOpenLive={()=>setLiveOpen(true)} liveOpen={liveOpen} onCloseLive={closeLive} thinkingEnabled={thinkingEnabled}/>;
-  return <main className="tutor-app flex h-[100svh] min-w-0 overflow-hidden bg-[#101010] text-neutral-100" data-theme={theme} data-density={compactMode?"compact":"comfortable"} data-reduced-motion={reduceMotion}>
+  return <main className="tutor-app flex h-[100svh] min-w-0 overflow-hidden bg-[#101010] text-neutral-100" data-theme={theme}>
     <TutorWorkspaceSidebar
       mode="chat"
       expanded={sidebarOpen}
@@ -1005,17 +1005,6 @@ export default function TutorChat({initialConversationId}:{initialConversationId
             {(["system","light","dark"] as const).map(option=><button key={option} onClick={()=>changeTheme(option)} aria-pressed={theme===option} className="tutor-theme-choice flex flex-col items-center gap-2 rounded-xl border px-2 py-3 text-xs font-medium transition" data-selected={theme===option}>{option==="system"?<Monitor size={19}/>:option==="light"?<Sun size={19}/>:<Moon size={19}/>}<span>{option==="system"?"System":option==="light"?"Light":"Dark"}</span></button>)}
           </div>
           <p className="mt-2 px-1 text-[10px] leading-4 text-neutral-500">System follows your device. Light and dark are saved as your preference.</p>
-        </div>
-        <div className="tutor-settings-section space-y-2.5">
-          <p className="tutor-settings-label px-1 text-xs font-medium text-neutral-400">Interface</p>
-          <button className="tutor-setting-row w-full text-left" onClick={toggleCompact} aria-pressed={compactMode}>
-            <span className="flex items-start gap-3"><span className="mt-0.5 text-neutral-400"><AlignJustify size={17}/></span><span><span className="block text-sm font-medium text-neutral-200">Compact chat</span><span className="mt-1 block text-xs text-neutral-500">Reduce message spacing and padding.</span></span></span>
-            <span className="tutor-switch shrink-0" data-active={compactMode}><span/></span>
-          </button>
-          <button className="tutor-setting-row w-full text-left" onClick={toggleReduceMotion} aria-pressed={reduceMotion}>
-            <span className="flex items-start gap-3"><span className="mt-0.5 text-neutral-400"><Accessibility size={17}/></span><span><span className="block text-sm font-medium text-neutral-200">Reduce motion</span><span className="mt-1 block text-xs text-neutral-500">Minimize transitions and animated effects.</span></span></span>
-            <span className="tutor-switch shrink-0" data-active={reduceMotion}><span/></span>
-          </button>
         </div>
         <div className="tutor-settings-section mt-5 border-t border-white/[0.07] pt-4">
           <div className="flex items-center justify-between gap-3">
