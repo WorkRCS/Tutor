@@ -4,15 +4,15 @@ import Image from "next/image";
 import dynamic from "next/dynamic";
 import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronUp,FileSearch,FileText,Globe2,Menu,PenLine,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,VenetianMask,AppWindow,Monitor,Sun,Moon} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
-const CodeWorkspace=dynamic(()=>import("@/components/code-workspace"),{
-  ssr:false,
-  loading:()=> <main className="code-workspace flex h-[100svh] w-full items-center justify-center" aria-live="polite"><div className="rounded-2xl border border-white/10 bg-white/[0.04] px-5 py-4 text-sm text-white/65">Opening Tutor X workspace…</div></main>
-});
 import TutorWorkspaceSidebar from "@/components/tutor-workspace-sidebar";
 import TutorUsagePanel from "@/components/tutor-usage-panel";
 import TutorMarkdown from "@/components/tutor-markdown";
 import ComposerActionMenus from "@/components/composer-action-menus";
 import ComposerActiveModes from "@/components/composer-active-modes";
+const CodeWorkspace=dynamic(()=>import("@/components/code-workspace"),{
+  ssr:false,
+  loading:()=> <main className="code-workspace flex h-[100svh] w-full items-center justify-center" aria-live="polite"><div className="rounded-2xl border border-white/10 bg-white/[0.04] px-5 py-4 text-sm text-white/65">Opening Tutor X workspace…</div></main>
+});
 import type {ChatMessage,ChatSource} from "@/lib/types";
 type HistoryItem={id:string;title:string;updatedAt?:string};
 type UiMessage=ChatMessage&{pending?:boolean;stopped?:boolean;imageProgress?:{percent:number;stage:string;width?:number;height?:number;aspectRatio?:string}};
@@ -617,7 +617,11 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   };
   const toggleIncognito=()=>newChat(!incognito);
   const openConversation=async(id:string)=>{
-    if(busy||id===conversationId)return;
+    if(busy)return;
+    if(id===conversationId){
+      historyRequestIdRef.current+=1;historyAbortRef.current?.abort();historyAbortRef.current=null;setNotice("");
+      return;
+    }
     historyAbortRef.current?.abort();
     const controller=new AbortController(),requestId=++historyRequestIdRef.current;
     historyAbortRef.current=controller;setNotice("Opening conversation…");
