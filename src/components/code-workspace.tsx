@@ -237,11 +237,13 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
  const syncTaskUrl=(id:string|null,replace=false)=>{
    if(typeof window==="undefined")return;
    const url=new URL(window.location.href);
+   // A Tutor X task belongs to the coding workspace, never /chat/{chatId}.
+   url.pathname="/";
    url.searchParams.set("mode","code");
    if(id)url.searchParams.set("task",id);else url.searchParams.delete("task");
    const relative=url.pathname+url.search+url.hash;
    if(relative===window.location.pathname+window.location.search+window.location.hash)return;
-   const state={...(window.history.state??{}),tutorXTaskId:id,workspaceMode:"code"};
+   const state={...(window.history.state??{}),tutorConversationId:null,tutorXTaskId:id,workspaceMode:"code"};
    if(replace)window.history.replaceState(state,"",relative);else window.history.pushState(state,"",relative);
   };
   const loadTaskHistory=async(id:string)=>{
@@ -363,6 +365,8 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
     if(!active)return;
     void refreshTaskHistory();
     const taskId=new URLSearchParams(window.location.search).get("task");
+    // Normalize legacy /chat/{id}?mode=code links to the Tutor X root.
+    syncTaskUrl(taskId,true);
     if(taskId)void loadTaskHistory(taskId);
    });
    return()=>{active=false;};
