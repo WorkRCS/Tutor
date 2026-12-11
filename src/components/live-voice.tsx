@@ -3,7 +3,7 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import TutorMarkdown from "@/components/tutor-markdown";
 import Image from "next/image";
-import {AudioLines,BrainCircuit,Check,FileText,Globe2,Mic,MicOff,MonitorUp,Paperclip,Phone,PhoneOff,ShieldCheck,X} from "lucide-react";
+import {AudioLines,Check,FileText,Mic,MicOff,MonitorUp,Paperclip,Phone,PhoneOff,ShieldCheck,X} from "lucide-react";
 import type {ChatAttachment,ChatRole,ChatSource} from "@/lib/types";
 
 type Props={conversationId?:string;incognito:boolean;onClose:()=>void;onHistorySaved?:()=>void};
@@ -1124,14 +1124,14 @@ export default function LiveVoice({conversationId,incognito,onClose,onHistorySav
             <div className="live-audio-flow-row">
               <span className="live-audio-flow-label text-sky-200"><Mic size={13}/> You</span>
               <div className="live-audio-flow-bars" aria-hidden="true">
-                {flowShapes.map((shape,index)=><span key={index} className="live-audio-flow-bar live-audio-flow-input" style={{height:4,opacity:0.16}}/>)}
+                {flowShapes.map((_,index)=><span key={index} className="live-audio-flow-bar live-audio-flow-input" style={{height:4,opacity:0.16}}/>)}
               </div>
               <span className="live-audio-flow-value">{Math.round(inputLevel*100)}%</span>
             </div>
             <div className="live-audio-flow-row">
               <span className="live-audio-flow-label text-violet-200"><AudioLines size={13}/> Tutor</span>
               <div className="live-audio-flow-bars" aria-hidden="true">
-                {flowShapes.map((shape,index)=><span key={index} className="live-audio-flow-bar live-audio-flow-output" style={{height:4,opacity:0.16}}/>)}
+                {flowShapes.map((_,index)=><span key={index} className="live-audio-flow-bar live-audio-flow-output" style={{height:4,opacity:0.16}}/>)}
               </div>
               <span className="live-audio-flow-value">{Math.round(outputLevel*100)}%</span>
             </div>
