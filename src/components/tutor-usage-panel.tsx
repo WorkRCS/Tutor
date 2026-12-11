@@ -30,7 +30,7 @@ const unitFormat=new Intl.NumberFormat(undefined,{maximumFractionDigits:2});
 function tokenCount(value:number){return numberFormat.format(value)+" tokens";}
 function reportedMetric(value:number,reports:number){return reports>0?tokenCount(value)+" · "+numberFormat.format(reports)+" report(s)":"Not returned by provider";}
 function percentage(value:number,limit:number){return Math.min(100,Math.max(0,Math.round(value/limit*100)));}
-function level(percent:number){return percent>=90?"red":percent>60?"yellow":"green";}
+function level(percent:number){return percent>=90?"red":percent>=80?"yellow":"green";}
 function safeShare(value:number,total:number){return total>0?Math.min(100,Math.max(0,value/total*100)):0;}
 function minutes(value:number){return unitFormat.format(value/60)+" min";}
 
@@ -65,10 +65,10 @@ function UsageDetails({label,value}:{label:string;value:PeriodTotals}){
 function UsageRow({label,value,limit}:{label:string;value:PeriodTotals;limit:number|null}){
  const [detailsOpen,setDetailsOpen]=useState(false);
  const completeCoverage=value.requests>0&&value.partialRequests===0&&value.unreportedRequests===0&&value.totalTokenReports===value.requests;
- const percent=completeCoverage&&limit&&limit>0?percentage(value.totalTokens,limit):null;
+ const percent=limit&&limit>0&&value.totalTokenReports>0?percentage(value.totalTokens,limit):null;
  const incompleteSummary=numberFormat.format(value.partialRequests)+" partial · "+numberFormat.format(value.unreportedRequests)+" without counters";
  const totalLabel=value.requests===0?"No provider requests":completeCoverage?tokenCount(value.totalTokens):value.totalTokenReports>0?"Known totals · "+numberFormat.format(value.totalTokenReports)+"/"+numberFormat.format(value.requests)+" attempts":"Provider totals not reported";
- const rowStatus=value.requests===0?"No provider requests":!completeCoverage?"Incomplete usage: "+incompleteSummary:percent===null?"Server limit not configured":percent+"% of "+tokenCount(limit!);
+ const rowStatus=value.requests===0?"No provider requests":percent!==null?percent+"% of "+tokenCount(limit!) +(completeCoverage?"":" · Incomplete: "+incompleteSummary):completeCoverage?"Server limit not configured":"Incomplete usage: "+incompleteSummary+" · Server limit not configured";
  const inputShare=safeShare(value.inputTokens,value.totalTokens);
  const outputShare=safeShare(value.outputTokens,value.totalTokens);
  const otherShare=safeShare(value.otherTokens,value.totalTokens);
@@ -142,7 +142,7 @@ export default function TutorUsagePanel(){
    <ModelRouting items={data.modelRouting??[]}/>
    <UsageRow label="Daily usage" value={data.daily} limit={data.limits.dailyTokens}/>
    <UsageRow label="Weekly usage" value={data.weekly} limit={data.limits.weeklyTokens}/>
-   <p className="tutor-usage-footnote">Daily totals reset at local midnight; weekly totals start on Monday. Image model attempts and Cloudflare neurons are reported separately from token usage; audio transcription is tracked by provider-reported duration. Usage percentages appear only when server token limits are configured.</p>
+   <p className="tutor-usage-footnote">Daily totals reset at local midnight; weekly totals start on Monday. Image model attempts and Cloudflare neurons are reported separately from token usage; audio transcription is tracked by provider-reported duration. Percentages and colors use known provider-reported totals only; missing request counters are excluded rather than estimated. Green is below 80%, yellow is 80–89%, and red starts at 90%. Percentages require a configured server token limit.</p>
    {error&&<p className="tutor-usage-error mt-2">{error}</p>}
   </>}
  </section>;
