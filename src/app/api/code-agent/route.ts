@@ -22,6 +22,8 @@ function explicitlyRequestsWebResearch(task:string){
   /\b(?:search|browse|look\s*up|find|research|check|verify|read|crawl|scrape|fetch)\b[\s\S]{0,90}\b(?:web|internet|online|website|websites|site|sites|url|webpage|web\s*page|docs?|documentation|sources?)\b/i,
   /\b(?:from|using|through|on)\s+(?:the\s+)?(?:internet|web|online|website)\b/i,
   /\b(?:internet|web|online)\b[\s\S]{0,80}\b(?:search|research|find|look|fetch|read|crawl|scrape|source)\b/i,
+   /\b(?:internet|web|online|website|site)\b[\s\S]{0,120}(?:থেকে|খুঁজে|সার্চ|দেখে|পড়ে|পড়ে|আনো|নিয়ে|নিয়ে)/i,
+   /(?:থেকে|খুঁজে|সার্চ|দেখে|পড়ে|পড়ে|আনো|নিয়ে|নিয়ে)[\s\S]{0,120}\b(?:internet|web|online|website|site)\b/i,
   /\b(?:latest|current|up.to.date|official)\b[\s\S]{0,60}\b(?:docs?|documentation|release|api|library|framework|package|version|pricing)\b/i,
   /(?:ইন্টারনেট|অনলাইন|ওয়েব|ওয়েব|ওয়েবসাইট|ওয়েবসাইট|সাইট)[\s\S]{0,90}(?:খুঁজে|সার্চ|দেখে|পড়ে|পড়ে|ক্রল|স্ক্র্যাপ|আনো|নিয়ে|নিয়ে|থেকে)/i,
   /(?:খুঁজে|সার্চ|দেখে|পড়ে|পড়ে|ক্রল|স্ক্র্যাপ|আনো|নিয়ে|নিয়ে)[\s\S]{0,90}(?:ইন্টারনেট|অনলাইন|ওয়েব|ওয়েব|ওয়েবসাইট|ওয়েবসাইট|সাইট)/i,
