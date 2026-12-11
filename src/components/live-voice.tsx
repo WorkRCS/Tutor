@@ -6,7 +6,7 @@ import Image from "next/image";
 import {AudioLines,BrainCircuit,Check,FileText,Globe2,Mic,MicOff,MonitorUp,Paperclip,Phone,PhoneOff,ShieldCheck,X} from "lucide-react";
 import type {ChatAttachment,ChatRole,ChatSource} from "@/lib/types";
 
-type Props={conversationId?:string;incognito:boolean;webSearchEnabled?:boolean;thinkingEnabled?:boolean;onClose:()=>void;onHistorySaved?:()=>void};
+type Props={conversationId?:string;incognito:boolean;onClose:()=>void;onHistorySaved?:()=>void};
 type LiveServerMessage={
   setupComplete?:unknown;
   error?:{message?:string;code?:number};
@@ -199,9 +199,9 @@ function readBlobBase64(blob:Blob):Promise<string>{
   });
 }
 
-export default function LiveVoice({conversationId,incognito,webSearchEnabled=false,thinkingEnabled=false,onClose,onHistorySaved}:Props){
-  const [liveWebSearch,setLiveWebSearch]=useState(webSearchEnabled);
-  const [liveThinking,setLiveThinking]=useState(thinkingEnabled);
+export default function LiveVoice({conversationId,incognito,onClose,onHistorySaved}:Props){
+  const liveWebSearch=true;
+  const liveThinking=true;
   const [webSources,setWebSources]=useState<ChatSource[]>([]);
   const [connecting,setConnecting]=useState(false);
   const [connected,setConnected]=useState(false);
@@ -217,9 +217,11 @@ export default function LiveVoice({conversationId,incognito,webSearchEnabled=fal
   const [generatedImages,setGeneratedImages]=useState<LiveGeneratedImage[]>([]);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
-  const [inputLevel,setInputLevel]=useState(0);
-  const [outputLevel,setOutputLevel]=useState(0);
   const [activity,setActivity]=useState("Ready when you are");
+  const [liveActivity,setLiveActivity]=useState<"idle"|"user-speaking"|"assistant-speaking">("idle");
+  const liveActivityRef=useRef<"idle"|"user-speaking"|"assistant-speaking">("idle");
+  const liveSurfaceRef=useRef<HTMLElement|null>(null);
+  const audioFlowRef=useRef<HTMLDivElement|null>(null);
 
   const incognitoRef=useRef(incognito);
   const onCloseRef=useRef(onClose);
@@ -371,7 +373,9 @@ export default function LiveVoice({conversationId,incognito,webSearchEnabled=fal
     session?.close();
     processorRef.current=null;sourceRef.current=null;mediaRef.current=null;
     inputAnalyserRef.current=null;outputAnalyserRef.current=null;
-    setInputLevel(0);setOutputLevel(0);setConnected(false);setConnecting(false);setActivity("Conversation ended");
+    liveActivityRef.current="idle";setLiveActivity("idle");
+    audioFlowRef.current?.querySelectorAll<HTMLElement>(".live-audio-flow-bar").forEach(bar=>{bar.style.height="4px";bar.style.opacity="0.16";});
+    setConnected(false);setConnecting(false);setActivity("Conversation ended");
   },[flushPendingTranscripts,stopScreenShare]);
 
   const handleToolCall=useCallback(async(call:LiveToolCall)=>{
@@ -985,7 +989,19 @@ export default function LiveVoice({conversationId,incognito,webSearchEnabled=fal
         const mic=Math.max(inputLevelRef.current,Math.sqrt(inputEnergy/inputBins.length)*3);
         const speaker=Math.sqrt(outputEnergy/outputBins.length)*3.8;
         frame++;
-        if(frame%6===0){setInputLevel(Math.min(1,mic));setOutputLevel(Math.min(1,speaker));}
+        if(frame%6===0){
+          const micLevel=Math.min(1,mic),speakerLevel=Math.min(1,speaker);
+          const inputBars=audioFlowRef.current?.querySelectorAll<HTMLElement>(".live-audio-flow-input");
+          const outputBars=audioFlowRef.current?.querySelectorAll<HTMLElement>(".live-audio-flow-output");
+          inputBars?.forEach((bar,index)=>{const shape=0.24+Math.abs(Math.sin(index*0.71))*0.76;bar.style.height=Math.round(4+micLevel*(9+shape*22))+"px";bar.style.opacity=String(0.28+micLevel*0.72);});
+          outputBars?.forEach((bar,index)=>{const shape=0.24+Math.abs(Math.sin(index*0.71))*0.76;bar.style.height=Math.round(4+speakerLevel*(9+shape*22))+"px";bar.style.opacity=String(0.28+speakerLevel*0.72);});
+          const nextActivity=micLevel>0.08?"user-speaking":speakerLevel>0.055?"assistant-speaking":"idle";
+          if(nextActivity!==liveActivityRef.current){
+            liveActivityRef.current=nextActivity;
+            liveSurfaceRef.current?.setAttribute("data-live-activity",nextActivity);
+            setLiveActivity(nextActivity);
+          }
+        }
         animationRef.current=requestAnimationFrame(animate);
       };
       animationRef.current=requestAnimationFrame(animate);
@@ -1083,11 +1099,11 @@ export default function LiveVoice({conversationId,incognito,webSearchEnabled=fal
     try{await pendingPersistRef.current;}finally{onCloseRef.current();}
   },[flushPendingTranscripts,stop]);
 
-  const stateLabel=inputLevel>0.08?"You're speaking":outputLevel>0.055?"Tutor is speaking":analysing?"Analysing your file":sharingScreen?"Watching your screen":activity;
+  const stateLabel=liveActivity==="user-speaking"?"You're speaking":liveActivity==="assistant-speaking"?"Tutor is speaking":analysing?"Analysing your file":sharingScreen?"Watching your screen":activity;
   const flowShapes=Array.from({length:28},(_,index)=>0.24+Math.abs(Math.sin(index*0.71))*0.76);
 
   return <div className="tutor-dialog-backdrop tutor-modal-backdrop live-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto p-2 sm:p-4">
-    <section role="dialog" aria-modal="true" aria-labelledby="tutor-live-title" className="live-voice-surface tutor-live-dialog relative my-auto flex max-h-[min(94svh,900px)] w-full max-w-2xl flex-col overflow-visible rounded-[30px] border border-white/15 shadow-[0_35px_120px_rgba(0,0,0,.65)]">
+    <section ref={liveSurfaceRef} data-live-activity={liveActivity} role="dialog" aria-modal="true" aria-labelledby="tutor-live-title" className="live-voice-surface tutor-live-dialog relative my-auto flex max-h-[min(94svh,900px)] w-full max-w-2xl flex-col overflow-visible rounded-[30px] border border-white/15 shadow-[0_35px_120px_rgba(0,0,0,.65)]">
       <div className="live-glass absolute inset-0 pointer-events-none"/>
       <header className="live-header relative z-30 flex items-center justify-between border-b border-white/10 px-4 py-4 sm:px-6">
         <div className="flex items-center gap-3">
@@ -1104,18 +1120,18 @@ export default function LiveVoice({conversationId,incognito,webSearchEnabled=fal
         <div className="live-stage flex flex-col items-center rounded-[26px] border border-white/10 bg-white/[0.035] px-3 py-6 sm:py-8">
           <p className="text-sm font-medium text-white/90">{connecting?"Connecting…":connected?stateLabel:"Ready when you are"}</p>
           <p className="mt-1 text-[11px] text-white/40">{connected?"Your voice and Tutor's reply flow independently in real time":"Start a conversation to activate live audio."}</p>
-          <div className="live-audio-flow mt-7 w-full max-w-lg" aria-label="Live audio input and output flow">
+          <div ref={audioFlowRef} className="live-audio-flow mt-7 w-full max-w-lg" aria-label="Live audio input and output flow">
             <div className="live-audio-flow-row">
               <span className="live-audio-flow-label text-sky-200"><Mic size={13}/> You</span>
               <div className="live-audio-flow-bars" aria-hidden="true">
-                {flowShapes.map((shape,index)=><span key={index} className="live-audio-flow-bar live-audio-flow-input" style={{height:connected?Math.round(4+inputLevel*(9+shape*22)):4,opacity:connected?0.28+inputLevel*0.72:0.16}}/>)}
+                {flowShapes.map((shape,index)=><span key={index} className="live-audio-flow-bar live-audio-flow-input" style={{height:4,opacity:0.16}}/>)}
               </div>
               <span className="live-audio-flow-value">{Math.round(inputLevel*100)}%</span>
             </div>
             <div className="live-audio-flow-row">
               <span className="live-audio-flow-label text-violet-200"><AudioLines size={13}/> Tutor</span>
               <div className="live-audio-flow-bars" aria-hidden="true">
-                {flowShapes.map((shape,index)=><span key={index} className="live-audio-flow-bar live-audio-flow-output" style={{height:connected?Math.round(4+outputLevel*(9+shape*22)):4,opacity:connected?0.28+outputLevel*0.72:0.16}}/>)}
+                {flowShapes.map((shape,index)=><span key={index} className="live-audio-flow-bar live-audio-flow-output" style={{height:4,opacity:0.16}}/>)}
               </div>
               <span className="live-audio-flow-value">{Math.round(outputLevel*100)}%</span>
             </div>
@@ -1174,15 +1190,6 @@ export default function LiveVoice({conversationId,incognito,webSearchEnabled=fal
       </div>
 
       <footer className="live-footer relative z-10 border-t border-white/10 bg-black/10 px-4 py-4 sm:px-6">
-        <div className="live-mode-controls" role="group" aria-label="Live conversation modes">
-          <button type="button" aria-pressed={liveWebSearch} data-enabled={liveWebSearch} disabled={connected||connecting} onClick={()=>{setLiveWebSearch(value=>!value);setWebSources([]);webSearchCacheRef.current=null;webSearchUsedRef.current=false;}} className="live-mode-toggle">
-            <Globe2 size={16}/><span className="min-w-0 flex-1 text-left"><span className="block text-xs font-semibold">Web Search</span><span className="block text-[10px] opacity-65">Same web API as Chat</span></span><span className="live-mode-state">{liveWebSearch?"On":"Off"}</span>
-          </button>
-          <button type="button" aria-pressed={liveThinking} data-enabled={liveThinking} disabled={connected||connecting} onClick={()=>setLiveThinking((value:boolean)=>!value)} className="live-mode-toggle">
-            <BrainCircuit size={16}/><span className="min-w-0 flex-1 text-left"><span className="block text-xs font-semibold">Thinking</span><span className="block text-[10px] opacity-65">Deeper voice reasoning</span></span><span className="live-mode-state">{liveThinking?"On":"Off"}</span>
-          </button>
-        </div>
-        <p className="mb-3 mt-1 px-1 text-[10px] leading-4 text-white/35">{connected||connecting?"Modes are locked for this session. Change them before starting the next call.":"Choose modes before connecting. Search runs only when it helps or you ask for it."}</p>
         <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,application/pdf,.docx,.txt,.md,.csv" className="hidden" onChange={event=>{const file=event.target.files?.[0];if(file){if(attachmentPreviewRef.current)URL.revokeObjectURL(attachmentPreviewRef.current);const preview=file.type.startsWith("image/")?URL.createObjectURL(file):"";attachmentPreviewRef.current=preview;setAttachmentPreview(preview);setSelectedAttachment(file);void analyseFile(file);}event.target.value="";}}/>
         <div className="live-footer-controls flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
