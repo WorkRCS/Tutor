@@ -2,10 +2,10 @@
 import {memo,useCallback,useEffect,useRef,useState,useSyncExternalStore,useTransition,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import Image from "next/image";
 import dynamic from "next/dynamic";
-import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronUp,FileSearch,FileText,Globe2,Menu,PenLine,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,VenetianMask,AppWindow,Monitor,Sun,Moon} from "lucide-react";
+import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronUp,FileSearch,FileText,Globe2,Menu,PenLine,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,VenetianMask,AppWindow} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import TutorWorkspaceSidebar from "@/components/tutor-workspace-sidebar";
-import TutorUsagePanel from "@/components/tutor-usage-panel";
+import TutorSettingsDialog from "@/components/tutor-settings-dialog";
 import TutorMarkdown from "@/components/tutor-markdown";
 import ComposerActionMenus from "@/components/composer-action-menus";
 import ComposerActiveModes from "@/components/composer-active-modes";
@@ -233,8 +233,6 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const [liveOpen,setLiveOpen]=useState(false);
   const [notice,setNotice]=useState("");
   const [settingsOpen,setSettingsOpen]=useState(false);
-  const [healthLoading,setHealthLoading]=useState(false);
-  const [healthChecks,setHealthChecks]=useState<Array<{id:string;label:string;status:"connected"|"missing"|"error"|"optional";message:string}>>([]);
   const [feedback,setFeedback]=useState<Record<string,"up"|"down">>({});
   const [deleteTarget,setDeleteTarget]=useState<HistoryItem|null>(null);
   const [deletingId,setDeletingId]=useState("");
@@ -456,16 +454,6 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     if(!window.matchMedia("(min-width: 1024px)").matches)setSidebarOpen(false);
   };
   const changeAppMode=(mode:WorkspaceMode)=>setAppMode(mode);
-  const checkServices=async()=>{
-    setHealthLoading(true);
-    try{
-      const response=await fetch("/api/health",{cache:"no-store"});
-      const data=await response.json();
-      setHealthChecks(data.services??[]);
-    }catch{
-      setHealthChecks([{id:"api",label:"Tutor server",status:"error",message:"Cannot reach the local server. Restart npm run dev and try again."}]);
-    }finally{setHealthLoading(false);}
-  };
   const copyMessage=useCallback(async(content:string)=>{
     try{await navigator.clipboard.writeText(content);setNotice("Copied to clipboard.");}
     catch{setNotice("Clipboard access is unavailable in this browser.");}
@@ -1064,38 +1052,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
         <button onClick={()=>setInstallHelpOpen(false)} className="mt-6 w-full rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-neutral-200">Got it</button>
       </section>
     </div>}
-    {settingsOpen&&<div className="tutor-dialog-backdrop tutor-modal-backdrop fixed inset-0 z-[60] flex items-center justify-center p-4" onClick={()=>setSettingsOpen(false)}>
-      <section role="dialog" aria-modal="true" aria-labelledby="tutor-settings-title" className="tutor-dialog tutor-settings-dialog max-h-[min(92svh,920px)] w-full max-w-5xl overflow-y-auto rounded-3xl p-5 sm:p-6" onClick={event=>event.stopPropagation()}>
-        <div className="tutor-settings-header mb-5 flex items-start justify-between">
-          <div><p className="mb-1 text-[10px] font-semibold uppercase tracking-[.16em] text-sky-300">Personal workspace</p><h2 id="tutor-settings-title" className="text-lg font-semibold tracking-tight">Appearance & settings</h2><p className="mt-1 text-xs text-neutral-500">Tune the chat interface for your device.</p></div>
-          <button onClick={()=>setSettingsOpen(false)} className="rounded-xl p-2 text-neutral-400 hover:bg-white/[0.07]" aria-label="Close settings"><X size={18}/></button>
-        </div>
-        <TutorUsagePanel/>
-        <div className="tutor-settings-section mb-4">
-          <p className="tutor-settings-label mb-2 px-1 text-xs font-medium text-neutral-400">Appearance</p>
-          <div className="grid grid-cols-3 gap-2">
-            {(["system","light","dark"] as const).map(option=><button key={option} onClick={()=>changeTheme(option)} aria-pressed={theme===option} className="tutor-theme-choice flex flex-col items-center gap-2 rounded-xl border px-2 py-3 text-xs font-medium transition" data-selected={theme===option}>{option==="system"?<Monitor size={19}/>:option==="light"?<Sun size={19}/>:<Moon size={19}/>}<span>{option==="system"?"System":option==="light"?"Light":"Dark"}</span></button>)}
-          </div>
-          <p className="mt-2 px-1 text-[10px] leading-4 text-neutral-500">System follows your device. Light and dark are saved as your preference.</p>
-        </div>
-        <div className="tutor-settings-section mt-5 border-t border-white/[0.07] pt-4">
-          <div className="flex items-center justify-between gap-3">
-            <div><p className="flex items-center gap-2 text-sm font-medium text-neutral-200"><Settings2 size={16}/> Service connections</p><p className="mt-1 text-[11px] text-neutral-500">Check the credentials and backend services used by Tutor.</p></div>
-            <button disabled={healthLoading} onClick={()=>void checkServices()} className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-white/10 px-3 py-2 text-xs text-neutral-200 transition hover:bg-white/[0.07] disabled:opacity-50">{healthLoading?<LoaderCircle size={14} className="animate-spin"/>:<RefreshCw size={14}/>}{healthLoading?"Checking…":"Check now"}</button>
-          </div>
-          {healthChecks.length>0&&<div className="mt-3 space-y-2">
-            {healthChecks.map(item=><div key={item.id} className="flex items-start gap-2 rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2.5">
-              <span className={"mt-1 h-2 w-2 shrink-0 rounded-full "+(item.status==="connected"?"bg-emerald-400":item.status==="optional"?"bg-neutral-500":item.status==="missing"?"bg-amber-400":"bg-red-400")}/>
-              <div className="min-w-0 flex-1"><p className="text-xs font-medium text-neutral-200">{item.label}</p><p className="mt-1 break-words text-[11px] leading-4 text-neutral-500">{item.message}</p></div>
-              <span className="shrink-0 text-[10px] uppercase tracking-wide text-neutral-500">{item.status}</span>
-            </div>)}
-          </div>}
-          <p className="mt-2 text-[10px] leading-4 text-neutral-600">Only connection status is shown. API keys and connection strings are never returned.</p>
-        </div>
-        <p className="mt-4 text-[11px] leading-5 text-neutral-600">Preferences are saved in this browser. Appearance follows your selected theme.</p>
-        <button onClick={()=>setSettingsOpen(false)} className="mt-5 w-full rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-neutral-200">Done</button>
-      </section>
-    </div>}
+    {settingsOpen&&<TutorSettingsDialog theme={theme} onChangeTheme={changeTheme} onClose={()=>setSettingsOpen(false)}/>}
     {liveOpen&&<LiveVoice conversationId={conversationId} incognito={incognito} onClose={closeLive} onHistorySaved={refreshHistory}/>} 
   </main>;
 }
