@@ -60,7 +60,7 @@ export default function TutorCanvas({value,defer=false}:{value:unknown;defer?:bo
       {spec.title&&<h3 className="text-base font-semibold tracking-tight text-neutral-100">{spec.title}</h3>}
       {spec.subtitle&&<p className="mt-1 text-xs leading-5 text-neutral-400">{spec.subtitle}</p>}
     </header>}
-    <div className="space-y-3">
+    <div className="tutor-canvas-body space-y-3">
       {spec.blocks.map((block,index)=>{
         if(block.type==="metric")return <article key={index} className="tutor-canvas-metric min-w-0 rounded-2xl border border-white/10 bg-white/[0.035] p-4">
           <p className="text-[11px] font-medium uppercase tracking-wide text-neutral-400">{block.label}</p>

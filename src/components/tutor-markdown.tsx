@@ -1,6 +1,6 @@
 "use client";
 
-import {Children,isValidElement,memo,useMemo,useState,type ReactNode} from "react";
+import {Children,isValidElement,memo,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
 import ReactMarkdown, {type Components} from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -27,12 +27,15 @@ const CodeBlock=memo(function CodeBlock({language,code,isStreaming=false}:{langu
   const [draft,setDraft]=useState(code);
   const [editing,setEditing]=useState(false);
   const [override,setOverride]=useState<{source:string;value:string}|null>(null);
+  const copyTimerRef=useRef<number|null>(null);
+  useEffect(()=>()=>{if(copyTimerRef.current!==null)window.clearTimeout(copyTimerRef.current);},[]);
   const displayCode=override?.source===code?override.value:code;
   const copy=async()=>{
     try{
       await navigator.clipboard.writeText(displayCode);
       setCopied(true);
-      window.setTimeout(()=>setCopied(false),1400);
+      if(copyTimerRef.current!==null)window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current=window.setTimeout(()=>{copyTimerRef.current=null;setCopied(false);},1400);
     }catch{setCopied(false);}
   };
   const beginEdit=()=>{setDraft(displayCode);setEditing(true);};

@@ -73,13 +73,8 @@ export default function ResponsivePopover<T extends HTMLElement>({
           ?Math.max(minTop,rect.top-gap-panelHeight)
           :Math.min(maxBottom-panelHeight,rect.bottom+gap);
 
-        setPosition({
-          top,
-          left,
-          width,
-          maxHeight,
-          origin:openAbove?"bottom left":"top left"
-        });
+        const nextPosition:PopoverPosition={top,left,width,maxHeight,origin:openAbove?"bottom left":"top left"};
+        setPosition(current=>current&&Math.abs(current.top-nextPosition.top)<0.5&&Math.abs(current.left-nextPosition.left)<0.5&&Math.abs(current.width-nextPosition.width)<0.5&&Math.abs(current.maxHeight-nextPosition.maxHeight)<0.5&&current.origin===nextPosition.origin?current:nextPosition);
       });
     };
 
@@ -130,6 +125,7 @@ export default function ResponsivePopover<T extends HTMLElement>({
       aria-modal="false"
       aria-label={label}
       tabIndex={-1}
+      id="tutor-composer-popover"
       data-responsive-popover
       className="tutor-composer-popover fixed z-[100] overflow-y-auto overscroll-contain rounded-2xl border p-2 shadow-2xl outline-none"
       style={{

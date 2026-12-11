@@ -1,6 +1,6 @@
 "use client";
 
-import {useCallback,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import {BarChart3,CheckCircle2,ChevronRight,Moon,Palette,PlugZap,RefreshCw,Settings2,Sun,X,AlertCircle} from "lucide-react";
 import TutorUsagePanel from "@/components/tutor-usage-panel";
 
@@ -17,6 +17,28 @@ const navigation:{id:Section;label:string;description:string;icon:typeof BarChar
 
 export default function TutorSettingsDialog({theme,onChangeTheme,onClose}:Props){
  const [section,setSection]=useState<Section>("usage");
+ const dialogRef=useRef<HTMLElement|null>(null);
+ const closeRef=useRef(onClose);
+ useEffect(()=>{closeRef.current=onClose;},[onClose]);
+ useEffect(()=>{
+  const previous=document.activeElement instanceof HTMLElement?document.activeElement:null;
+  const previousOverflow=document.body.style.overflow;
+  document.body.style.overflow="hidden";
+  const frame=requestAnimationFrame(()=>dialogRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({preventScroll:true}));
+  const onKeyDown=(event:KeyboardEvent)=>{
+   if(event.key==="Escape"){event.preventDefault();closeRef.current();return;}
+   if(event.key!=="Tab")return;
+   const dialog=dialogRef.current;
+   if(!dialog)return;
+   const items=Array.from(dialog.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')).filter(item=>item.offsetParent!==null);
+   if(!items.length){event.preventDefault();dialog.focus();return;}
+   const first=items[0],last=items[items.length-1];
+   if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+   else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+  };
+  document.addEventListener("keydown",onKeyDown);
+  return()=>{cancelAnimationFrame(frame);document.removeEventListener("keydown",onKeyDown);document.body.style.overflow=previousOverflow;if(previous?.isConnected)previous.focus({preventScroll:true});};
+ },[]);
  const [services,setServices]=useState<ServiceItem[]>([]);
  const [checking,setChecking]=useState(false);
  const [serviceError,setServiceError]=useState("");
@@ -31,7 +53,7 @@ export default function TutorSettingsDialog({theme,onChangeTheme,onClose}:Props)
   finally{setChecking(false);}
  },[]);
  return <div className="tutor-dialog-backdrop tutor-modal-backdrop fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-5" onClick={onClose}>
-  <section role="dialog" aria-modal="true" aria-labelledby="tutor-settings-title" className="tutor-dialog tutor-settings-dialog tutor-settings-shell" onClick={event=>event.stopPropagation()}>
+  <section ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="tutor-settings-title" className="tutor-dialog tutor-settings-dialog tutor-settings-shell" onClick={event=>event.stopPropagation()}>
    <header className="tutor-settings-topbar">
     <div className="min-w-0"><p className="tutor-settings-eyebrow">WORKSPACE PREFERENCES</p><h2 id="tutor-settings-title">Settings</h2><p>Manage your usage, appearance and connections.</p></div>
     <button type="button" onClick={onClose} className="tutor-settings-close" aria-label="Close settings"><X size={18}/></button>
@@ -49,7 +71,7 @@ export default function TutorSettingsDialog({theme,onChangeTheme,onClose}:Props)
      })}
      <div className="tutor-settings-nav-foot"><Settings2 size={14}/><span>Saved in this browser</span></div>
     </nav>
-    <main className="tutor-settings-content" key={section}>
+    <div className="tutor-settings-content" key={section}>
      {section==="usage"&&<div className="tutor-settings-page"><div className="tutor-settings-page-heading"><span className="tutor-settings-page-icon"><BarChart3 size={18}/></span><div><h3>Usage</h3><p>Provider-reported activity across Tutor and Tutor X.</p></div></div><TutorUsagePanel/></div>}
      {section==="appearance"&&<div className="tutor-settings-page"><div className="tutor-settings-page-heading"><span className="tutor-settings-page-icon"><Palette size={18}/></span><div><h3>Appearance</h3><p>Choose how Tutor looks on this device.</p></div></div>
       <div className="tutor-settings-option-group"><div><strong>Colour theme</strong><p>Your preference is applied across chat and Tutor X.</p></div>
@@ -69,7 +91,7 @@ export default function TutorSettingsDialog({theme,onChangeTheme,onClose}:Props)
       {!services.length&&!serviceError&&<div className="tutor-settings-empty"><PlugZap size={22}/><strong>Service status not checked</strong><p>Refresh to inspect the current backend connections.</p></div>}
       <div className="tutor-settings-service-list">{services.map(item=><article key={item.id} className="tutor-settings-service-row"><span className={"tutor-settings-service-dot is-"+item.status}/><div className="min-w-0 flex-1"><strong>{item.label}</strong><p>{item.message}</p></div><span className={"tutor-settings-service-status is-"+item.status}>{item.status}</span></article>)}</div>
      </div>}
-    </main>
+    </div>
    </div>
    <footer className="tutor-settings-footer"><span>Changes are saved automatically.</span><button type="button" onClick={onClose}>Done</button></footer>
   </section>

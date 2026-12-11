@@ -32,8 +32,8 @@ export default function TutorChart({spec}:{spec:ChartSpec}){
       {spec.title&&<figcaption className="mb-3 text-sm font-semibold text-neutral-100">{spec.title}</figcaption>}
       {spec.description&&<p className="mb-3 text-xs text-neutral-400">{spec.description}</p>}
       <svg viewBox={`0 0 760 ${height}`} className="w-full min-w-[420px]" role="img" aria-label={spec.title||"Process diagram"}>
-        {edges.map((edge,index)=>{const from=positions.get(edge.from),to=positions.get(edge.to);if(!from||!to)return null;const startY=from.y+52,endY=to.y;return <g key={edge.from+"-"+edge.to+"-"+index}><path d={`M ${from.x} ${startY} L ${to.x} ${endY-7}`} stroke="#9ab7ed" strokeWidth="2" fill="none"/><path d={`M ${to.x-5} ${endY-14} L ${to.x} ${endY-6} L ${to.x+5} ${endY-14}`} stroke="#9ab7ed" strokeWidth="2" fill="none"/>{edge.label&&<text x={from.x+15} y={(startY+endY)/2} fill="#9ca9bc" fontSize="10">{edge.label}</text>}</g>;})}
-        {nodes.map((node,index)=>{const point=positions.get(node.id)!;return <g key={node.id}><rect x="175" y={point.y} width="410" height="52" rx="13" fill="#202b3b" stroke="#7f9fcc" strokeOpacity=".5"/><circle cx="198" cy={point.y+26} r="12" fill="#8eaddd" fillOpacity=".2"/><text x="198" y={point.y+30} textAnchor="middle" fill="#d9e7ff" fontSize="11">{index+1}</text><text x="380" y={point.y+31} textAnchor="middle" fill="#edf3ff" fontSize="13">{node.label.length>48?node.label.slice(0,45)+"…":node.label}</text></g>;})}
+        {edges.map((edge,index)=>{const from=positions.get(edge.from),to=positions.get(edge.to);if(!from||!to)return null;const startY=from.y+52,endY=to.y;return <g key={edge.from+"-"+edge.to+"-"+index}><path d={`M ${from.x} ${startY} L ${to.x} ${endY-7}`} stroke="var(--chart-flow-line)" strokeWidth="2" fill="none"/><path d={`M ${to.x-5} ${endY-14} L ${to.x} ${endY-6} L ${to.x+5} ${endY-14}`} stroke="var(--chart-flow-line)" strokeWidth="2" fill="none"/>{edge.label&&<text x={from.x+15} y={(startY+endY)/2} fill="var(--chart-muted)" fontSize="10">{edge.label}</text>}</g>;})}
+        {nodes.map((node,index)=>{const point=positions.get(node.id)!;return <g key={node.id}><rect x="175" y={point.y} width="410" height="52" rx="13" fill="var(--chart-node)" stroke="var(--chart-node-border)" strokeOpacity=".5"/><circle cx="198" cy={point.y+26} r="12" fill="var(--chart-index-bg)" fillOpacity=".2"/><text x="198" y={point.y+30} textAnchor="middle" fill="var(--chart-index-text)" fontSize="11">{index+1}</text><text x="380" y={point.y+31} textAnchor="middle" fill="var(--chart-label)" fontSize="13">{node.label.length>48?node.label.slice(0,45)+"…":node.label}</text></g>;})}
       </svg>
     </figure>;
   }
@@ -45,7 +45,7 @@ export default function TutorChart({spec}:{spec:ChartSpec}){
   const y=(value:number)=>306-((value-yMin)/(yMax-yMin||1))*246;
   const x=(index:number)=>74+index*(630/Math.max(1,data.labels.length-1));
   const chartType=spec.type??"bar";
-  return <figure className="tutor-chart my-5 overflow-hidden rounded-2xl border border-white/10 bg-[#141a23] p-3.5 sm:p-5" aria-label={spec.title||"Data visualization"}>
+  return <figure className="tutor-chart my-5 overflow-hidden rounded-2xl border border-white/10 bg-[#141a23] p-3.5 sm:p-5" aria-label={spec.title||"Data visualization"} data-chart-type={chartType}>
     <figcaption className="mb-3">
       {spec.title&&<h3 className="text-sm font-semibold text-neutral-100">{spec.title}</h3>}
       {spec.description&&<p className="mt-1 text-xs leading-5 text-neutral-400">{spec.description}</p>}
@@ -56,11 +56,11 @@ export default function TutorChart({spec}:{spec:ChartSpec}){
           const total=data.series[0].values.reduce((sum,item)=>sum+Math.max(0,item),0)||1;
           const start=data.series[0].values.slice(0,index).reduce((sum,item)=>sum+Math.max(0,item),0)/total*360;
           const end=start+Math.max(0,value)/total*360;
-          return <path key={index} d={arcPath(160,160,128,start,end)} fill={palette[index%palette.length]} stroke="#141a23" strokeWidth="3"><title>{data.labels[index]}: {value}</title></path>;
+          return <path key={index} d={arcPath(160,160,128,start,end)} fill={palette[index%palette.length]} stroke="var(--chart-surface)" strokeWidth="3"><title>{data.labels[index]}: {value}</title></path>;
         })}
         <circle cx="160" cy="160" r="66" fill="#141a23"/>
-        <text x="160" y="155" textAnchor="middle" fill="#f4f6fa" fontSize="15" fontWeight="600">Total</text>
-        <text x="160" y="178" textAnchor="middle" fill="#aeb8c8" fontSize="14">{data.series[0].values.reduce((sum,value)=>sum+value,0).toLocaleString()}</text>
+        <text x="160" y="155" textAnchor="middle" fill="var(--chart-label)" fontSize="15" fontWeight="600">Total</text>
+        <text x="160" y="178" textAnchor="middle" fill="var(--chart-muted)" fontSize="14">{data.series[0].values.reduce((sum,value)=>sum+value,0).toLocaleString()}</text>
       </svg>
       <div className="grid min-w-0 flex-1 grid-cols-1 gap-2">
         {data.labels.map((label,index)=><div key={label+index} className="flex items-center gap-2 text-xs"><span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{background:palette[index%palette.length]}}/><span className="min-w-0 flex-1 truncate text-neutral-300">{label}</span><span className="tabular-nums text-neutral-100">{data.series[0].values[index]?.toLocaleString()}</span></div>)}
@@ -69,7 +69,7 @@ export default function TutorChart({spec}:{spec:ChartSpec}){
       <svg viewBox="0 0 760 360" className="min-w-[560px] w-full" role="img" aria-label={spec.title||chartType+" chart"}>
         {[0,1,2,3,4].map(i=>{
           const value=yMin+(yMax-yMin)*i/4;
-          return <g key={i}><line x1="74" y1={306-i*61.5} x2="714" y2={306-i*61.5} stroke="rgba(255,255,255,.09)" strokeDasharray="4 5"/><text x="62" y={310-i*61.5} fill="#8c98aa" fontSize="10" textAnchor="end">{value.toLocaleString(undefined,{maximumFractionDigits:1})}</text></g>;
+          return <g key={i}><line x1="74" y1={306-i*61.5} x2="714" y2={306-i*61.5} stroke="var(--chart-grid)" strokeDasharray="4 5"/><text x="62" y={310-i*61.5} fill="var(--chart-axis)" fontSize="10" textAnchor="end">{value.toLocaleString(undefined,{maximumFractionDigits:1})}</text></g>;
         })}
         {chartType==="bar"?data.series.map((item,seriesIndex)=>{
           const groupWidth=630/data.labels.length,barWidth=Math.min(38,groupWidth/(data.series.length+1));
@@ -84,12 +84,12 @@ export default function TutorChart({spec}:{spec:ChartSpec}){
           return <g key={item.name+index}>
             {chartType==="area"&&<path d={d+" L "+points[points.length-1]?.[0]+" 306 L "+points[0]?.[0]+" 306 Z"} fill={palette[index%palette.length]} opacity=".12"/>}
             <path d={d} fill="none" stroke={palette[index%palette.length]} strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"/>
-            {points.map((point,pointIndex)=><circle key={pointIndex} cx={point[0]} cy={point[1]} r="4.5" fill={palette[index%palette.length]} stroke="#141a23" strokeWidth="2"><title>{data.labels[pointIndex]}: {item.values[pointIndex]}</title></circle>)}
+            {points.map((point,pointIndex)=><circle key={pointIndex} cx={point[0]} cy={point[1]} r="4.5" fill={palette[index%palette.length]} stroke="var(--chart-surface)" strokeWidth="2"><title>{data.labels[pointIndex]}: {item.values[pointIndex]}</title></circle>)}
           </g>;
         })}
         {data.labels.map((label,index)=>{
           const groupWidth=630/data.labels.length;
-          return <text key={label+index} x={chartType==="bar"?74+index*groupWidth+groupWidth/2:x(index)} y="330" fill="#9aa5b6" fontSize="10" textAnchor="middle">{label.length>12?label.slice(0,11)+"…":label}</text>;
+          return <text key={label+index} x={chartType==="bar"?74+index*groupWidth+groupWidth/2:x(index)} y="330" fill="var(--chart-axis)" fontSize="10" textAnchor="middle">{label.length>12?label.slice(0,11)+"…":label}</text>;
         })}
       </svg>
     </div>}

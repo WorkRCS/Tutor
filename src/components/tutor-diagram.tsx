@@ -40,6 +40,15 @@ function removeMermaidEdgeLabels(source:string){
 export default function TutorDiagram({source,defer=false}:Props){
   const id="tutor-diagram-"+useId().replace(/[^a-zA-Z0-9_-]/g,"");
   const [rendered,setRendered]=useState<RenderedDiagram>({source:"",svg:"",failed:false});
+  const [theme,setTheme]=useState<"light"|"dark">("dark");
+  useEffect(()=>{
+    const root=document.documentElement;
+    const syncTheme=()=>setTheme(root.dataset.theme==="light"?"light":"dark");
+    syncTheme();
+    const observer=new MutationObserver(syncTheme);
+    observer.observe(root,{attributes:true,attributeFilter:["data-theme"]});
+    return()=>observer.disconnect();
+  },[]);
 
   useEffect(()=>{
     if(defer)return;
@@ -48,19 +57,19 @@ export default function TutorDiagram({source,defer=false}:Props){
       mermaid.initialize({
         startOnLoad:false,
         securityLevel:"strict",
-        theme:"dark",
+        theme:theme==="light"?"default":"dark",
         fontFamily:"Inter, ui-sans-serif, system-ui, sans-serif",
         flowchart:{htmlLabels:false,curve:"basis"},
         sequence:{useMaxWidth:true},
         themeVariables:{
-          darkMode:true,
-          background:"#111720",
-          primaryColor:"#26364b",
-          primaryTextColor:"#edf2fb",
-          primaryBorderColor:"#667f9f",
-          lineColor:"#91a8c9",
-          secondaryColor:"#202a38",
-          tertiaryColor:"#1a2230",
+          darkMode:theme!=="light",
+          background:theme==="light"?"#fbfcff":"#111720",
+          primaryColor:theme==="light"?"#e8eef8":"#26364b",
+          primaryTextColor:theme==="light"?"#192941":"#edf2fb",
+          primaryBorderColor:theme==="light"?"#8da4c3":"#667f9f",
+          lineColor:theme==="light"?"#58749b":"#91a8c9",
+          secondaryColor:theme==="light"?"#f0f4fa":"#202a38",
+          tertiaryColor:theme==="light"?"#e6edf7":"#1a2230",
           fontSize:"14px"
         }
       });
@@ -81,7 +90,7 @@ export default function TutorDiagram({source,defer=false}:Props){
       if(!cancelled)setRendered({source,svg:"",failed:true});
     });
     return()=>{cancelled=true;};
-  },[id,source,defer]);
+  },[id,source,defer,theme]);
 
   const current=rendered.source===source?rendered:null;
   return <figure

@@ -84,7 +84,7 @@ const WorkFeed=memo(function WorkFeed({activity,steps,open,onToggle,compact=fals
   const stateLabel=hasError?"Needs attention":isComplete?"Complete":"Working";
   if(compact)return <div className="tutor-workfeed-compact my-2 flex items-center gap-2 text-[11px] text-neutral-500" role="status" aria-live="polite"><span className={"tutor-workfeed-indicator "+(hasError?"is-error":isComplete?"is-complete":"")}>{hasError?<X size={11}/>:isComplete?<Check size={11}/>:<LoaderCircle size={11} className="animate-spin"/>}</span><span className="min-w-0 truncate">{current.label||"Writing response"}</span><span className={"tutor-workfeed-compact-state "+(hasError?"is-error":isComplete?"is-complete":"")}>{stateLabel}</span></div>;
   return <div className={"tutor-workflow my-2 w-full max-w-lg overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.025] "+(hasError?"has-error":isComplete?"is-complete":"")} role="status" aria-live="polite" data-state={hasError?"error":isComplete?"complete":"active"}>
-    <button onClick={onToggle} className="tutor-workfeed-header flex w-full items-center gap-3 px-3 py-3 text-left" aria-expanded={open}>
+    <button type="button" onClick={onToggle} className="tutor-workfeed-header flex w-full items-center gap-3 px-3 py-3 text-left" aria-expanded={open}>
       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-300/10"><ActivityGlyph kind={current.kind} complete={isComplete}/></span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-xs font-medium text-neutral-200">{current.label||"Working on your request"}</span>

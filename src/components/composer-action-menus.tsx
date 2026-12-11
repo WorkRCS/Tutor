@@ -53,6 +53,7 @@ export default function ComposerActionMenus({
           disabled={disabled}
           aria-expanded={menu!==null}
           aria-haspopup="dialog"
+          aria-controls="tutor-composer-popover"
           aria-label="Open add menu"
           title="Add files, tools or create an image"
           className={"flex h-10 w-10 items-center justify-center rounded-full transition disabled:opacity-40 "+(menu||imageMode?"bg-white/[0.09] text-white":"text-neutral-400 hover:bg-white/[0.08] hover:text-white")}

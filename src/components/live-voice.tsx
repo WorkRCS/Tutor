@@ -984,15 +984,15 @@ export default function LiveVoice({conversationId,incognito,onClose,onHistorySav
       const animate=()=>{
         const currentInput=inputAnalyserRef.current,currentOutput=outputAnalyserRef.current;
         if(!currentInput||!currentOutput)return;
+        frame++;
+        if(frame%6!==0){animationRef.current=requestAnimationFrame(animate);return;}
         currentInput.getByteTimeDomainData(inputBins);currentOutput.getByteTimeDomainData(outputBins);
         let inputEnergy=0,outputEnergy=0;
         for(let i=0;i<inputBins.length;i++){const v=(inputBins[i]-128)/128;inputEnergy+=v*v;}
         for(let i=0;i<outputBins.length;i++){const v=(outputBins[i]-128)/128;outputEnergy+=v*v;}
         const mic=Math.max(inputLevelRef.current,Math.sqrt(inputEnergy/inputBins.length)*3);
         const speaker=Math.sqrt(outputEnergy/outputBins.length)*3.8;
-        frame++;
-        if(frame%6===0){
-          const micLevel=Math.min(1,mic),speakerLevel=Math.min(1,speaker);
+        const micLevel=Math.min(1,mic),speakerLevel=Math.min(1,speaker);
           const inputBars=audioFlowRef.current?.querySelectorAll<HTMLElement>(".live-audio-flow-input");
           const outputBars=audioFlowRef.current?.querySelectorAll<HTMLElement>(".live-audio-flow-output");
           if(inputLevelValueRef.current)inputLevelValueRef.current.textContent=Math.round(micLevel*100)+"%";
@@ -1005,7 +1005,6 @@ export default function LiveVoice({conversationId,incognito,onClose,onHistorySav
             liveSurfaceRef.current?.setAttribute("data-live-activity",nextActivity);
             setLiveActivity(nextActivity);
           }
-        }
         animationRef.current=requestAnimationFrame(animate);
       };
       animationRef.current=requestAnimationFrame(animate);

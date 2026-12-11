@@ -1,6 +1,6 @@
 "use client";
 
-import {useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import {Check,ChevronDown,ChevronRight,Code2,History,MessageSquarePlus,PanelLeftClose,PanelLeftOpen,Settings2,Sparkles,Trash2} from "lucide-react";
 
 export type TutorSidebarItem={id:string;title:string;meta?:string;status?:string};
@@ -19,6 +19,27 @@ type Props={
 
 export default function TutorWorkspaceSidebar({mode,expanded,items,selectedId,onToggle,onModeChange,onNew,onSelect,onDelete,onSettings}:Props){
  const [modeMenuOpen,setModeMenuOpen]=useState(false);
+ const modeTriggerRef=useRef<HTMLButtonElement|null>(null);
+ const modeMenuRef=useRef<HTMLDivElement|null>(null);
+ useEffect(()=>{
+  if(!modeMenuOpen)return;
+  const onPointerDown=(event:PointerEvent)=>{
+   const target=event.target;
+   if(!(target instanceof Node))return;
+   if(modeTriggerRef.current?.contains(target)||modeMenuRef.current?.contains(target))return;
+   setModeMenuOpen(false);
+  };
+  const onKeyDown=(event:KeyboardEvent)=>{
+   if(event.key!=="Escape")return;
+   event.preventDefault();
+   setModeMenuOpen(false);
+   modeTriggerRef.current?.focus({preventScroll:true});
+  };
+  const frame=requestAnimationFrame(()=>modeMenuRef.current?.querySelector<HTMLButtonElement>('button[role="menuitem"]')?.focus({preventScroll:true}));
+  document.addEventListener("pointerdown",onPointerDown);
+  document.addEventListener("keydown",onKeyDown);
+  return()=>{cancelAnimationFrame(frame);document.removeEventListener("pointerdown",onPointerDown);document.removeEventListener("keydown",onKeyDown);};
+ },[modeMenuOpen]);
  const title=mode==="chat"?"Recent chats":"Recent tasks";
  const newLabel=mode==="chat"?"New chat":"New task";
  return <>
@@ -26,11 +47,11 @@ export default function TutorWorkspaceSidebar({mode,expanded,items,selectedId,on
   <aside className="workspace-sidebar" data-expanded={expanded} data-mode={mode} aria-label={mode==="chat"?"Tutor conversation sidebar":"Tutor X task sidebar"}>
    <div className="workspace-sidebar-top">
     <div className="workspace-sidebar-mode">
-     <button type="button" onClick={()=>setModeMenuOpen(value=>!value)} aria-expanded={modeMenuOpen} aria-haspopup="menu" className="workspace-sidebar-brand" aria-label="Choose workspace" title="Choose workspace">
+     <button ref={modeTriggerRef} type="button" onClick={()=>setModeMenuOpen(value=>!value)} aria-expanded={modeMenuOpen} aria-controls="workspace-mode-menu" aria-haspopup="menu" className="workspace-sidebar-brand aria-label="Choose workspace" title="Choose workspace">
       <span className="workspace-sidebar-mark">T</span>
       {expanded&&<><span className="workspace-sidebar-brand-label">{mode==="chat"?"Tutor":"Tutor X"}</span><ChevronDown size={14}/></>}
      </button>
-     {modeMenuOpen&&<div role="menu" aria-label="Choose workspace" className="workspace-sidebar-menu">
+     {modeMenuOpen&&<div ref={modeMenuRef} id="workspace-mode-menu" role="menu" aria-label="Choose workspace" className="workspace-sidebar-menu">
       <button type="button" role="menuitem" onClick={()=>{onModeChange("chat");setModeMenuOpen(false);}} aria-current={mode==="chat"?"page":undefined}>
        <span className="workspace-sidebar-menu-icon is-chat"><Sparkles size={16}/></span><span><b>Tutor</b><small>Chat and learning</small></span>{mode==="chat"?<Check size={14}/>:<ChevronRight size={14}/>}
       </button>

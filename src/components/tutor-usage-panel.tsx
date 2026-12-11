@@ -116,22 +116,22 @@ export default function TutorUsagePanel(){
  const [data,setData]=useState<UsageResponse|null>(null);
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState("");
- const load=useCallback(async()=>{
+ const load=useCallback(async(signal?:AbortSignal)=>{
   setLoading(true);setError("");
   try{
    const offsetMinutes=new Date().getTimezoneOffset();
-   const response=await fetch("/api/usage?offsetMinutes="+encodeURIComponent(String(offsetMinutes)),{cache:"no-store"});
+   const response=await fetch("/api/usage?offsetMinutes="+encodeURIComponent(String(offsetMinutes)),{cache:"no-store",signal});
    const result=await response.json() as UsageResponse&{error?:string};
    if(!response.ok)throw new Error(result.error??"Server token usage is unavailable.");
    if(result.scope!=="browser"||!result.daily||!result.weekly||!result.limits)throw new Error("The server returned an incomplete usage report.");
    setData(result);
-  }catch(cause){setError(cause instanceof Error?cause.message:"Server token usage is unavailable.");}
-  finally{setLoading(false);}
+  }catch(cause){if(!signal?.aborted)setError(cause instanceof Error?cause.message:"Server token usage is unavailable.");}
+  finally{if(!signal?.aborted)setLoading(false);}
  },[]);
  useEffect(()=>{
-  let active=true;
-  queueMicrotask(()=>{if(active)void load();});
-  return()=>{active=false;};
+  const controller=new AbortController();
+  void load(controller.signal);
+  return()=>controller.abort();
  },[load]);
  return <section className="tutor-usage-panel" aria-label="Token usage">
   <div className="tutor-usage-header">

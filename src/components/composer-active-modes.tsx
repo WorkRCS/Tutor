@@ -22,7 +22,7 @@ export default function ComposerActiveModes({
   const close="flex h-5 w-5 items-center justify-center rounded-full opacity-70 transition hover:bg-black/10 hover:opacity-100 focus-visible:outline-offset-0";
 
   return (
-    <div className="tutor-mode-chips flex min-w-0 max-w-full flex-1 items-center gap-1.5 overflow-x-auto overscroll-x-contain py-1" role="group" aria-label="Active chat modes">
+    <div className="tutor-mode-chips flex min-w-0 max-w-full flex-1 items-center gap-1.5 overflow-x-auto overscroll-x-contain py-1" role="group" aria-label="Active chat modes" aria-live="polite">
       {imageMode&&<span className={chip+" border-sky-400/25 bg-sky-400/10 tutor-mode-chip-image"} title="Image creation mode is active" data-mode="image">
         <ImagePlus size={13} className="shrink-0"/>
         <span className="whitespace-nowrap">Image creation</span>
