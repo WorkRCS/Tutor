@@ -771,31 +771,34 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
   agentFeedPinned.current=true;
   setPreviewPaneOpen(true);setWorkspaceView("code");setMobileTab("agent");
   setBusy(true);setNotice("");setSources([]);
-  const userId=crypto.randomUUID(),assistantId=crypto.randomUUID(),taskId=crypto.randomUUID(),initialSnapshot=virtualChanges(files,ops);
+  const userId=crypto.randomUUID(),assistantId=crypto.randomUUID(),taskId=activeTaskId||crypto.randomUUID(),historyTitle=activeTaskTitle||prompt.slice(0,120)||"Coding task",initialSnapshot=virtualChanges(files,ops);
   void saveProjectHandle(taskId,root.current);
   const userMessage:AgentMessage={id:userId,role:"user",content:prompt};
-  setActiveTaskId(taskId);setActiveTaskTitle(prompt.slice(0,120));syncTaskUrl(taskId);
+  setActiveTaskId(taskId);setActiveTaskTitle(current=>current||historyTitle);syncTaskUrl(taskId);
   setMessages(current=>[...current,userMessage,{id:assistantId,role:"assistant",content:""}]);
-  setTask("");changeSteps([{id:crypto.randomUUID(),label:"Preparing workspace context",detail:files.length+" files · "+folder,kind:"preparing",status:"active"}]);setExpanded(true);
+  setTask("");changeSteps(current=>[...current.map(step=>step.status==="active"?{...step,status:"complete" as const}:step),{id:crypto.randomUUID(),label:activeTaskId?"Continuing the current task":"Preparing workspace context",detail:files.length+" files · "+folder,kind:"preparing",status:"active"}]);setExpanded(true);
+  const previousContext=messages.slice(-8).map(item=>(item.role==="user"?"User":"Tutor X")+": "+item.content.slice(-1800)).join("\n\n");
+  const contextBudget=Math.max(0,11_500-prompt.length-180);
+  const agentPrompt=previousContext&&contextBudget>0?"Previous messages in this same Tutor X task (context only; the latest instruction takes priority):\n"+previousContext.slice(-contextBudget)+"\n\nLatest user instruction:\n"+prompt:prompt;
   let currentSnapshot=initialSnapshot,allOperations:Operation[]=[...ops],generatedOperations:Operation[]=[],finalContent="",finalTestResults:LocalTestResult[]=[...testResults];
-  let progressTimer:number|undefined,progressWrite=Promise.resolve(),progressMessages:AgentMessage[]=[userMessage,{id:assistantId,role:"assistant",content:"Task started. Workspace snapshot saved; execution is in progress."}];
+  let progressTimer:number|undefined,progressWrite=Promise.resolve(),progressMessages:AgentMessage[]=[...messages,userMessage,{id:assistantId,role:"assistant",content:""}];
   const queueProgress=(messageId:string,passOperations:Operation[],content:string)=>{
    allOperations=mergeOps(allOperations,passOperations);currentSnapshot=virtualChanges(initialSnapshot,allOperations);
    progressMessages=progressMessages.map(item=>item.id===messageId?{...item,content}:item);
    if(progressTimer!==undefined)window.clearTimeout(progressTimer);
    progressTimer=window.setTimeout(()=>{
-    const payload={id:taskId,title:prompt.slice(0,120),status:"running" as const,messages:progressMessages,steps:stepsRef.current,snapshot:currentSnapshot,operations:allOperations,testResults:finalTestResults};
+    const payload={id:taskId,title:historyTitle,status:"running" as const,messages:progressMessages,steps:stepsRef.current,snapshot:currentSnapshot,operations:allOperations,testResults:finalTestResults};
     progressWrite=progressWrite.catch(()=>{}).then(()=>persistTask(payload,false)).catch(error=>setNotice("Task is running, but its latest recovery checkpoint could not be saved: "+(error instanceof Error?error.message:"history unavailable")));
    },900);
   };
   const flushProgress=async()=>{if(progressTimer!==undefined){window.clearTimeout(progressTimer);progressTimer=undefined;}await progressWrite.catch(()=>{});};
   const progressFor=(messageId:string)=>(passOperations:Operation[],content:string)=>queueProgress(messageId,passOperations,content);
   try{
-   try{await persistTask({id:taskId,title:prompt.slice(0,120),status:"running",messages:progressMessages,steps:stepsRef.current,snapshot:currentSnapshot,operations:allOperations,testResults:finalTestResults});}
+   try{await persistTask({id:taskId,title:historyTitle,status:"running",messages:progressMessages,steps:stepsRef.current,snapshot:currentSnapshot,operations:allOperations,testResults:finalTestResults});}
    catch(error){setNotice("Task is running, but its recovery snapshot could not be saved: "+(error instanceof Error?error.message:"history unavailable"));}
    let localChecksAvailable=runnerConnected;
    if(!localChecksAvailable){try{const health=await localRunnerRequest("/health");localChecksAvailable=health.ok===true;if(localChecksAvailable)setRunnerConnected(true);}catch{/* Local terminal checks remain optional until the device runner connects. */}}
-   const first=await runAgentPass(prompt,initialSnapshot,assistantId,attachments,progressFor(assistantId));
+   const first=await runAgentPass(agentPrompt,initialSnapshot,assistantId,attachments,progressFor(assistantId));
    allOperations=mergeOps(allOperations,first.operations);generatedOperations=mergeOps(generatedOperations,first.operations);currentSnapshot=virtualChanges(initialSnapshot,allOperations);finalContent=first.content;
    if(first.error)throw new Error(first.error);
    const projectHasManifest=initialSnapshot.some(file=>file.path.toLowerCase()==="package.json"||file.path.toLowerCase().endsWith("/package.json"));
@@ -812,7 +815,7 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
      const repairId=crypto.randomUUID(),repairMessage:AgentMessage={id:repairId,role:"assistant",content:"Local checks found errors. Repair pass "+repairRound+" is running with the failure logs."};
      progressMessages=[...progressMessages,repairMessage];setMessages(current=>[...current,repairMessage]);
      changeSteps(current=>[...current,{id:crypto.randomUUID(),label:"Repairing local test failures",detail:"Automatic repair pass "+repairRound+" of 5",kind:"repair",status:"active"}]);
-     const repairPrompt="Continue the original task and fix the actual errors below. Treat the original user request as a checklist and do not regress completed work. Inspect files, correct root causes, and run another verification cycle. This is automatic repair round "+repairRound+" of 5. Do not claim tests pass unless they are rerun successfully.\n\nOriginal task:\n"+prompt+"\n\nLocal test failures:\n"+failures.map(item=>"\n--- "+item.script+" (exit "+item.exitCode+") ---\n"+item.output.slice(-12000)).join("\n");
+     const repairPrompt="Continue the current task and fix the actual errors below. Treat the previous task discussion and latest user instruction as the requirements; do not regress completed work. Inspect files, correct root causes, and run another verification cycle. This is automatic repair round "+repairRound+" of 5. Do not claim tests pass unless they are rerun successfully.\n\nTask and conversation context:\n"+agentPrompt+"\n\nLocal test failures:\n"+failures.map(item=>"\n--- "+item.script+" (exit "+item.exitCode+") ---\n"+item.output.slice(-12000)).join("\n");
      const repair=await runAgentPass(repairPrompt,currentSnapshot,repairId,[],progressFor(repairId));
      allOperations=mergeOps(allOperations,repair.operations);generatedOperations=mergeOps(generatedOperations,repair.operations);currentSnapshot=virtualChanges(initialSnapshot,allOperations);
      if(repair.error)throw new Error(repair.error);
@@ -885,14 +888,14 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
    setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:finalContent}:item));
    changeSteps(current=>current.map(item=>item.status==="active"?{...item,status:"complete"}:item));setSideTab("changes");setReviewOpen(true);
    await flushProgress();
-   await persistTask({id:taskId,title:prompt.slice(0,120),status:"complete",messages:progressMessages,steps:stepsRef.current,snapshot:currentSnapshot,operations:allOperations,testResults:finalTestResults});
+   await persistTask({id:taskId,title:historyTitle,status:"complete",messages:progressMessages,steps:stepsRef.current,snapshot:currentSnapshot,operations:allOperations,testResults:finalTestResults});
   }catch(error){
    await flushProgress();
    const message=error instanceof Error?error.message:"The coding task failed.";
    progressMessages=progressMessages.map(item=>item.id===assistantId?{...item,content:item.content?item.content+"\n\n"+message:message}:item);
    setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:item.content?item.content+"\n\n"+message:message}:item));
    changeSteps(current=>[...current.map(item=>item.status==="active"?{...item,status:"error" as const}:item),{id:crypto.randomUUID(),label:"Task stopped",detail:message,kind:"error",status:"error"}]);
-   try{await persistTask({id:taskId,title:prompt.slice(0,120),status:"error",messages:progressMessages,steps:stepsRef.current,snapshot:currentSnapshot,operations:allOperations,testResults:finalTestResults});}
+   try{await persistTask({id:taskId,title:historyTitle,status:"error",messages:progressMessages,steps:stepsRef.current,snapshot:currentSnapshot,operations:allOperations,testResults:finalTestResults});}
    catch(saveError){setNotice(saveError instanceof Error?saveError.message:"Task failed and could not be saved to history.");}
   }finally{if(progressTimer!==undefined)window.clearTimeout(progressTimer);setBusy(false);setAttachments([]);}
  };
