@@ -1,6 +1,7 @@
 import "server-only";
 import Groq from "groq-sdk";
-import {extractText} from "unpdf";
+import {extractImages,extractText,getDocumentProxy} from "unpdf";
+import sharp from "sharp";
 import mammoth from "mammoth";
 import {env,requireEnv} from "@/lib/config/env";
 import type {ChatAttachment} from "@/lib/types";
@@ -90,8 +91,27 @@ async function analyseImageWithGroq(mimeType:string,bytes:Buffer,instruction:str
 async function analyseImage(mimeType:string,bytes:Buffer,instruction:string,onUsage?:VisionUsageReporter){
   return analyseImageWithGroq(mimeType,bytes,instruction,onUsage);
 }
-async function analyseScannedPdf(_bytes:Buffer,_instruction:string,_onUsage?:VisionUsageReporter):Promise<string>{
-  throw new Error("This PDF has no extractable text and needs page-image OCR. Tutor file analysis is configured for Groq vision; Gemini is reserved for Live. Export the scanned pages as PNG or JPEG and attach those images instead.");
+async function analyseScannedPdf(bytes:Buffer,instruction:string,onUsage?:VisionUsageReporter):Promise<string>{
+  const pdf=await getDocumentProxy(new Uint8Array(bytes),{maxImageSize:20_000_000});
+  const pageCount=Math.min(pdf.numPages,6);
+  const analyses:string[]=[];
+  for(let pageNumber=1;pageNumber<=pageCount;pageNumber++){
+    const pageImages=await extractImages(pdf,pageNumber,{format:"png"});
+    if(!pageImages.length)continue;
+    const largest=[...pageImages].sort((a,b)=>(b.width*b.height)-(a.width*a.height))[0];
+    const normalized=await sharp(Buffer.from(largest.data),{limitInputPixels:20_000_000})
+      .resize(1600,1600,{fit:"inside",withoutEnlargement:true})
+      .jpeg({quality:82})
+      .toBuffer();
+    const pageInstruction="Analyse this extracted scanned PDF page ("+pageNumber+" of "+pdf.numPages+"). Read all visible text, tables, labels, diagrams and layout. Preserve the page number in your notes. "+instruction;
+    const analysis=await analyseImageWithGroq("image/jpeg",normalized,pageInstruction,onUsage);
+    analyses.push("Page "+pageNumber+":\n"+analysis);
+  }
+  if(!analyses.length){
+    throw new Error("This scanned PDF contains no extractable text or embedded page images that Tutor can send to Groq Vision. Export the affected pages as PNG or JPEG and attach those images instead.");
+  }
+  const skipped=pdf.numPages-pageCount;
+  return "Groq Vision analysis of "+analyses.length+" scanned PDF page(s)"+(skipped>0?"; "+skipped+" later page(s) were not processed because the scanned-PDF safety limit is 6 pages":"")+".\n\n"+analyses.join("\n\n").slice(0,24000);
 }
 export async function analyseUpload(file:File,instruction:string,onUsage?:VisionUsageReporter):Promise<ChatAttachment>{
   if(file.size>MAX_FILE_BYTES)throw new Error(file.name+" is larger than the 10 MB file limit.");
