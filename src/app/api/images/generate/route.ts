@@ -104,7 +104,7 @@ function reportedNeurons(headerValue:string|null,bodyValue:unknown):number|null{
     const message=text.toLowerCase();
     const status=response.status;
     const reason=status===429?"rate limited":status===401||status===403?"Cloudflare token or model permission was rejected":status>=500?"Cloudflare model service is unavailable":"model request was rejected";
-    throw Object.assign(new Error(reason),{status,detail:message.slice(0,350)});
+    throw Object.assign(new Error(reason),{status,detail:message.slice(0,350),neurons:responseNeurons,tokenUsage:readModelTokenUsage({})});
   }
   const contentType=response.headers.get("content-type")??"";
   if(contentType.startsWith("image/")){
@@ -115,14 +115,16 @@ function reportedNeurons(headerValue:string|null,bodyValue:unknown):number|null{
   try{payload=JSON.parse(text);}catch{throw new Error("Cloudflare returned an unsupported image response.");}
   if(!payload||typeof payload!=="object")throw new Error("Cloudflare returned an empty image response.");
   const body=payload as {success?:boolean;errors?:Array<{message?:string}>;usage?:{neurons?:unknown};result?:{image?:unknown;output?:unknown;url?:unknown;usage?:{neurons?:unknown}};image?:unknown;output?:unknown;url?:unknown;state?:string};
-  if(body.success===false){
-    throw Object.assign(new Error(body.errors?.[0]?.message||"Cloudflare could not complete the image request."),{status:response.status});
-  }
-  if(body.state&&body.state.toLowerCase()!=="completed")throw new Error("The image model did not return a completed result.");
   const result=body.result??body;
-  const image=(result.image??result.output??result.url);
   const neurons=responseNeurons??reportedNeurons(null,result.usage?.neurons??body.usage?.neurons);
   const tokenUsage=readModelTokenUsage({response_metadata:{usage:result.usage??body.usage}});
+  if(body.success===false){
+    throw Object.assign(new Error(body.errors?.[0]?.message||"Cloudflare could not complete the image request."),{status:response.status,neurons,tokenUsage});
+  }
+  if(body.state&&body.state.toLowerCase()!=="completed"){
+    throw Object.assign(new Error("The image model did not return a completed result."),{status:response.status,neurons,tokenUsage});
+  }
+  const image=(result.image??result.output??result.url);
   if(typeof image!=="string")throw new Error("Cloudflare did not return an image.");
   const inline=readBase64Image(image);
   if(inline)return {...inline,neurons,tokenUsage};
