@@ -895,7 +895,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const activeTitle=conversationId?(storedConversationTitle&&storedConversationTitle!=="New chat"?storedConversationTitle:firstUserMessage?.content.trim()||storedConversationTitle||"Conversation"):"Tutor";
   const titleWords=activeTitle.split(/\s+/).filter(Boolean);
   const headerTitle=titleWords.length>3?titleWords.slice(0,3).join(" ")+"…":activeTitle;
-  if(appMode==="code")return <CodeWorkspace onExit={()=>changeAppMode("chat")} theme={theme} onToggleTheme={()=>changeTheme(theme==="dark"?"light":"dark")}/>;
+  if(appMode==="code")return <CodeWorkspace onExit={()=>changeAppMode("chat")} theme={theme} onToggleTheme={()=>changeTheme(theme==="dark"?"light":"dark")} onChangeTheme={changeTheme}/>;
   return <main className="tutor-app flex h-[100svh] min-w-0 overflow-hidden bg-[#101010] text-neutral-100" data-theme={theme}>
     <TutorWorkspaceSidebar
       mode="chat"
