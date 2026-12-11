@@ -6,7 +6,7 @@ import TutorWorkspaceSidebar from "@/components/tutor-workspace-sidebar";
 import TutorUsagePanel from "@/components/tutor-usage-panel";
 import hljs from "highlight.js/lib/common";
 import Image from "next/image";
-import {ArrowLeft,ArrowUp,AudioLines,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,CircleAlert,Code2,Copy,ExternalLink,FlaskConical,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Menu,Mic,MicOff,Paperclip,PenLine,Play,RefreshCw,Save,Search,ShieldCheck,SlidersHorizontal,Sparkles,Sun,Moon,TerminalSquare,Trash2,X} from "lucide-react";
+import {ArrowUp,AudioLines,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,CircleAlert,Code2,Copy,ExternalLink,FlaskConical,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Menu,Mic,MicOff,Paperclip,PenLine,Play,RefreshCw,Save,Search,ShieldCheck,SlidersHorizontal,Sparkles,Sun,Moon,TerminalSquare,Trash2,X} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import type {ChatSource} from "@/lib/types";
 type SpeechRecognitionAlternativeLike={transcript:string};
@@ -158,6 +158,9 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
  const [explorerWidth,setExplorerWidth]=useState(220),[agentWidth,setAgentWidth]=useState(400);
  const layoutRef=useRef<HTMLDivElement|null>(null);
  const resizingPane=useRef<{pane:"explorer"|"agent";pointerX:number;width:number}|null>(null);
+ const [explorerWidth,setExplorerWidth]=useState(220),[agentWidth,setAgentWidth]=useState(400);
+ const layoutRef=useRef<HTMLDivElement|null>(null);
+ const resizingPane=useRef<{pane:"explorer"|"agent";pointerX:number;width:number}|null>(null);
 
  const [collapsedFolders,setCollapsedFolders]=useState<Set<string>>(()=>new Set()),[newFolderOpen,setNewFolderOpen]=useState(false),[newFolderName,setNewFolderName]=useState(""),[confirmDeleteTaskId,setConfirmDeleteTaskId]=useState("");
 
@@ -228,6 +231,37 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
   });
   return()=>{active=false;};
  },[]);
+ useEffect(()=>{
+  let active=true;
+  queueMicrotask(()=>{
+   if(!active)return;
+   try{
+    const saved=JSON.parse(localStorage.getItem("tutorx:pane-sizes")||"{}") as {explorer?:unknown;agent?:unknown};
+    if(typeof saved.explorer==="number"&&Number.isFinite(saved.explorer))setExplorerWidth(Math.max(176,Math.min(320,saved.explorer)));
+    if(typeof saved.agent==="number"&&Number.isFinite(saved.agent))setAgentWidth(Math.max(320,Math.min(620,saved.agent)));
+   }catch{}
+  });
+  return()=>{active=false;};
+ },[]);
+ useEffect(()=>{try{localStorage.setItem("tutorx:pane-sizes",JSON.stringify({explorer:explorerWidth,agent:agentWidth}));}catch{}},[explorerWidth,agentWidth]);
+ const beginPaneResize=(pane:"explorer"|"agent",event:ReactPointerEvent<HTMLDivElement>)=>{
+  if(!window.matchMedia("(min-width: 1024px)").matches)return;
+  event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);
+  resizingPane.current={pane,pointerX:event.clientX,width:pane==="explorer"?explorerWidth:agentWidth};
+ };
+ const movePaneResize=(event:ReactPointerEvent<HTMLDivElement>)=>{
+  const active=resizingPane.current;if(!active)return;
+  const delta=event.clientX-active.pointerX;
+  if(active.pane==="explorer")setExplorerWidth(Math.max(176,Math.min(320,active.width+delta)));
+  else setAgentWidth(Math.max(320,Math.min(620,active.width-delta)));
+ };
+ const endPaneResize=()=>{resizingPane.current=null;};
+ const onPaneResizeKey=(pane:"explorer"|"agent",event:ReactKeyboardEvent<HTMLDivElement>)=>{
+  const direction=event.key==="ArrowRight"?1:event.key==="ArrowLeft"?-1:0;if(!direction)return;
+  event.preventDefault();
+  if(pane==="explorer")setExplorerWidth(value=>Math.max(176,Math.min(320,value+direction*12)));
+  else setAgentWidth(value=>Math.max(320,Math.min(620,value-direction*12)));
+ };
  useEffect(()=>{
   let active=true;
   queueMicrotask(()=>{
