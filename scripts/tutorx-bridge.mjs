@@ -55,8 +55,14 @@ async function createWorkspace(files,requestedProjectRoot=""){
     manifest=null;
    }
   }
-  const session={id:randomUUID(),root,files:count,total,projectRoot,manifestPath,manifest,manifestError,entryHtml:htmlEntry,devProcess:null,staticServer:null,devPort:null,previewStarted:false,logs:[]};
-  sessions.set(session.id,session);
+  const declaredManager=String(manifest?.packageManager??"").split("@")[0].toLowerCase();
+  const packageManager=["npm","pnpm","yarn","bun"].includes(declaredManager)
+   ?declaredManager
+   :written.has("bun.lock")||written.has("bun.lockb")?"bun"
+   :written.has("pnpm-lock.yaml")?"pnpm"
+   :written.has("yarn.lock")?"yarn"
+   :"npm";
+  const session={id:randomUUID(),root,files:count,total,projectRoot,manifestPath,manifest,manifestError,entryHtml:htmlEntry,packageManager,devProcess:null,staticServer:null,devPort:null,previewStarted:false,logs:[]};  sessions.set(session.id,session);
   return session;
  }catch(error){
   await rm(root,{recursive:true,force:true});
@@ -121,7 +127,7 @@ if(req.method==="POST"&&req.url==="/workspace"){
  const data=await bodyJson(req),previousId=String(data.previousSessionId??"");
  if(previousId&&sessions.has(previousId)){const previous=sessions.get(previousId);previous.devProcess?.kill("SIGTERM");previous.staticServer?.close();sessions.delete(previousId);await rm(previous.root,{recursive:true,force:true});}
  const s=await createWorkspace(data.files,data.projectRoot);
- send(res,200,{ok:true,sessionId:s.id,fileCount:s.files,totalBytes:s.total,rootLabel:String(data.rootLabel??"Selected folder").slice(0,100),projectRoot:s.projectRoot,hasPackageJson:!!s.manifest,manifestError:s.manifestError,scripts:s.manifest?.scripts??{},packageManager:s.manifest?.packageManager??"npm"});
+ send(res,200,{ok:true,sessionId:s.id,fileCount:s.files,totalBytes:s.total,rootLabel:String(data.rootLabel??"Selected folder").slice(0,100),projectRoot:s.projectRoot,hasPackageJson:!!s.manifest,manifestError:s.manifestError,scripts:s.manifest?.scripts??{},packageManager:s.packageManager});
  return;
 }
 
@@ -131,10 +137,18 @@ if(req.method==="POST"&&req.url==="/install"){
  const cwd=path.join(s.root,s.projectRoot);
  try{await stat(path.join(cwd,"package.json"));}catch{send(res,200,{ok:false,exitCode:1,output:"Project manifest is missing from the synced workspace ("+(s.projectRoot?s.projectRoot+"/":"")+"package.json). Re-select the folder and sync it again; no npm command was started."});return;}
  const allowLifecycleScripts=data.permissionMode==="full";
- let locked=false;try{await stat(path.join(cwd,"package-lock.json"));locked=true;}catch{}
+ const manager=s.packageManager;
+ const locked=manager==="npm"?await stat(path.join(cwd,"package-lock.json")).then(()=>true).catch(()=>false)
+  :manager==="pnpm"?await stat(path.join(cwd,"pnpm-lock.yaml")).then(()=>true).catch(()=>false)
+  :manager==="yarn"?await stat(path.join(cwd,"yarn.lock")).then(()=>true).catch(()=>false)
+  :await stat(path.join(cwd,"bun.lock")).then(()=>true).catch(()=>stat(path.join(cwd,"bun.lockb")).then(()=>true).catch(()=>false));
  const scriptFlag=allowLifecycleScripts?[]:["--ignore-scripts"];
- const args=locked?["ci",...scriptFlag,"--no-audit","--no-fund"]:["install",...scriptFlag,"--no-audit","--no-fund"];
- const command=process.platform==="win32"?"npm.cmd":"npm";
+ let args;
+ if(manager==="npm")args=locked?["ci",...scriptFlag,"--no-audit","--no-fund"]:["install",...scriptFlag,"--no-audit","--no-fund"];
+ else if(manager==="pnpm")args=["install",...(locked?["--frozen-lockfile"]:[]),...scriptFlag];
+ else if(manager==="yarn")args=["install","--non-interactive",...(locked?["--frozen-lockfile"]:[]),...scriptFlag];
+ else args=["install",...(locked?["--frozen-lockfile"]:[]),...scriptFlag];
+ const command=process.platform==="win32"&&manager!=="bun"?manager+".cmd":manager;
  addLog(s,"system",command+" "+args.join(" ")+" · "+(allowLifecycleScripts?"Full project permission (isolated copy)":"Restricted dependency install (lifecycle scripts disabled)"));
  const result=await runChild(spawn(command,args,{cwd,windowsHide:true,shell:process.platform==="win32",env:{...process.env,CI:"1",FORCE_COLOR:"0"}}),240000);
  addLog(s,result.exitCode===0?"success":"error",result.output.slice(-4000));
@@ -148,8 +162,8 @@ if(req.method==="POST"&&req.url==="/run"){
  const cwd=path.join(s.root,s.projectRoot),manifest=s.manifest;
  if(typeof manifest.scripts?.[script]!=="string")throw new Error("The selected project's package.json does not define npm run "+script+".");
  await stat(path.join(cwd,"package.json"));
- addLog(s,"command","$ npm run "+script+" (project root: "+(s.projectRoot||".")+")");
- const command=process.platform==="win32"?"npm.cmd":"npm";
+ addLog(s,"command","$ "+s.packageManager+" run "+script+" (project root: "+(s.projectRoot||".")+")");
+ const command=process.platform==="win32"&&s.packageManager!=="bun"?s.packageManager+".cmd":s.packageManager;
  const result=await runChild(spawn(command,["run",script],{cwd,windowsHide:true,shell:process.platform==="win32",env:{...process.env,CI:"1",FORCE_COLOR:"0"}}));
  addLog(s,result.exitCode===0?"success":"error",result.output.slice(-8000));
  send(res,200,{ok:result.exitCode===0,script,projectRoot:s.projectRoot,...result});return;
@@ -169,7 +183,7 @@ if(req.method==="POST"&&req.url==="/preview/start"){
  }
  const cwd=path.join(s.root,s.projectRoot),manifest=s.manifest;
  if(typeof manifest.scripts?.dev!=="string"){send(res,200,{ok:false,error:"The selected project does not define a dev script in package.json."});return;}
- const port=await freePort(43181),vite=/\bvite\b/i.test(manifest.scripts.dev),args=["run","dev","--",...(vite?["--host",HOST,"--port",String(port)]:["--hostname",HOST,"--port",String(port)])],command=process.platform==="win32"?"npm.cmd":"npm";
+ const port=await freePort(43181),vite=/\bvite\b/i.test(manifest.scripts.dev),args=["run","dev",...(s.packageManager==="yarn"?[]:["--"]),...(vite?["--host",HOST,"--port",String(port)]:["--hostname",HOST,"--port",String(port)])],command=process.platform==="win32"&&s.packageManager!=="bun"?s.packageManager+".cmd":s.packageManager;
  const child=spawn(command,args,{cwd,windowsHide:true,shell:process.platform==="win32",env:{...process.env,CI:"1",FORCE_COLOR:"0",HOST,PORT:String(port)}});
  s.devProcess=child;s.devPort=port;s.previewStarted=true;
  child.stdout.on("data",v=>addLog(s,"preview",v.toString()));child.stderr.on("data",v=>addLog(s,"preview",v.toString()));
