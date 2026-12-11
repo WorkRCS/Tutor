@@ -55,9 +55,9 @@ export default function ResponsivePopover<T extends HTMLElement>({
         const viewportHeight=viewport?.height??window.innerHeight;
         const viewportLeft=viewport?.offsetLeft??0;
         const viewportTop=viewport?.offsetTop??0;
-        const margin=12;
+        const margin=10;
         const gap=9;
-        const width=Math.max(160,Math.min(288,viewportWidth-margin*2));
+        const width=Math.max(160,Math.min(248,viewportWidth-margin*2));
         const minLeft=viewportLeft+margin;
         const maxLeft=viewportLeft+viewportWidth-width-margin;
         const left=Math.max(minLeft,Math.min(rect.left,maxLeft));
@@ -67,7 +67,7 @@ export default function ResponsivePopover<T extends HTMLElement>({
         const spaceBelow=Math.max(0,maxBottom-rect.bottom-gap);
         const openAbove=spaceAbove>=spaceBelow||spaceBelow<220;
         const available=Math.max(120,openAbove?spaceAbove:spaceBelow);
-        const maxHeight=Math.min(420,available);
+        const maxHeight=Math.min(340,available);
         const panelHeight=Math.min(panel.scrollHeight||260,maxHeight);
         const top=openAbove
           ?Math.max(minTop,rect.top-gap-panelHeight)
@@ -135,7 +135,7 @@ export default function ResponsivePopover<T extends HTMLElement>({
       style={{
         top:position?.top??0,
         left:position?.left??0,
-        width:position?.width??288,
+        width:position?.width??248,
         maxHeight:position?.maxHeight??0,
         visibility:position?"visible":"hidden",
         transformOrigin:position?.origin??"bottom left",
