@@ -782,8 +782,7 @@ export default function LiveVoice({conversationId,incognito,onClose,onHistorySav
       let session:LiveSession;
       try{
         const modelConfig=tokenData.thinkingEnabled?{...socketConfig,thinkingConfig:{thinkingLevel:"MEDIUM"}}:socketConfig;
-        if(liveThinking&&!tokenData.thinkingEnabled)setNotice("Extended Thinking is unavailable right now. Tutor switched to standard Live to keep your conversation connected.");
-        session=await connectLiveSession(tokenData.token,tokenData.model,modelConfig,callbacks);
+          session=await connectLiveSession(tokenData.token,tokenData.model,modelConfig,callbacks);
       }catch(error){
         if(pendingSocketIdRef.current===socketId)pendingSocketIdRef.current=0;
         if(tokenData.model&&!failedLiveModelsRef.current.includes(tokenData.model))failedLiveModelsRef.current=[...failedLiveModelsRef.current,tokenData.model];
