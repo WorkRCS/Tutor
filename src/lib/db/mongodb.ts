@@ -248,8 +248,33 @@ export async function recordTutorUsage(record:TutorUsageRecord){
   await collection.updateOne({id:record.id},{$setOnInsert:record},{upsert:true});
 }
 
-export async function recordTutorUsageEvent(event:Omit<TutorUsageRecord,"id"|"occurredAt">&{id?:string;occurredAt?:Date}){
-  await recordTutorUsage({...event,id:event.id??crypto.randomUUID(),occurredAt:event.occurredAt??new Date()});
+export async function recordTutorUsageEvent(event:{
+  id?:string;
+  ownerId:string;
+  source:TutorUsageRecord["source"];
+  provider:TutorUsageRecord["provider"];
+  model:string;
+  status:TutorUsageRecord["status"];
+  inputTokens:number|null;
+  outputTokens:number|null;
+  otherTokens:number|null;
+  totalTokens:number|null;
+  cachedInputTokens:number|null;
+  billableUnits:number|null;
+  billableUnit:TutorUsageRecord["billableUnit"];
+  durationSeconds:number|null;
+  occurredAt?:Date;
+}){
+  const record:TutorUsageRecord={
+    id:event.id??crypto.randomUUID(),ownerId:event.ownerId,source:event.source,
+    provider:event.provider,model:event.model,status:event.status,
+    inputTokens:event.inputTokens,outputTokens:event.outputTokens,
+    otherTokens:event.otherTokens,totalTokens:event.totalTokens,
+    cachedInputTokens:event.cachedInputTokens,billableUnits:event.billableUnits,
+    billableUnit:event.billableUnit,durationSeconds:event.durationSeconds,
+    occurredAt:event.occurredAt??new Date()
+  };
+  await recordTutorUsage(record);
 }
 
 export async function getTutorUsageTotals(ownerId:string,dayStart:Date,weekStart:Date){
