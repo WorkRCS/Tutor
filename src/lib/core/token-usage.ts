@@ -46,7 +46,7 @@ export function readModelTokenUsage(message:{
  const cachedInputTokens=firstCount([usage,providerUsage,inputDetails,promptDetails,response],["cached_tokens","cachedTokens","cache_read","cache_read_input_tokens","cachedContentTokenCount"]);
  const knownSubtotal=[inputTokens,outputTokens,providerOtherTokens].reduce<number>((sum,value)=>sum+(value??0),0);
  const hasKnownCount=inputTokens!==null||outputTokens!==null||providerOtherTokens!==null;
- const totalTokens=providerTotal??(hasKnownCount?knownSubtotal:null);
+ const totalTokens=providerTotal??(inputTokens!==null&&outputTokens!==null?inputTokens+outputTokens+(providerOtherTokens??0):null);
  const otherTokens=providerOtherTokens??(totalTokens!==null&&inputTokens!==null&&outputTokens!==null?Math.max(0,totalTokens-inputTokens-outputTokens):null);
  const any= inputTokens!==null||outputTokens!==null||otherTokens!==null||totalTokens!==null;
  const complete=inputTokens!==null&&outputTokens!==null&&totalTokens!==null;
