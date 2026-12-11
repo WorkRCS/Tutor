@@ -67,7 +67,7 @@ function UsageRow({label,value,limit}:{label:string;value:PeriodTotals;limit:num
  const completeCoverage=value.requests>0&&value.partialRequests===0&&value.unreportedRequests===0&&value.totalTokenReports===value.requests;
  const percent=limit&&limit>0&&value.totalTokenReports>0?percentage(value.totalTokens,limit):null;
  const incompleteSummary=numberFormat.format(value.partialRequests)+" partial · "+numberFormat.format(value.unreportedRequests)+" without counters";
- const totalLabel=value.requests===0?"No provider requests":completeCoverage?tokenCount(value.totalTokens):value.totalTokenReports>0?"Known totals · "+numberFormat.format(value.totalTokenReports)+"/"+numberFormat.format(value.requests)+" attempts":"Provider totals not reported";
+ const totalLabel=value.requests===0?"No provider requests":completeCoverage?tokenCount(value.totalTokens):value.totalTokenReports>0?tokenCount(value.totalTokens)+" known · "+numberFormat.format(value.totalTokenReports)+"/"+numberFormat.format(value.requests)+" attempts":"Provider totals not reported";
  const rowStatus=value.requests===0?"No provider requests":percent!==null?Math.round(percent)+"% of "+tokenCount(limit!) +(completeCoverage?"":" · Incomplete: "+incompleteSummary):completeCoverage?"Server limit not configured":"Incomplete usage: "+incompleteSummary+(limit&&limit>0?"":" · Server limit not configured");
  const inputShare=safeShare(value.inputTokens,value.totalTokens);
  const outputShare=safeShare(value.outputTokens,value.totalTokens);
