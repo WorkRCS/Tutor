@@ -154,6 +154,8 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,thinkingEnable
  const [rightTab,setRightTab]=useState<"editor"|"browser"|"terminal">("editor"),[runnerConnected,setRunnerConnected]=useState(false),[runnerSession,setRunnerSession]=useState(""),[runnerProjectRoot,setRunnerProjectRoot]=useState(""),[runnerBusy,setRunnerBusy]=useState(false),[previewUrl,setPreviewUrl]=useState(""),[runnerLogs,setRunnerLogs]=useState<string[]>([]),[testResults,setTestResults]=useState<LocalTestResult[]>([]),[runnerNotice,setRunnerNotice]=useState("");
  const [activeTaskId,setActiveTaskId]=useState(""),[historyItems,setHistoryItems]=useState<TaskHistoryItem[]>([]),[historyLoading,setHistoryLoading]=useState(false),[deletingTaskId,setDeletingTaskId]=useState("");
  const [sidebarOpen,setSidebarOpen]=useState(false),[settingsOpen,setSettingsOpen]=useState(false);
+  const [permissionMode,setPermissionMode]=useState<"full"|"restricted"|"ask">(()=>{try{const saved=localStorage.getItem("tutorx:permission-mode");return saved==="full"||saved==="ask"?saved:"restricted";}catch{return "restricted";}});
+  useEffect(()=>{try{localStorage.setItem("tutorx:permission-mode",permissionMode);}catch{}},[permissionMode]);
  const [agentWidth,setAgentWidth]=useState(360),[explorerWidth,setExplorerWidth]=useState(220),[dockHeight,setDockHeight]=useState(36);
  const layoutRef=useRef<HTMLDivElement|null>(null);
  const resizingPane=useRef<{pane:"agent"|"explorer";pointerX:number;width:number}|null>(null);
@@ -534,7 +536,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,thinkingEnable
   finally{setRunnerBusy(false);}
  };
  const runAgentPass=async(prompt:string,snapshot:WorkspaceFile[],assistantId:string,filesToAttach:File[]=[],onProgress?:(operations:Operation[],content:string,error?:string)=>void):Promise<{operations:Operation[];content:string;error?:string}>=>{
-  const form=new FormData();form.set("task",prompt);form.set("effort",effort);form.set("workspace",JSON.stringify(snapshot.map(file=>({path:file.path,content:file.content}))));filesToAttach.forEach(file=>form.append("attachments",file));
+  const form=new FormData();form.set("task",prompt);form.set("effort",effort);form.set("permissionMode",permissionMode);form.set("workspace",JSON.stringify(snapshot.map(file=>({path:file.path,content:file.content}))));filesToAttach.forEach(file=>form.append("attachments",file));
   const response=await fetch("/api/code-agent",{method:"POST",body:form});
   if(!response.ok||!response.body){const data=await response.json().catch(()=>({}));throw new Error(String(data.error??"The coding agent could not start."));}
   const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="",taskOperations:Operation[]=[],streamedContent="",streamError="";
@@ -625,32 +627,47 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,thinkingEnable
    // Persist generated writes/folders only after the agent and available repair checks complete. Deletions stay staged for review.
    const handle=root.current;
    if(!handle)throw new Error("Reopen the selected project folder to allow Tutor X to save generated files.");
-   const savedGenerated:Operation[]=[];
-   for(const operation of generatedOperations){
-    const safe=safePath(operation.path);
-    if(!safe||safe!==operation.path)throw new Error("Tutor X refused an unsafe generated path: "+operation.path);
-    if(operation.type==="mkdir"){
-     let directory=handle;
-     for(const part of safe.split("/"))directory=await directory.getDirectoryHandle(part,{create:true});
-     savedGenerated.push({...operation,saved:true});
-    }else if(operation.type==="write"){
-     const parts=safe.split("/"),leaf=parts.pop()!;
-     let directory=handle;
-     for(const part of parts)directory=await directory.getDirectoryHandle(part,{create:true});
-     const target=await directory.getFileHandle(leaf,{create:true});
-     const writer=await target.createWritable();
-     try{await writer.write(operation.content);await writer.close();}
-     catch(error){throw error;}
-     savedGenerated.push({...operation,saved:true});
-     setFiles(current=>current.some(file=>file.path===safe)?current.map(file=>file.path===safe?{...file,content:operation.content,size:new Blob([operation.content]).size}:file):[...current,{path:safe,content:operation.content,size:new Blob([operation.content]).size}].sort((x,y)=>x.path.localeCompare(y.path)));
-     setOpenTabs(current=>current.includes(safe)?current:[...current,safe]);
-     setDirtyPaths(current=>{const next=new Set(current);next.delete(safe);return next;});
+   const savedGenerated:Operation[]=[],savedDeletes:Operation[]=[];
+   if(permissionMode!=="ask"){
+    for(const operation of generatedOperations){
+     const safe=safePath(operation.path);
+     if(!safe||safe!==operation.path)throw new Error("Tutor X refused an unsafe generated path: "+operation.path);
+     if(operation.type==="mkdir"){
+      let directory=handle;
+      for(const part of safe.split("/"))directory=await directory.getDirectoryHandle(part,{create:true});
+      savedGenerated.push({...operation,saved:true});
+     }else if(operation.type==="write"){
+      const parts=safe.split("/"),leaf=parts.pop()!;
+      let directory=handle;
+      for(const part of parts)directory=await directory.getDirectoryHandle(part,{create:true});
+      const target=await directory.getFileHandle(leaf,{create:true});
+      const writer=await target.createWritable();
+      await writer.write(operation.content);await writer.close();
+      savedGenerated.push({...operation,saved:true});
+      setFiles(current=>current.some(file=>file.path===safe)?current.map(file=>file.path===safe?{...file,content:operation.content,size:new Blob([operation.content]).size}:file):[...current,{path:safe,content:operation.content,size:new Blob([operation.content]).size}].sort((x,y)=>x.path.localeCompare(y.path)));
+      setOpenTabs(current=>current.includes(safe)?current:[...current,safe]);
+      setDirtyPaths(current=>{const next=new Set(current);next.delete(safe);return next;});
+     }else if(operation.type==="delete"&&permissionMode==="full"){
+      const parts=safe.split("/"),leaf=parts.pop()!;
+      let directory=handle;
+      for(const part of parts)directory=await directory.getDirectoryHandle(part);
+      await directory.removeEntry(leaf,{recursive:false});
+      savedDeletes.push(operation);
+     }
     }
    }
-   if(savedGenerated.length){
-    allOperations=mergeOps(allOperations,savedGenerated);generatedOperations=savedGenerated;
+   if(savedGenerated.length||savedDeletes.length){
+    allOperations=allOperations.filter(item=>!savedDeletes.some(deleted=>deleted.path===item.path));
+    allOperations=mergeOps(allOperations,savedGenerated);
+    generatedOperations=[...savedGenerated,...generatedOperations.filter(item=>item.type==="delete"&&!savedDeletes.some(deleted=>deleted.path===item.path))];
     currentSnapshot=virtualChanges(initialSnapshot,allOperations);
-    setOps(current=>mergeOps(current,savedGenerated));
+    setOps(current=>mergeOps(current,savedGenerated).filter(item=>!savedDeletes.some(deleted=>deleted.path===item.path)));
+   }
+   if(permissionMode==="ask"){
+    setNotice(generatedOperations.length+" change(s) are ready for your approval. Nothing was written to your selected folder.");
+   }else if(permissionMode==="full"){
+    setNotice(savedGenerated.filter(item=>item.type==="write").length+" file(s) and "+savedDeletes.length+" deletion(s) applied to "+folder+".");
+   }else if(savedGenerated.length){
     setNotice(savedGenerated.filter(item=>item.type==="write").length+" generated file(s) auto-saved to "+folder+"."+(allOperations.some(item=>item.type==="delete")?" File deletions are still waiting for your review.":""));
    }
    if(!finalContent.trim())finalContent="The task completed. Generated file changes were automatically saved to your selected folder.";
@@ -800,7 +817,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,thinkingEnable
      {messages.map(message=><div key={message.id} className={"code-agent-message "+(message.role==="user"?"is-user":"is-agent")}><div className="code-agent-avatar">{message.role==="user"?"You":<Sparkles size={13}/>}</div><div className="code-agent-markdown min-w-0 flex-1 break-words text-xs leading-5">{message.content?<TutorMarkdown content={message.content} isStreaming={busy&&message.role==="assistant"}/>:busy&&message.role==="assistant"?"Working through your project…":""}</div></div>)}
      {steps.length>0&&<div className="code-agent-steps"><button onClick={()=>setExpanded(value=>!value)} className="flex w-full items-center justify-between gap-2 text-left text-xs"><span className="flex items-center gap-2">{busy?<LoaderCircle size={13} className="animate-spin text-violet-300"/>:steps.some(step=>step.status==="error")?<CircleAlert size={13} className="text-rose-300"/>:<CheckCircle2 size={13} className="text-emerald-300"/>}{busy?"Working through the task":steps.some(step=>step.status==="error")?"Task needs attention":"Task activity"}</span><span className="text-[10px] text-[var(--code-muted)]">{steps.filter(step=>step.status==="complete").length}/{steps.length} complete</span>{expanded?<ChevronDown size={13}/>:<ChevronRight size={13}/>}</button>{expanded&&<ol className="mt-3 space-y-2 border-l border-[var(--code-border)] pl-3">{steps.map(step=><li key={step.id} className="text-[11px]"><span className="flex items-center gap-1.5"><span className={step.status==="error"?"text-rose-300":step.status==="complete"?"text-emerald-300":"text-violet-300"}>{step.status==="error"?<CircleAlert size={12}/>:step.status==="complete"?<Check size={12}/>:<LoaderCircle size={12} className="animate-spin"/>}</span><span className={step.status==="active"?"text-[var(--code-text)]":step.status==="error"?"text-rose-200":"text-[var(--code-muted)]"}>{step.kind==="tool"?<TerminalSquare size={12} className="mr-1 inline"/>:step.kind==="thinking"?<BrainCircuit size={12} className="mr-1 inline"/>:step.kind==="searching"?<Globe2 size={12} className="mr-1 inline"/>:<Sparkles size={12} className="mr-1 inline"/>}{step.label}</span><span className="ml-auto text-[9px] text-[var(--code-muted)]">{step.status==="error"?"Failed":step.status==="complete"?"Done":"In progress"}</span></span>{step.detail&&<span className="mt-1 block pl-5 text-[10px] leading-4 text-[var(--code-muted)]">{step.detail}</span>}</li>)}</ol>}</div>}
      {sources.length>0&&<div className="code-agent-sources"><p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--code-muted)]">Web sources</p>{sources.map(source=><a key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.domain} · {source.title}</a>)}</div>}
-     {ops.length>0&&<div className="code-review-card"><div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold">Approval required · Review changes</span><button onClick={()=>setReviewOpen(value=>!value)} className="text-[10px] text-violet-300">{reviewOpen?"Hide":"Preview"}</button></div><p className="mt-1 text-[10px] leading-4 text-[var(--code-muted)]">AI-generated files and folders are saved automatically after a successful task. Only file deletions remain here for your approval.</p><div className="mt-2 flex flex-wrap gap-2 text-[10px] text-[var(--code-muted)]">{Object.entries(summary).map(([kind,count])=><span key={kind}>{count} {kind}</span>)}</div>{reviewOpen&&<div className="mt-2 max-h-44 space-y-1 overflow-y-auto">{ops.map(op=><button type="button" key={op.type+op.path} onClick={()=>{if(op.type==="write"){setOpenTabs(current=>current.includes(op.path)?current:[...current,op.path]);setActivePath(op.path);setEditor(op.content);setEditingFile(false);setMobileTab("editor");}}} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[10px] text-[var(--code-muted)] hover:bg-[var(--code-panel-soft)]">{op.type==="delete"?<Trash2 size={12} className="text-rose-300"/>:op.type==="mkdir"?<FolderPlus size={12}/>:<FileGlyph path={op.path}/>}<span className="min-w-0 flex-1 truncate">{op.path}</span><span className="shrink-0">{(op.type==="write"||op.type==="mkdir")&&op.saved?"saved":op.type}</span></button>)}</div>}{hasPendingApply&&<div className="mt-3 flex gap-2"><button disabled={applying||busy} onClick={()=>void discardStagedChanges()} className="code-secondary-button flex-1">{ops.some(op=>op.type==="delete")?"Keep existing files":"Discard pending changes"}</button><button disabled={applying||busy||!folder} onClick={()=>void apply()} className="code-apply-button flex-1">{applying?<LoaderCircle size={13} className="animate-spin"/>:<Check size={13}/>}{ops.some(op=>op.type==="delete")?"Approve deletion":"Apply remaining changes"}</button></div>}{!hasPendingApply&&<p className="mt-3 text-[10px] text-emerald-400">Generated files and folders saved to your selected project.</p>}</div>}
+     {ops.length>0&&<div className="code-review-card"><div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold">Approval required · Review changes</span><button onClick={()=>setReviewOpen(value=>!value)} className="text-[10px] text-violet-300">{reviewOpen?"Hide":"Preview"}</button></div><p className="mt-1 text-[10px] leading-4 text-[var(--code-muted)]">{permissionMode==="ask"?"Nothing is written until you approve Apply.":permissionMode==="full"?"File changes and file deletions are applied after verification, only inside this selected folder.":"Created and updated files are auto-saved after verification; deletions stay in Changes for review."}</p><div className="mt-2 flex flex-wrap gap-2 text-[10px] text-[var(--code-muted)]">{Object.entries(summary).map(([kind,count])=><span key={kind}>{count} {kind}</span>)}</div>{reviewOpen&&<div className="mt-2 max-h-44 space-y-1 overflow-y-auto">{ops.map(op=><button type="button" key={op.type+op.path} onClick={()=>{if(op.type==="write"){setOpenTabs(current=>current.includes(op.path)?current:[...current,op.path]);setActivePath(op.path);setEditor(op.content);setEditingFile(false);setMobileTab("editor");}}} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[10px] text-[var(--code-muted)] hover:bg-[var(--code-panel-soft)]">{op.type==="delete"?<Trash2 size={12} className="text-rose-300"/>:op.type==="mkdir"?<FolderPlus size={12}/>:<FileGlyph path={op.path}/>}<span className="min-w-0 flex-1 truncate">{op.path}</span><span className="shrink-0">{(op.type==="write"||op.type==="mkdir")&&op.saved?"saved":op.type}</span></button>)}</div>}{hasPendingApply&&<div className="mt-3 flex gap-2"><button disabled={applying||busy} onClick={()=>void discardStagedChanges()} className="code-secondary-button flex-1">{ops.some(op=>op.type==="delete")?"Keep existing files":"Discard pending changes"}</button><button disabled={applying||busy||!folder} onClick={()=>void apply()} className="code-apply-button flex-1">{applying?<LoaderCircle size={13} className="animate-spin"/>:<Check size={13}/>}{ops.some(op=>op.type==="delete")?"Approve deletion":"Apply remaining changes"}</button></div>}{!hasPendingApply&&<p className="mt-3 text-[10px] text-emerald-400">Generated files and folders saved to your selected project.</p>}</div>}
 
     </div>
     <div className="code-composer">
@@ -815,6 +832,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,thinkingEnable
         <button type="button" onClick={()=>uploadRef.current?.click()} disabled={busy} className="code-composer-tool" title="Attach photos and documents" aria-label="Attach files"><Paperclip size={15}/></button>
         <button type="button" onClick={()=>void voiceInput()} disabled={transcribing||busy} className={"code-composer-tool "+(recording?"is-recording":"")} title={recording?"Stop voice input":"Voice input"} aria-label={recording?"Stop voice input":"Voice input"}>{recording?<MicOff size={15}/>:transcribing?<LoaderCircle size={14} className="animate-spin"/>:<Mic size={15}/>}</button>
         <label className="code-composer-effort" title="Reasoning effort"><SlidersHorizontal size={14}/><span>Effort</span><select value={effort} onChange={event=>setEffort(event.target.value as "low"|"medium"|"high")} aria-label="Reasoning effort"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+        <label className="code-composer-effort" title="Project permissions: Full applies file deletions after verification inside the selected folder; Restricted auto-saves writes but stages deletions; Ask waits for your Apply action."><ShieldCheck size={14}/><span>Access</span><select value={permissionMode} onChange={event=>setPermissionMode(event.target.value as "full"|"restricted"|"ask")} aria-label="Project access mode"><option value="restricted">Restricted</option><option value="full">Full</option><option value="ask">Ask</option></select></label>
        </div>
        <button disabled={!task.trim()||busy||!folder||folderPermissionRequired} onClick={()=>void send()} className="code-send-button" aria-label="Send coding task">{busy?<LoaderCircle size={16} className="animate-spin"/>:<ArrowUp size={17}/>}</button>
       </div>
