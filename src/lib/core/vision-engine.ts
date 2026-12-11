@@ -96,13 +96,13 @@ async function analyseScannedPdf(bytes:Buffer,instruction:string,onUsage?:Vision
   const pageCount=Math.min(pdf.numPages,6);
   const analyses:string[]=[];
   for(let pageNumber=1;pageNumber<=pageCount;pageNumber++){
-    const pageImages=await extractImages(pdf,pageNumber,{format:"png"});
+    const pageImages=await extractImages(pdf,pageNumber);
     if(!pageImages.length)continue;
     const largest=[...pageImages].sort((a,b)=>(b.width*b.height)-(a.width*a.height))[0];
-    const normalized=await sharp(Buffer.from(largest.data),{limitInputPixels:20_000_000})
-      .resize(1600,1600,{fit:"inside",withoutEnlargement:true})
-      .jpeg({quality:82})
-      .toBuffer();
+    const normalized=await sharp(Buffer.from(largest.data),{
+      raw:{width:largest.width,height:largest.height,channels:4},
+      limitInputPixels:20_000_000
+    }).resize(1600,1600,{fit:"inside",withoutEnlargement:true}).jpeg({quality:82}).toBuffer();
     const pageInstruction="Analyse this extracted scanned PDF page ("+pageNumber+" of "+pdf.numPages+"). Read all visible text, tables, labels, diagrams and layout. Preserve the page number in your notes. "+instruction;
     const analysis=await analyseImageWithGroq("image/jpeg",normalized,pageInstruction,onUsage);
     analyses.push("Page "+pageNumber+":\n"+analysis);
