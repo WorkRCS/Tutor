@@ -1,5 +1,6 @@
 import "server-only";
 import {ChatGroq} from "@langchain/groq";
+import {ChatGoogle} from "@langchain/google/node";
 import Groq from "groq-sdk";
 import {env} from "@/lib/config/env";
 import type {BaseChatModel} from "@langchain/core/language_models/chat_models";
@@ -7,7 +8,7 @@ import type {BaseChatModel} from "@langchain/core/language_models/chat_models";
 export type TutorEffort="low"|"medium"|"high";
 export type TutorModelCandidate={
   model:BaseChatModel;
-  provider:"Groq";
+  provider:"Groq"|"Gemini";
   modelId:string;
 };
 
@@ -21,7 +22,14 @@ const GROQ_CHAT_FALLBACKS=[
   "minimaxai/minimax-m2.7",
   "meta-models/muse-spark-open"
 ];
+const GEMINI_CHAT_FALLBACKS=[
+  "gemini-3.8-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite"
+];
+type GeminiModelInfo={name?:string;supportedGenerationMethods?:string[]};
 let groqCache:{expiresAt:number;ids:string[]}|null=null;
+let geminiCache:{expiresAt:number;ids:string[]}|null=null;
 
 async function availableGroqModels(apiKey:string):Promise<string[]>{
   if(groqCache&&groqCache.expiresAt>Date.now())return groqCache.ids;
@@ -33,37 +41,84 @@ async function availableGroqModels(apiKey:string):Promise<string[]>{
   }catch{return [];}
 }
 
+async function availableGeminiModels(apiKey:string):Promise<string[]>{
+  if(geminiCache&&geminiCache.expiresAt>Date.now())return geminiCache.ids;
+  try{
+    const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",{
+      headers:{"x-goog-api-key":apiKey},
+      cache:"no-store",
+      signal:AbortSignal.timeout(3500)
+    });
+    if(!response.ok)return [];
+    const data=await response.json() as {models?:GeminiModelInfo[]};
+    const models=(data.models??[])
+      .filter(model=>model.name&&model.supportedGenerationMethods?.includes("generateContent"))
+      .map(model=>String(model.name).replace(/^models\//,""))
+      .filter(model=>/^(?:gemini-)/i.test(model)&&!/(live|embedding|embed|image|tts|transcrib|speech|audio|robotics)/i.test(model));
+    geminiCache={expiresAt:Date.now()+60_000,ids:models};
+    return models;
+  }catch{return [];}
+}
+
 /**
- * Chat, coding and file-analysis requests are intentionally Groq-only.
- * Gemini is reserved for the dedicated Live conversation engine.
- * Model discovery is used to skip unavailable Groq IDs without crossing providers.
+ * Chat, Tutor X and file-analysis use the same LangChain agent with ordered
+ * Groq and Gemini candidates. Model discovery skips unavailable IDs when the
+ * provider catalogue can be reached; curated fallbacks still allow recovery
+ * when catalogue discovery is temporarily unavailable.
  */
 export async function getAIEngineCandidates(thinking:boolean|TutorEffort=true):Promise<TutorModelCandidate[]>{
   const effort:TutorEffort|undefined=typeof thinking==="string"?thinking:thinking?"low":undefined;
-  const apiKey=env.groqApiKey;
-  if(!apiKey)throw new Error("GROQ_API_KEY is required for Tutor chat and Tutor X coding. Gemini is reserved for Live conversations.");
+  const candidates:TutorModelCandidate[]=[];
 
-  const preferred=Array.from(new Set([env.groqModel,...GROQ_CHAT_FALLBACKS].filter(Boolean)));
-  const available=await availableGroqModels(apiKey);
-  const compatible=available.filter(model=>!/(whisper|guard|embedding|speech|tts|audio|transcribe)/i.test(model));
-  const models=compatible.length
-    ?[...preferred.filter(model=>compatible.includes(model)),...compatible.filter(model=>!preferred.includes(model))]
-    :preferred;
-  if(!models.length)throw new Error("No Groq chat models are configured. Set GROQ_MODEL or check GROQ_API_KEY.");
+  if(env.groqApiKey){
+    const preferred=Array.from(new Set([env.groqModel,...GROQ_CHAT_FALLBACKS].filter(Boolean)));
+    const available=await availableGroqModels(env.groqApiKey);
+    const compatible=available.filter(model=>!/(whisper|guard|embedding|speech|tts|audio|transcribe)/i.test(model));
+    const models=compatible.length
+      ?[...preferred.filter(model=>compatible.includes(model)),...compatible.filter(model=>!preferred.includes(model))]
+      :preferred;
 
-  return models.map(model=>{
-    const isQwen=/qwen3/i.test(model);
-    const isGptOss=/gpt-oss/i.test(model);
-    const modelOptions={
-      apiKey,
-      model,
-      temperature:0.35,
-      maxTokens:4096,
-      timeout:30_000,
-      maxRetries:0,
-      ...(isQwen&&effort?{reasoningEffort:effort,reasoningFormat:"hidden" as const}:{}),
-      ...(isGptOss&&effort?{reasoningEffort:effort}:{})
-    };
-    return {model:new ChatGroq(modelOptions),provider:"Groq" as const,modelId:model};
-  });
+    for(const modelId of models){
+      const isQwen=/qwen3/i.test(modelId);
+      const isGptOss=/gpt-oss/i.test(modelId);
+      const modelOptions={
+        apiKey:env.groqApiKey,
+        model:modelId,
+        temperature:0.35,
+        maxTokens:4096,
+        timeout:30_000,
+        maxRetries:0,
+        ...(isQwen&&effort?{reasoningEffort:effort,reasoningFormat:"hidden" as const}:{}),
+        ...(isGptOss&&effort?{reasoningEffort:effort}:{})
+      };
+      candidates.push({model:new ChatGroq(modelOptions),provider:"Groq",modelId});
+    }
+  }
+
+  if(env.geminiApiKey){
+    const preferred=Array.from(new Set([env.geminiChatModel,...GEMINI_CHAT_FALLBACKS].filter(Boolean)));
+    const available=await availableGeminiModels(env.geminiApiKey);
+    const models=available.length
+      ?[...preferred.filter(model=>available.includes(model)),...available.filter(model=>!preferred.includes(model))]
+      :preferred;
+
+    for(const modelId of models){
+      candidates.push({
+        model:new ChatGoogle({
+          apiKey:env.geminiApiKey,
+          model:modelId,
+          temperature:0.35,
+          maxOutputTokens:4096,
+          maxRetries:0
+        }),
+        provider:"Gemini",
+        modelId
+      });
+    }
+  }
+
+  if(!candidates.length){
+    throw new Error("Configure at least one chat provider: GROQ_API_KEY or GEMINI_API_KEY. Tutor can use both for automatic failover.");
+  }
+  return candidates;
 }
