@@ -174,7 +174,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
    try{localStorage.setItem("tutorx:permission-mode",value);}catch{}
    window.dispatchEvent(new Event(PERMISSION_MODE_EVENT));
   },[]);
-  const [agentWidth,setAgentWidth]=useState(360),[explorerWidth,setExplorerWidth]=useState(220),[dockHeight,setDockHeight]=useState(36);
+  const [agentWidth,setAgentWidth]=useState(560),[explorerWidth,setExplorerWidth]=useState(220),[dockHeight,setDockHeight]=useState(36);
  const layoutRef=useRef<HTMLDivElement|null>(null);
  const resizingPane=useRef<{pane:"agent"|"explorer";pointerX:number;width:number}|null>(null);
  const resizingDock=useRef<{pointerY:number;height:number;panelHeight:number}|null>(null);
@@ -273,7 +273,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
     const saved=JSON.parse(localStorage.getItem("tutorx:pane-sizes")||"{}") as {explorer?:unknown;agent?:unknown;editor?:unknown;dockHeight?:unknown};
      if(typeof saved.explorer==="number"&&Number.isFinite(saved.explorer))setExplorerWidth(Math.max(176,Math.min(320,saved.explorer)));
      const savedAgent=saved.agent??saved.editor;
-     if(typeof savedAgent==="number"&&Number.isFinite(savedAgent))setAgentWidth(Math.max(260,Math.min(560,savedAgent)));
+     if(typeof savedAgent==="number"&&Number.isFinite(savedAgent))setAgentWidth(Math.max(420,Math.min(720,savedAgent)));
      if(typeof saved.dockHeight==="number"&&Number.isFinite(saved.dockHeight))setDockHeight(Math.max(24,Math.min(58,saved.dockHeight)));
    }catch{}
   });
@@ -288,7 +288,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
   const movePaneResize=(event:ReactPointerEvent<HTMLDivElement>)=>{
    const active=resizingPane.current;if(!active)return;
    const delta=event.clientX-active.pointerX;
-   if(active.pane==="agent")setAgentWidth(Math.max(260,Math.min(560,active.width+delta)));
+   if(active.pane==="agent")setAgentWidth(Math.max(420,Math.min(720,active.width+delta)));
    else setExplorerWidth(Math.max(176,Math.min(320,active.width+delta)));
   };
   const endPaneResize=()=>{resizingPane.current=null;persistPaneSizes();};
@@ -296,7 +296,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
    const direction=event.key==="ArrowRight"?1:event.key==="ArrowLeft"?-1:0;if(!direction)return;
    event.preventDefault();
    if(pane==="agent"){
-    const next=Math.max(260,Math.min(560,agentWidth+direction*12));
+    const next=Math.max(420,Math.min(720,agentWidth+direction*12));
     setAgentWidth(next);persistPaneSizes(next,explorerWidth);
    }else{
     const next=Math.max(176,Math.min(320,explorerWidth+direction*12));
@@ -824,7 +824,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
      <span className="code-location-copy"><span className="code-location-label">{folderPermissionRequired?"Access needed":activePath?"Project folder · Selected file":"Project folder"}</span><span className="code-location-path">{folder?[folder,activePath].filter(Boolean).join(" / "):restoringSession?"Restoring saved folder…":"Choose a device folder"}</span></span>
      <ChevronDown size={14}/>
     </button>
-    <button type="button" onClick={()=>{const next=!previewPaneOpen;setPreviewPaneOpen(next);if(next){setRightTab("browser");setMobileTab("editor");}else setMobileTab("agent");}} className="code-preview-trigger" title={previewPaneOpen?"Hide the Explorer, Editor and Preview workspace":"Show the Explorer, Editor and Preview workspace"} aria-label={previewPaneOpen?"Hide Preview workspace":"Open Preview workspace"} aria-pressed={previewPaneOpen}><Eye size={15}/><span>Preview</span></button>
+    <button type="button" onClick={()=>{const next=!previewPaneOpen;setPreviewPaneOpen(next);if(next){setRightTab("browser");setMobileTab("editor");}else setMobileTab("agent");}} className="code-preview-trigger" title={previewPaneOpen?"Hide the right-side workspace":"Open the right-side workspace"} aria-label={previewPaneOpen?"Hide right-side view":"Open right-side view"} aria-pressed={previewPaneOpen}><Eye size={15}/><span>View</span></button>
     <button type="button" onClick={onToggleTheme} className="code-theme-toggle" title={theme==="dark"?"Switch to light appearance":"Switch to dark appearance"} aria-label="Toggle appearance" aria-pressed={theme==="dark"}>{theme==="dark"?<Sun size={16}/>:<Moon size={16}/>}</button>
    </div>
   </header>
