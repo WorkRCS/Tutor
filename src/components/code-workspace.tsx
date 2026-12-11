@@ -201,14 +201,24 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,thinkingEnable
   }
   setNotice(ops.some(op=>(op.type==="write"||op.type==="mkdir")&&op.saved)?"Pending changes were discarded. Previously auto-saved files and folders remain in your project.":"Unapproved staged changes were discarded. Nothing was written to your folder.");
  };
- const loadTaskHistory=async(id:string)=>{
+ const syncTaskUrl=(id:string|null,replace=false)=>{
+   if(typeof window==="undefined")return;
+   const url=new URL(window.location.href);
+   url.searchParams.set("mode","code");
+   if(id)url.searchParams.set("task",id);else url.searchParams.delete("task");
+   const relative=url.pathname+url.search+url.hash;
+   if(relative===window.location.pathname+window.location.search+window.location.hash)return;
+   const state={...(window.history.state??{}),tutorXTaskId:id,workspaceMode:"code"};
+   if(replace)window.history.replaceState(state,"",relative);else window.history.pushState(state,"",relative);
+  };
+  const loadTaskHistory=async(id:string)=>{
   setHistoryLoading(true);
   try{
    const response=await fetch("/api/code-tasks/"+encodeURIComponent(id),{cache:"no-store"});const data=await response.json();
    if(!response.ok)throw new Error(data.error??"Task history could not be loaded.");
    const snapshot=Array.isArray(data.snapshot)?data.snapshot as WorkspaceFile[]:[];
    const savedOps=Array.isArray(data.operations)?data.operations as Operation[]:[];
-   setActiveTaskId(String(data.id??id));setFolder(String(data.projectRoot??""));root.current=null;
+   setActiveTaskId(String(data.id??id));syncTaskUrl(String(data.id??id));setFolder(String(data.projectRoot??""));root.current=null;
    setFiles(virtualChanges(snapshot,savedOps));setOps(savedOps);setMessages(Array.isArray(data.messages)?data.messages:[]);
    changeSteps(Array.isArray(data.steps)?data.steps:[]);setTestResults(Array.isArray(data.testResults)?data.testResults:[]);
    const writePaths=savedOps.filter((op:Operation)=>op.type==="write").map((op:Operation)=>op.path);setOpenTabs(writePaths);setActivePath(writePaths[0]??snapshot[0]?.path??"");setEditingFile(false);setDirtyPaths(new Set());
@@ -295,11 +305,11 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,thinkingEnable
   });
  },[]);
  const startNewTask=()=>{
-  setMessages([]);changeSteps([]);setSources([]);setTask("");setActiveTaskId("");setTestResults([]);
+  syncTaskUrl(null);setMessages([]);changeSteps([]);setSources([]);setTask("");setActiveTaskId("");setTestResults([]);
   setNotice("New task started. Your selected folder, files and editor tabs are unchanged.");
   setSideTab("files");setRightTab("editor");setMobileTab("agent");
  };
- useEffect(()=>{void refreshTaskHistory();},[]);
+ useEffect(()=>{void refreshTaskHistory();const taskId=new URLSearchParams(window.location.search).get("task");if(taskId)void loadTaskHistory(taskId);},[]);
  useEffect(()=>{const input=taskInputRef.current;if(!input)return;input.style.height="auto";const maxHeight=176;input.style.height=Math.min(input.scrollHeight,maxHeight)+"px";input.style.overflowY=input.scrollHeight>maxHeight?"auto":"hidden";},[task]);
  const changedPaths=useMemo(()=>new Set(ops.map(op=>op.path)),[ops]);
  const summary=useMemo(()=>ops.reduce((acc,op)=>{acc[op.type]=(acc[op.type]??0)+1;return acc;},{} as Record<string,number>),[ops]);
@@ -580,7 +590,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,thinkingEnable
   setBusy(true);setNotice("");setSources([]);
   const userId=crypto.randomUUID(),assistantId=crypto.randomUUID(),taskId=crypto.randomUUID(),initialSnapshot=virtualChanges(files,ops);
   const userMessage:AgentMessage={id:userId,role:"user",content:prompt};
-  setActiveTaskId(taskId);
+  setActiveTaskId(taskId);syncTaskUrl(taskId);
   setMessages(current=>[...current,userMessage,{id:assistantId,role:"assistant",content:""}]);
   setTask("");changeSteps([{id:crypto.randomUUID(),label:"Preparing workspace context",detail:files.length+" files · "+folder,kind:"preparing",status:"active"}]);setExpanded(true);
   let currentSnapshot=initialSnapshot,allOperations:Operation[]=[...ops],generatedOperations:Operation[]=[],finalContent="",finalTestResults:LocalTestResult[]=[...testResults];
