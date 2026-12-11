@@ -47,7 +47,7 @@ export default function TutorWorkspaceSidebar({mode,expanded,items,selectedId,on
   <aside className="workspace-sidebar" data-expanded={expanded} data-mode={mode} aria-label={mode==="chat"?"Tutor conversation sidebar":"Tutor X task sidebar"}>
    <div className="workspace-sidebar-top">
     <div className="workspace-sidebar-mode">
-     <button ref={modeTriggerRef} type="button" onClick={()=>setModeMenuOpen(value=>!value)} aria-expanded={modeMenuOpen} aria-controls="workspace-mode-menu" aria-haspopup="menu" className="workspace-sidebar-brand aria-label="Choose workspace" title="Choose workspace">
+     <button ref={modeTriggerRef} type="button" onClick={()=>setModeMenuOpen(value=>!value)} aria-expanded={modeMenuOpen} aria-controls="workspace-mode-menu" aria-haspopup="menu" className="workspace-sidebar-brand" aria-label="Choose workspace" title="Choose workspace">
       <span className="workspace-sidebar-mark">T</span>
       {expanded&&<><span className="workspace-sidebar-brand-label">{mode==="chat"?"Tutor":"Tutor X"}</span><ChevronDown size={14}/></>}
      </button>
