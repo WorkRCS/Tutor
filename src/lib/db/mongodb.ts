@@ -26,7 +26,7 @@ export interface TutorUsageRecord extends Document {
   source:"chat"|"code"|"live";
   provider:"Groq"|"Gemini";
   model:string;
-  status:"reported"|"unreported";
+  status:"reported"|"partial"|"unreported";
   inputTokens:number|null;
   outputTokens:number|null;
   otherTokens:number|null;
@@ -39,6 +39,7 @@ export type TutorUsageTotals={
   otherTokens:number;
   totalTokens:number;
   reportedRequests:number;
+  partialRequests:number;
   unreportedRequests:number;
   requests:number;
 };
@@ -241,26 +242,30 @@ export async function getTutorUsageTotals(ownerId:string,dayStart:Date,weekStart
   const rows=await collection.aggregate<{
     _id:"daily"|"weekly";
     inputTokens:number;outputTokens:number;otherTokens:number;totalTokens:number;
-    reportedRequests:number;unreportedRequests:number;requests:number;
+    reportedRequests:number;partialRequests:number;unreportedRequests:number;requests:number;
   }>([
     {$match:{ownerId,occurredAt:{$gte:weekStart}}},
     {$group:{
       _id:{$cond:[{$gte:["$occurredAt",dayStart]},"daily","weekly"]},
-      inputTokens:{$sum:{$cond:[{$eq:["$status","reported"]},{$ifNull:["$inputTokens",0]},0]}},
-      outputTokens:{$sum:{$cond:[{$eq:["$status","reported"]},{$ifNull:["$outputTokens",0]},0]}},
-      otherTokens:{$sum:{$cond:[{$eq:["$status","reported"]},{$ifNull:["$otherTokens",0]},0]}},
-      totalTokens:{$sum:{$cond:[{$eq:["$status","reported"]},{$ifNull:["$totalTokens",0]},0]}},
+      // Sum every counter the provider actually returned. A missing output
+      // counter must not discard a known input count or total token count.
+      inputTokens:{$sum:{$ifNull:["$inputTokens",0]}},
+      outputTokens:{$sum:{$ifNull:["$outputTokens",0]}},
+      otherTokens:{$sum:{$ifNull:["$otherTokens",0]}},
+      totalTokens:{$sum:{$ifNull:["$totalTokens",0]}},
       reportedRequests:{$sum:{$cond:[{$eq:["$status","reported"]},1,0]}},
+      partialRequests:{$sum:{$cond:[{$eq:["$status","partial"]},1,0]}},
       unreportedRequests:{$sum:{$cond:[{$eq:["$status","unreported"]},1,0]}},
       requests:{$sum:1}
     }}
   ]).toArray();
-  const empty=():TutorUsageTotals=>({inputTokens:0,outputTokens:0,otherTokens:0,totalTokens:0,reportedRequests:0,unreportedRequests:0,requests:0});
+  const empty=():TutorUsageTotals=>({inputTokens:0,outputTokens:0,otherTokens:0,totalTokens:0,reportedRequests:0,partialRequests:0,unreportedRequests:0,requests:0});
   const daily=empty(),weekly=empty();
   for(const row of rows){
     const target=row._id==="daily"?daily:weekly;
     target.inputTokens=row.inputTokens;target.outputTokens=row.outputTokens;target.otherTokens=row.otherTokens;target.totalTokens=row.totalTokens;
-    target.reportedRequests=row.reportedRequests;target.unreportedRequests=row.unreportedRequests;target.requests=row.requests;
+    target.reportedRequests=row.reportedRequests;target.partialRequests=row.partialRequests;
+    target.unreportedRequests=row.unreportedRequests;target.requests=row.requests;
   }
   return {daily,weekly};
 }
