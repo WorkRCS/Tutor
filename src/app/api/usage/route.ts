@@ -1,6 +1,6 @@
 import {NextResponse} from "next/server";
 import {getTutorBrowserScope} from "@/lib/server/user-scope";
-import {getTutorUsageTotals,recordTutorUsageEvent} from "@/lib/db/mongodb";
+import {getTutorUsageModelSummary,getTutorUsageTotals,recordTutorUsageEvent} from "@/lib/db/mongodb";
 export const runtime="nodejs";
 
 function positiveLimit(value:string|undefined):number|null{
@@ -28,7 +28,7 @@ export async function GET(request:Request){
   const parsedOffset=Number(params.get("offsetMinutes")??0);
   const offsetMinutes=Number.isFinite(parsedOffset)?Math.max(-840,Math.min(840,Math.trunc(parsedOffset))):0;
   const now=new Date(),periods=periodStarts(now,offsetMinutes);
-  const totals=await getTutorUsageTotals(ownerId,periods.dayStart,periods.weekStart);
+  const [totals,modelRouting]=await Promise.all([getTutorUsageTotals(ownerId,periods.dayStart,periods.weekStart),getTutorUsageModelSummary(ownerId,periods.weekStart)]);
   return NextResponse.json({
    scope:"browser",
    timezoneOffsetMinutes:offsetMinutes,
@@ -38,6 +38,7 @@ export async function GET(request:Request){
     dailyTokens:positiveLimit(process.env.TUTOR_DAILY_TOKEN_LIMIT),
     weeklyTokens:positiveLimit(process.env.TUTOR_WEEKLY_TOKEN_LIMIT)
    },
+   modelRouting:modelRouting.map(item=>({...item,latestAt:item.latestAt.toISOString()})),
    ...totals
   },{headers:{"Cache-Control":"no-store"}});
  }catch(error){
