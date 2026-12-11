@@ -6,7 +6,7 @@ import Image from "next/image";
 import {AudioLines,BrainCircuit,Check,FileText,Globe2,Mic,MicOff,MonitorUp,Paperclip,Phone,PhoneOff,ShieldCheck,X} from "lucide-react";
 import type {ChatAttachment,ChatRole,ChatSource} from "@/lib/types";
 
-type Props={incognito:boolean;webSearchEnabled?:boolean;thinkingEnabled?:boolean;onClose:()=>void;onHistorySaved?:()=>void};
+type Props={conversationId?:string;incognito:boolean;webSearchEnabled?:boolean;thinkingEnabled?:boolean;onClose:()=>void;onHistorySaved?:()=>void};
 type LiveServerMessage={
   setupComplete?:unknown;
   error?:{message?:string;code?:number};
@@ -199,7 +199,7 @@ function readBlobBase64(blob:Blob):Promise<string>{
   });
 }
 
-export default function LiveVoice({incognito,webSearchEnabled=false,thinkingEnabled=false,onClose,onHistorySaved}:Props){
+export default function LiveVoice({conversationId,incognito,webSearchEnabled=false,thinkingEnabled=false,onClose,onHistorySaved}:Props){
   const [liveWebSearch,setLiveWebSearch]=useState(webSearchEnabled);
   const [liveThinking,setLiveThinking]=useState(thinkingEnabled);
   const [webSources,setWebSources]=useState<ChatSource[]>([]);
@@ -228,7 +228,8 @@ export default function LiveVoice({incognito,webSearchEnabled=false,thinkingEnab
   useEffect(()=>{onCloseRef.current=onClose;},[onClose]);
   useEffect(()=>{onHistorySavedRef.current=onHistorySaved;},[onHistorySaved]);
 
-  const conversationIdRef=useRef<string>(crypto.randomUUID());
+  const conversationIdRef=useRef<string>(conversationId||crypto.randomUUID());
+  useEffect(()=>{if(conversationId)conversationIdRef.current=conversationId;},[conversationId]);
   const sessionRef=useRef<LiveSession|null>(null);
   const connectionGenerationRef=useRef(0);
   const socketSerialRef=useRef(0);
