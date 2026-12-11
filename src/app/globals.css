@@ -3343,19 +3343,24 @@ html[data-theme="light"] .live-voice-surface[data-live-activity="assistant-speak
   color:var(--ui-text);
 }
 .live-voice-surface::before{display:none!important;content:none!important}
+@property --live-spectrum-angle{
+  syntax:"<angle>";
+  inherits:false;
+  initial-value:0deg;
+}
+@keyframes live-spectrum-edge{to{--live-spectrum-angle:360deg}}
 .live-voice-surface::after{
   inset:0;
   z-index:40;
   padding:1.7px;
   border-radius:inherit;
-  background:conic-gradient(from 0deg,#73c9ed 0deg,#a79af4 92deg,#e9add4 185deg,#8edac5 274deg,#73c9ed 360deg);
+  background:conic-gradient(from var(--live-spectrum-angle),#73c9ed 0deg,#a79af4 92deg,#e9add4 185deg,#8edac5 274deg,#73c9ed 360deg);
   -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
   -webkit-mask-composite:xor;
   mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
   mask-composite:exclude;
   opacity:.38;
-  animation:live-spectrum-turn 18s linear infinite;
-  transform-origin:center;
+  animation:live-spectrum-edge 18s linear infinite;
   filter:none;
 }
 .live-voice-surface[data-live-activity="user-speaking"]::after{
