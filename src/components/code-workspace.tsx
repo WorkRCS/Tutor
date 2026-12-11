@@ -79,11 +79,33 @@ function EditorSurface({path,content,editing,onChange}:{path:string;content:stri
  </div>;
 }
 function WorkspaceAttachment({file,onRemove}:{file:File;onRemove:()=>void}){
- const [preview]=useState(()=>file.type.startsWith("image/")?URL.createObjectURL(file):"");
- useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview);},[preview]);
+ const [preview,setPreview]=useState("");
+ const [textSample,setTextSample]=useState("");
+ useEffect(()=>{
+  const visual=file.type.startsWith("image/")||file.type==="application/pdf"||file.type.startsWith("video/")||file.type.startsWith("audio/");
+  if(visual){
+   const url=URL.createObjectURL(file);setPreview(url);
+   return()=>URL.revokeObjectURL(url);
+  }
+  if(file.type.startsWith("text/")||/\.(?:md|mdx|json|csv|xml|html|css|js|jsx|ts|tsx|py|log)$/i.test(file.name)){
+   let active=true;
+   void file.text().then(value=>{if(active)setTextSample(value.slice(0,180));}).catch(()=>{if(active)setTextSample("Text preview unavailable.");});
+   return()=>{active=false;};
+  }
+  return;
+ },[file]);
+ const previewNode=file.type.startsWith("image/")&&preview
+  ?<Image src={preview} alt={file.name} width={58} height={48} unoptimized className="code-upload-thumb"/>
+  :file.type==="application/pdf"&&preview
+   ?<iframe src={preview+"#toolbar=0&navpanes=0&view=FitH"} title={"PDF preview: "+file.name} className="code-upload-document-preview"/>
+   :file.type.startsWith("video/")&&preview
+    ?<video src={preview} className="code-upload-media-preview" muted playsInline/>
+    :file.type.startsWith("audio/")&&preview
+     ?<span className="code-upload-fileicon"><Mic size={20}/></span>
+     :<span className="code-upload-fileicon"><FileGlyph path={file.name}/></span>;
  return <div className="code-upload-preview">
-  {preview?<Image src={preview} alt={file.name} width={48} height={48} unoptimized className="code-upload-thumb"/>:<span className="code-upload-fileicon"><FileGlyph path={file.name}/></span>}
-  <span className="min-w-0 flex-1"><span className="block truncate text-[11px] font-medium">{file.name}</span><span className="mt-0.5 block text-[10px] text-[var(--code-muted)]">{sizeText(file.size)} · Ready to attach</span></span>
+  {previewNode}
+  <span className="min-w-0 flex-1"><span className="block truncate text-[11px] font-medium">{file.name}</span><span className="mt-0.5 block text-[10px] text-[var(--code-muted)]">{sizeText(file.size)} · {file.type||"Unknown file type"}</span>{textSample&&<span className="code-upload-text-sample">{textSample.replace(/\s+/g," ")}</span>}</span>
   <button type="button" onClick={onRemove} aria-label={"Remove "+file.name} className="code-small-icon"><X size={13}/></button>
  </div>;
 }
@@ -163,7 +185,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onChangeTheme}
  const [busy,setBusy]=useState(false),[scanning,setScanning]=useState(false),[applying,setApplying]=useState(false),[recording,setRecording]=useState(false),[transcribing,setTranscribing]=useState(false),[notice,setNotice]=useState("");
  const [expanded,setExpanded]=useState(true),[reviewOpen,setReviewOpen]=useState(true),[sideTab,setSideTab]=useState<"files"|"changes"|"history">("files"),[mobileTab,setMobileTab]=useState<"files"|"editor"|"agent">("agent");
  const [rightTab,setRightTab]=useState<"editor"|"browser"|"terminal">("browser"),[runnerConnected,setRunnerConnected]=useState(false),[runnerSession,setRunnerSession]=useState(""),[runnerProjectRoot,setRunnerProjectRoot]=useState(""),[runnerBusy,setRunnerBusy]=useState(false),[previewUrl,setPreviewUrl]=useState(""),[runnerLogs,setRunnerLogs]=useState<string[]>([]),[testResults,setTestResults]=useState<LocalTestResult[]>([]),[runnerNotice,setRunnerNotice]=useState("");
- const [activeTaskId,setActiveTaskId]=useState(""),[historyItems,setHistoryItems]=useState<TaskHistoryItem[]>([]),[historyLoading,setHistoryLoading]=useState(false),[deletingTaskId,setDeletingTaskId]=useState("");
+ const [activeTaskId,setActiveTaskId]=useState(""),[activeTaskTitle,setActiveTaskTitle]=useState(""),[historyItems,setHistoryItems]=useState<TaskHistoryItem[]>([]),[historyLoading,setHistoryLoading]=useState(false),[deletingTaskId,setDeletingTaskId]=useState("");
  const [sidebarOpen,setSidebarOpen]=useState(false),[settingsOpen,setSettingsOpen]=useState(false),[previewPaneOpen,setPreviewPaneOpen]=useState(false);
  const [,startHistoryTransition]=useTransition();
  const historyRequestIdRef=useRef(0),historyAbortRef=useRef<AbortController|null>(null);
@@ -235,9 +257,9 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onChangeTheme}
     const writePaths=savedOps.filter((op:Operation)=>op.type==="write").map((op:Operation)=>op.path);
     const first=savedOps.find((op:Operation)=>op.type==="write");
     const fallback=snapshot.find(file=>file.path===(first?.path??""));
-    syncTaskUrl(String(data.id??id));root.current=null;
+    syncTaskUrl(String(data.id??id),true);root.current=null;
     startHistoryTransition(()=>{
-     setActiveTaskId(String(data.id??id));setFolder("");
+     setActiveTaskId(String(data.id??id));setActiveTaskTitle(String(data.title??"Saved task"));setFolder("");
      setFiles(virtualChanges(snapshot,savedOps));setOps(savedOps);
      setMessages(Array.isArray(data.messages)?data.messages:[]);
      changeSteps(Array.isArray(data.steps)?data.steps:[]);setTestResults(Array.isArray(data.testResults)?data.testResults:[]);
@@ -329,7 +351,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onChangeTheme}
   });
  },[]);
  const startNewTask=()=>{
-  historyRequestIdRef.current+=1;historyAbortRef.current?.abort();setHistoryLoading(false);syncTaskUrl(null);setMessages([]);changeSteps([]);setSources([]);setTask("");setActiveTaskId("");setTestResults([]);
+  historyRequestIdRef.current+=1;historyAbortRef.current?.abort();setHistoryLoading(false);syncTaskUrl(null);setMessages([]);changeSteps([]);setSources([]);setTask("");setActiveTaskId("");setActiveTaskTitle("");setTestResults([]);
   setNotice("New task started. Your selected folder, files and editor tabs are unchanged.");
   setSideTab("files");setRightTab("browser");setMobileTab("agent");setPreviewPaneOpen(false);
  };
@@ -344,6 +366,18 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onChangeTheme}
    return()=>{active=false;};
    // The history loader is a one-time URL bootstrap; later selection is event-driven.
   },[]);
+ useEffect(()=>{
+  const handlePopState=()=>{
+   const id=new URLSearchParams(window.location.search).get("task");
+   if(id){if(id!==activeTaskId)void loadTaskHistory(id);return;}
+   if(activeTaskId){
+    historyRequestIdRef.current+=1;historyAbortRef.current?.abort();
+    setActiveTaskId("");setActiveTaskTitle("");setMessages([]);changeSteps([]);setSources([]);setTestResults([]);
+   }
+  };
+  window.addEventListener("popstate",handlePopState);
+  return()=>window.removeEventListener("popstate",handlePopState);
+ },[activeTaskId]);
  useEffect(()=>{const input=taskInputRef.current;if(!input)return;input.style.height="auto";const maxHeight=176;input.style.height=Math.min(input.scrollHeight,maxHeight)+"px";input.style.overflowY=input.scrollHeight>maxHeight?"auto":"hidden";},[task]);
  const changedPaths=useMemo(()=>new Set(ops.map(op=>op.path)),[ops]);
  const summary=useMemo(()=>ops.reduce((acc,op)=>{acc[op.type]=(acc[op.type]??0)+1;return acc;},{} as Record<string,number>),[ops]);
@@ -402,7 +436,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onChangeTheme}
   try{
    const picker=(window as unknown as {showDirectoryPicker?:(options:{mode:"readwrite"})=>Promise<DirectoryLike>}).showDirectoryPicker;
    if(!picker){setNotice("Folder read/write needs Chrome or Edge with File System Access support. Individual files can still be attached.");return;}
-   const handle=await picker({mode:"readwrite"});root.current=handle;setFolderPermissionRequired(false);setFolder(handle.name);setCollapsedFolders(new Set());setOps([]);setFiles([]);setMessages([]);setActivePath("");setEditor("");setOpenTabs([]);setEditingFile(false);setDirtyPaths(new Set());await scan(handle);
+   const handle=await picker({mode:"readwrite"});root.current=handle;syncTaskUrl(null,true);setActiveTaskId("");setActiveTaskTitle("");changeSteps([]);setSources([]);setTask("");setTestResults([]);setFolderPermissionRequired(false);setFolder(handle.name);setCollapsedFolders(new Set());setOps([]);setFiles([]);setMessages([]);setActivePath("");setEditor("");setOpenTabs([]);setEditingFile(false);setDirtyPaths(new Set());await scan(handle);
   }catch(error){if(error instanceof Error&&error.name==="AbortError")return;setNotice(error instanceof Error?error.message:"Folder access was not granted.");}
  },[scan]);
  const restoreFolderAccess=useCallback(async()=>{
@@ -604,7 +638,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onChangeTheme}
   setBusy(true);setNotice("");setSources([]);
   const userId=crypto.randomUUID(),assistantId=crypto.randomUUID(),taskId=crypto.randomUUID(),initialSnapshot=virtualChanges(files,ops);
   const userMessage:AgentMessage={id:userId,role:"user",content:prompt};
-  setActiveTaskId(taskId);syncTaskUrl(taskId);
+  setActiveTaskId(taskId);setActiveTaskTitle(prompt.slice(0,120));syncTaskUrl(taskId);
   setMessages(current=>[...current,userMessage,{id:assistantId,role:"assistant",content:""}]);
   setTask("");changeSteps([{id:crypto.randomUUID(),label:"Preparing workspace context",detail:files.length+" files · "+folder,kind:"preparing",status:"active"}]);setExpanded(true);
   let currentSnapshot=initialSnapshot,allOperations:Operation[]=[...ops],generatedOperations:Operation[]=[],finalContent="",finalTestResults:LocalTestResult[]=[...testResults];
