@@ -242,7 +242,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
   });
   return()=>{active=false;};
  },[]);
- const persistPaneSizes=()=>{try{localStorage.setItem("tutorx:pane-sizes",JSON.stringify({explorer:explorerWidth,agent:agentWidth,dockHeight}));}catch{}};
+ const persistPaneSizes=(nextExplorer=explorerWidth,nextAgent=agentWidth,nextDock=dockHeight)=>{try{localStorage.setItem("tutorx:pane-sizes",JSON.stringify({explorer:nextExplorer,agent:nextAgent,dockHeight:nextDock}));}catch{}};
  const beginPaneResize=(pane:"explorer"|"agent",event:ReactPointerEvent<HTMLDivElement>)=>{
   if(!window.matchMedia("(min-width: 1024px)").matches)return;
   event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);
@@ -258,9 +258,13 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
  const onPaneResizeKey=(pane:"explorer"|"agent",event:ReactKeyboardEvent<HTMLDivElement>)=>{
   const direction=event.key==="ArrowRight"?1:event.key==="ArrowLeft"?-1:0;if(!direction)return;
   event.preventDefault();
-  if(pane==="explorer")setExplorerWidth(value=>Math.max(176,Math.min(320,value+direction*12)));
-  else setAgentWidth(value=>Math.max(320,Math.min(620,value-direction*12)));
-  persistPaneSizes();
+  if(pane==="explorer"){
+   const next=Math.max(176,Math.min(320,explorerWidth+direction*12));
+   setExplorerWidth(next);persistPaneSizes(next,agentWidth);
+  }else{
+   const next=Math.max(320,Math.min(620,agentWidth-direction*12));
+   setAgentWidth(next);persistPaneSizes(explorerWidth,next);
+  }
  };
  const beginDockResize=(event:ReactPointerEvent<HTMLDivElement>)=>{
   const panel=event.currentTarget.parentElement;
