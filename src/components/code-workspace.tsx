@@ -154,8 +154,15 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,thinkingEnable
  const [rightTab,setRightTab]=useState<"editor"|"browser"|"terminal">("editor"),[runnerConnected,setRunnerConnected]=useState(false),[runnerSession,setRunnerSession]=useState(""),[runnerProjectRoot,setRunnerProjectRoot]=useState(""),[runnerBusy,setRunnerBusy]=useState(false),[previewUrl,setPreviewUrl]=useState(""),[runnerLogs,setRunnerLogs]=useState<string[]>([]),[testResults,setTestResults]=useState<LocalTestResult[]>([]),[runnerNotice,setRunnerNotice]=useState("");
  const [activeTaskId,setActiveTaskId]=useState(""),[historyItems,setHistoryItems]=useState<TaskHistoryItem[]>([]),[historyLoading,setHistoryLoading]=useState(false),[deletingTaskId,setDeletingTaskId]=useState("");
  const [sidebarOpen,setSidebarOpen]=useState(false),[settingsOpen,setSettingsOpen]=useState(false);
-  const [permissionMode,setPermissionMode]=useState<"full"|"restricted"|"ask">(()=>{try{const saved=localStorage.getItem("tutorx:permission-mode");return saved==="full"||saved==="ask"?saved:"restricted";}catch{return "restricted";}});
-  useEffect(()=>{try{localStorage.setItem("tutorx:permission-mode",permissionMode);}catch{}},[permissionMode]);
+  const [permissionMode,setPermissionMode]=useState<"full"|"restricted"|"ask">("restricted"),[permissionReady,setPermissionReady]=useState(false);
+  useEffect(()=>{
+   try{
+    const saved=localStorage.getItem("tutorx:permission-mode");
+    if(saved==="full"||saved==="restricted"||saved==="ask")setPermissionMode(saved);
+   }catch{}
+   setPermissionReady(true);
+  },[]);
+  useEffect(()=>{if(permissionReady){try{localStorage.setItem("tutorx:permission-mode",permissionMode);}catch{}}},[permissionMode,permissionReady]);
  const [agentWidth,setAgentWidth]=useState(360),[explorerWidth,setExplorerWidth]=useState(220),[dockHeight,setDockHeight]=useState(36);
  const layoutRef=useRef<HTMLDivElement|null>(null);
  const resizingPane=useRef<{pane:"agent"|"explorer";pointerX:number;width:number}|null>(null);
