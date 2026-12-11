@@ -4950,3 +4950,73 @@ html[data-theme="light"] .tutor-message-assistant .tutor-assistant-card{
   background:transparent!important;
   box-shadow:none!important;
 }
+
+
+/* Tutor X composer: quiet focus, fixed control geometry and a stable project row. */
+.code-workspace .code-agent-panel .code-composer-shell{
+  box-sizing:border-box;
+  border:1px solid var(--code-border)!important;
+  box-shadow:none!important;
+  transition:border-color 150ms ease,background-color 150ms ease!important;
+}
+.code-workspace .code-agent-panel .code-composer-shell:focus-within{
+  border-color:color-mix(in srgb,var(--code-accent) 30%,var(--code-border))!important;
+  background:var(--code-bg)!important;
+  box-shadow:none!important;
+  outline:none!important;
+}
+.code-workspace .code-agent-panel .code-task-input:focus,
+.code-workspace .code-agent-panel .code-task-input:focus-visible{
+  outline:none!important;border:0!important;box-shadow:none!important;
+}
+.code-workspace .code-agent-panel .code-composer-controls{
+  display:flex!important;flex-wrap:nowrap!important;align-items:center!important;min-width:0;
+  overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;
+}
+.code-workspace .code-agent-panel .code-composer-controls::-webkit-scrollbar{display:none}
+.code-workspace .code-agent-panel .code-composer-controls>*{flex:0 0 auto}
+.code-workspace .code-agent-panel .code-composer-effort{
+  box-sizing:border-box;height:36px;min-height:36px;flex:0 0 auto;gap:6px;padding-inline:9px;white-space:nowrap;
+}
+.code-workspace .code-agent-panel .code-composer-effort--reasoning{min-width:122px}
+.code-workspace .code-agent-panel .code-composer-effort--access{min-width:137px}
+.code-workspace .code-agent-panel .code-composer-effort select{
+  height:28px;min-height:28px;flex:0 0 auto;border:0;border-radius:6px;background:transparent;
+  padding:0 3px;color:var(--code-text);outline:none;font-size:10px;font-weight:600;
+}
+.code-workspace .code-agent-panel .code-composer-effort--reasoning select{width:54px}
+.code-workspace .code-agent-panel .code-composer-effort--access select{width:77px}
+.code-workspace .code-agent-panel .code-composer-effort select:focus-visible{
+  outline:1px solid color-mix(in srgb,var(--code-accent) 65%,var(--code-border));outline-offset:1px;
+}
+.code-workspace .code-agent-panel .code-composer-effort option{background:var(--code-panel);color:var(--code-text)}
+.code-workspace .code-agent-panel .code-project-location{
+  display:grid!important;grid-template-columns:14px auto minmax(0,1fr) auto;align-items:center;gap:8px;
+  width:100%;min-height:36px;height:36px;box-sizing:border-box;margin:0 0 8px!important;
+  padding:0 2px 7px!important;border-bottom:1px solid var(--code-border)!important;overflow:hidden;
+}
+.code-workspace .code-agent-panel .code-project-location code{
+  display:block;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;line-height:1.4;
+}
+.code-workspace .code-agent-panel .code-project-location-label{white-space:nowrap;font-size:8px;line-height:1}
+.code-workspace .code-agent-panel .code-project-location-state{
+  min-width:78px;box-sizing:border-box;justify-self:end;text-align:center;white-space:nowrap;font-size:8px;
+}
+.code-workspace .code-agent-panel .code-project-location.is-empty code,
+.code-workspace .code-agent-panel .code-project-location.is-empty .code-project-location-state{color:var(--code-muted)}
+html[data-theme="light"] .code-workspace .code-agent-panel .code-composer-shell{
+  border-color:#dbe2ec!important;background:#fff!important;box-shadow:none!important;
+}
+html[data-theme="light"] .code-workspace .code-agent-panel .code-composer-shell:focus-within{
+  border-color:#9caec8!important;background:#fff!important;box-shadow:none!important;
+}
+html[data-theme="light"] .code-workspace .code-agent-panel .code-composer-effort{border-color:#dce3ed;background:#f7f9fc;color:#536984}
+html[data-theme="light"] .code-workspace .code-agent-panel .code-composer-effort select,
+html[data-theme="light"] .code-workspace .code-agent-panel .code-composer-effort option{color:#233a59}
+html[data-theme="light"] .code-workspace .code-agent-panel .code-project-location{border-bottom-color:#e0e6ef!important}
+html[data-theme="light"] .code-workspace .code-agent-panel .code-project-location-state{border-color:#dce4ef;background:#f4f7fb;color:#61748f}
+@media(max-width:520px){
+  .code-workspace .code-agent-panel .code-project-location{grid-template-columns:14px auto minmax(0,1fr) auto;gap:6px}
+  .code-workspace .code-agent-panel .code-project-location-state{min-width:70px}
+  .code-workspace .code-agent-panel .code-composer-controls{gap:6px}
+}

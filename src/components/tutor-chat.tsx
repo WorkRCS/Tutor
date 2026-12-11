@@ -205,7 +205,6 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const [busy,setBusy]=useState(false);
   const [incognito,setIncognito]=useState(false);
   const [thinkingEnabled,setThinkingEnabled]=useState(false);
-  const [webSearchEnabled,setWebSearchEnabled]=useState(false);
   const [theme,setTheme]=useState<ThemePreference>("dark");
   const [,startHistoryTransition]=useTransition();
   const appMode=useSyncExternalStore(subscribeWorkspaceMode,getWorkspaceModeSnapshot,()=> "chat");
@@ -819,7 +818,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       setTranscribing(false);
       setMessages(current=>current.map(item=>item.id===user.id?{...item,content:finalText}:item));
       const form=new FormData();form.append("message",finalText);form.append("conversationId",id);form.append("incognito",String(incognito));
-      form.append("thinking",String(thinkingEnabled));form.append("webSearch",String(webSearchEnabled));
+      form.append("thinking",String(thinkingEnabled));
       form.append("audioAttachments",JSON.stringify(audioFiles.map(file=>({name:file.name,type:file.type,size:file.size}))));
       uploadFiles.forEach(file=>form.append("files",file));
       const response=await fetch("/api/chat",{method:"POST",body:form,signal:abortController.signal});
@@ -1003,19 +1002,13 @@ export default function TutorChat({initialConversationId}:{initialConversationId
                   disabled={busy}
                   imageMode={imageMode}
                   thinkingEnabled={thinkingEnabled}
-                  webSearchEnabled={webSearchEnabled}
                   onFilesSelected={addFiles}
                   onCreateImage={()=>{setImageMode(true);textareaRef.current?.focus();}}
                   onToggleThinking={()=>setThinkingEnabled(value=>!value)}
-                  onToggleWebSearch={()=>setWebSearchEnabled(value=>!value)}
                 />
                 <ComposerActiveModes
                   imageMode={imageMode}
-                  thinkingEnabled={thinkingEnabled}
-                  webSearchEnabled={webSearchEnabled}
                   onDisableImage={()=>{setImageMode(false);setImageReference(undefined);}}
-                  onDisableThinking={()=>setThinkingEnabled(false)}
-                  onDisableSearch={()=>setWebSearchEnabled(false)}
                 />
               </div>
               <div className="flex shrink-0 items-center gap-1.5">

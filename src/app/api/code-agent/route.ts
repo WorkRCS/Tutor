@@ -33,6 +33,14 @@ function explicitlyRequestsWebResearch(task:string){
  ];
  return patterns.some(pattern=>pattern.test(task));
 }
+function requiresCurrentWebEvidence(task:string){
+ const patterns=[
+  /\\b(?:latest|current|today|tonight|yesterday|tomorrow|this\\s+(?:week|month|year)|recent|newest|breaking|live|real[- ]time|up[- ]to[- ]date|as\\s+of\\s+now|market\\s+price|exchange\\s+rate|weather|news|release\\s+notes?|changelog|pricing|availability)\\b/i,
+  /(?:সর্বশেষ|সাম্প্রতিক|আজকের|আজ|এখনকার|বর্তমান|এই\\s+সপ্তাহ|এই\\s+মাস|খবর|নিউজ|দাম|রেট|আবহাওয়া|আবহাওয়া|লাইভ|রিলিজ|আপডেট)/i,
+  /(?:aajker|ajke|ekhonkar|shorbosesh|sorbosesh|latest|current|news|weather|price|rate|release)/i
+ ];
+ return patterns.some(pattern=>pattern.test(task));
+}
 function explicitlyRequestsWebsiteCrawl(task:string){
  return /\b(?:crawl|scrape|read|inspect|summari[sz]e|extract|fetch)\b[\s\S]{0,90}\b(?:website|site|url|webpage|web\s*page)\b/i.test(task)
   || /(?:ওয়েবসাইট|ওয়েবসাইট|সাইট|ইউআরএল)[\s\S]{0,70}(?:ক্রল|স্ক্র্যাপ|পড়ে|পড়ে|পেজগুলো|পাতাগুলো)/i.test(task);
@@ -54,7 +62,7 @@ export async function POST(request:Request){
  const task=String(form.get("task")??"").trim(),rawEffort=String(form.get("effort")??"medium"),effort:TutorEffort=rawEffort==="low"||rawEffort==="high"?rawEffort:"medium";
   const rawPermission=String(form.get("permissionMode")??"restricted");
   const permissionMode:"full"|"restricted"|"ask"=rawPermission==="full"||rawPermission==="ask"?rawPermission:"restricted";
- const webSearchEnabled=explicitlyRequestsWebResearch(task);
+ const webSearchEnabled=explicitlyRequestsWebResearch(task)||requiresCurrentWebEvidence(task);
  const websiteCrawlEnabled=webSearchEnabled&&explicitlyRequestsWebsiteCrawl(task)&&/https?:\/\//i.test(task);
  if(task.length<2||task.length>12_000)return NextResponse.json({error:"Describe a coding task between 2 and 12,000 characters."},{status:400});
  let rawWorkspace:unknown;
@@ -193,7 +201,7 @@ export async function POST(request:Request){
        sources.push(...toSources(result.results));send({type:"sources",sources});
        searchResult=result.results.length?JSON.stringify(result.results.slice(0,6).map(item=>({title:item.title,url:item.url,content:item.content.slice(0,1600)}))).slice(0,9000):"No relevant web results were found. State this clearly and continue only with locally supported work.";
        return searchResult;
-      },{name:"web_search",description:"Search the public internet using Tutor's configured search provider. This tool is available only because the user's prompt explicitly requested online information. Use only when it directly helps fulfil that request; do not search for a local-only coding task. Search once with a focused query and ground external claims in returned sources.",schema:z.object({query:z.string().min(3).max(500)})});
+      },{name:"web_search",description:"Search the public internet using Tutor's configured search provider. Use automatically when the user asks for online research or when the coding task materially depends on current/latest documentation, versions, release notes, API changes, package information, known issues, compatibility or other changing external facts. Do not use for a local-only coding task. Search once with a focused query and ground external claims in returned sources.",schema:z.object({query:z.string().min(3).max(500)})});
       tools.push(searchTool);
       if(websiteCrawlEnabled){
        const requestedUrls=[...task.matchAll(/https?:\/\/[^\s"'<>]+/gi)].map(match=>match[0].replace(/[),.;!?]+$/,""));
@@ -215,7 +223,7 @@ export async function POST(request:Request){
      const pathList=[...workspace.keys()].filter(path=>!path.startsWith("@attachments/")).sort();
      const system=[
       "You are Tutor X, an agentic software development assistant with access only to a user-selected local project workspace.",
-      "Use your configured Tutor brain and tools to inspect files, search source, plan a focused implementation, and stage edits. Never claim to have read or changed a file unless the corresponding tool succeeded. Web research is automatic only when the user explicitly requests internet search, website content or current external documentation; otherwise work only from the selected local project.",
+      "Use your configured Tutor brain and tools to inspect files, search source, plan a focused implementation, and stage edits. Never claim to have read or changed a file unless the corresponding tool succeeded. Use web research automatically when the user explicitly requests online information or when current external documentation, API behaviour, package versions, release notes, security advisories, compatibility or other changing facts materially affect a correct implementation. Do not search for local-only source inspection or edits.",
       "Start by listing the workspace. Read only files relevant to the task. Search symbols rather than reading every source file. Inspect related call sites and existing style before editing.",
       "Work across the entire application stack, not only styles or UI. First infer the project's actual stack from manifests, lockfiles and configs: Node frameworks (Next.js, React, Vite, Vue, Svelte, Angular, NestJS, Express, Fastify, Remix, Astro), Python (Django, FastAPI, Flask), Go, Rust, Java/Kotlin, .NET, PHP or other detected frameworks. Do not assume every workspace is a CSS-only website.",
       "For full-stack tasks trace the feature end to end: responsive frontend/components, routing, API handlers/controllers, validation, authentication/authorization, service/business logic, database models/schema, migrations, queries, background jobs, configuration and tests. Inspect the existing architecture and conventions before changing a layer. Keep API contracts, generated types and database schemas consistent across frontend and backend.",
@@ -227,7 +235,7 @@ export async function POST(request:Request){
       "For file-generation requests, create the requested files in the exact requested folder and extension. Verify the generated content by reading every changed file in full. When the request implies a welcome page, map, preview or other deliverable, create the actual artifact rather than only describing it.",
       "Never use unsupported Groq catalogue IDs as chat engines. Tutor only supplies allow-listed text-generation/tool-use candidates; speech, TTS, transcription, moderation and embedding models are not chat models.",
       "Completion means the user's requested work is implemented, every requested path is correct, and all available tests and preview checks have real results. Do not call finish_task while a requested item is missing or verification evidence is unavailable; explain the blocker instead of inventing completion evidence.",
-      "Tools available in this agent request: list files, read file, search file contents, create/update a text file, delete one file, create a directory, and (only when the user explicitly asks for internet research) web_search and, when an explicit crawl request includes a URL, crawl_website. Search is automatic from prompt intent; never search for a local-only task. The browser-connected local runner is a separate device capability; do not claim to run shell commands unless the client actually runs them and returns the output. Never invent terminal, browser, build, or test results.",
+      "Tools available in this agent request: list files, read file, search file contents, create/update a text file, delete one file, create a directory, and web_search when the user explicitly requests online research or current external facts are needed to make a correct implementation; crawl_website is available for an explicit crawl request with a URL. Search is automatic from task intent; never search for a local-only task. The browser-connected local runner is a separate device capability; do not claim to run shell commands unless the client actually runs them and returns the output. Never invent terminal, browser, build, or test results.",
       "All paths must be relative to the selected workspace root. Never use absolute paths or parent traversal. Do not access .env, credentials, private keys, dependency folders, Git metadata or generated files. Uploaded attachments are read-only.",
       "Project permission mode: "+permissionMode+". Restricted automatically saves created and updated files and folders only after the acceptance checklist and available repair checks pass; deletions remain staged for review. Full automatically applies file-level deletions as well, but only inside the selected folder, only after the acceptance checklist and available repair checks pass, and never recursively deletes directories. Ask stages every generated change and writes nothing to the selected folder until the user presses Apply. All modes remain confined to the selected project and safe relative paths; do not access secrets, .env files, Git metadata, dependencies or generated folders.",
        "Visible response formatting: write all user-facing progress and the final explanation in the user's language. Use short, meaningful Markdown headings and concise paragraphs; avoid walls of text. For a completed task, use a clear ## Summary, ## Changes, and ## Verification structure, then ## Remaining only when something is blocked. Group related file changes into a few bullets. Use numbered lists only for ordered steps, tables only for comparisons, and fenced code blocks only for real commands or code. Keep progress updates specific and brief; the UI already shows a separate ordered activity feed, so do not repeat its entire contents in prose.",
