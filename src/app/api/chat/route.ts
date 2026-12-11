@@ -6,7 +6,8 @@ import { getAIEngineCandidates } from "@/lib/core/ai-engine";
 import { createTutorAgent } from "@/lib/core/agent-graph";
 import { searchWeb, extractWebPages, crawlWebsite, researchWeb, toSources } from "@/lib/core/search-engine";
 import { analyseUpload, attachmentPrompt } from "@/lib/core/vision-engine";
-import { appendConversationMessage, loadConversation } from "@/lib/db/mongodb";
+import { appendConversationMessage, loadConversation, recordTutorUsage } from "@/lib/db/mongodb";
+import {getTutorBrowserScope} from "@/lib/server/user-scope";
 import { logTutorError, safeTutorError } from "@/lib/core/error-handler";
 import type { ChatAttachment, ChatMessage, ChatSource } from "@/lib/types";
 
@@ -43,6 +44,7 @@ export async function POST(request: Request) {
   }catch{}
   if (!message && !files.length) return NextResponse.json({ error: "Write a message or attach a file." }, { status: 400 });
   if (files.length + audioAttachments.length > 3) return NextResponse.json({ error: "Attach up to 3 files per message." }, { status: 400 });
+  const usageOwnerId=await getTutorBrowserScope();
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -198,7 +200,14 @@ export async function POST(request: Request) {
             }
             send({ type: "token", token });
           }, (label,kind="switching",detail) => emitStatus(kind,label,detail),
-          () => send({type:"reset"}));
+          () => send({type:"reset"}),undefined,async usage=>{
+            await recordTutorUsage({
+              id:crypto.randomUUID(),ownerId:usageOwnerId,source:"chat",
+              provider:usage.provider,model:usage.model,status:usage.status,
+              inputTokens:usage.inputTokens,outputTokens:usage.outputTokens,
+              otherTokens:usage.otherTokens,totalTokens:usage.totalTokens,occurredAt:new Date()
+            });
+          });
           const result = await agent.invoke(
             { messages: [new SystemMessage(systemText), ...historyMessages, new HumanMessage(prompt)] },
             { recursionLimit: 48, signal: request.signal },
