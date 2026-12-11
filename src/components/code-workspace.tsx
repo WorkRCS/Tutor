@@ -6,7 +6,7 @@ import TutorWorkspaceSidebar from "@/components/tutor-workspace-sidebar";
 import TutorUsagePanel from "@/components/tutor-usage-panel";
 import hljs from "highlight.js/lib/common";
 import Image from "next/image";
-import {ArrowLeft,ArrowUp,AudioLines,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,CircleAlert,Code2,Copy,ExternalLink,FileCode2,FlaskConical,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Menu,Mic,MicOff,Paperclip,PenLine,Play,RefreshCw,Save,Search,Settings2,ShieldCheck,SlidersHorizontal,Sparkles,Sun,Moon,TerminalSquare,Trash2,X} from "lucide-react";
+import {ArrowLeft,ArrowUp,AudioLines,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,CircleAlert,Code2,Copy,ExternalLink,FileCode2,FlaskConical,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Menu,Mic,MicOff,Paperclip,PenLine,Play,RefreshCw,Save,Search,ShieldCheck,SlidersHorizontal,Sparkles,Sun,Moon,TerminalSquare,Trash2,X} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import type {ChatSource} from "@/lib/types";
 type SpeechRecognitionAlternativeLike={transcript:string};
@@ -214,10 +214,15 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
   finally{setHistoryLoading(false);}
  };
  useEffect(()=>{
-  const desktop=window.matchMedia("(min-width: 1024px)").matches;
-  let expanded=desktop;
-  if(desktop){try{const saved=localStorage.getItem("tutor:desktop-sidebar");if(saved==="closed")expanded=false;else if(saved==="open")expanded=true;}catch{}}
-  setSidebarOpen(expanded);
+  let active=true;
+  queueMicrotask(()=>{
+   if(!active)return;
+   const desktop=window.matchMedia("(min-width: 1024px)").matches;
+   let expanded=desktop;
+   if(desktop){try{const saved=localStorage.getItem("tutor:desktop-sidebar");if(saved==="closed")expanded=false;else if(saved==="open")expanded=true;}catch{}}
+   setSidebarOpen(expanded);
+  });
+  return()=>{active=false;};
  },[]);
  const toggleSidebar=useCallback(()=>{
   setSidebarOpen(current=>{
