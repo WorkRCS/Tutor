@@ -2838,7 +2838,15 @@ html[data-theme="light"] .tutor-usage-tooltip-section,html[data-theme="light"] .
 .code-pane-resizer>span{position:absolute;top:50%;width:3px;height:36px;border-radius:4px;background:var(--code-muted);opacity:0;transform:translateY(-50%);transition:opacity .14s ease}
 .code-pane-resizer:hover::before,.code-pane-resizer:focus-visible::before,.code-pane-resizer:active::before{background:var(--code-accent)}
 .code-pane-resizer:hover>span,.code-pane-resizer:focus-visible>span,.code-pane-resizer:active>span{opacity:.8}
-.code-editor-dock{display:flex;min-height:0;max-height:42%;flex:0 0 auto;flex-direction:column;overflow:hidden;border-top:1px solid var(--code-border);background:var(--code-panel)}
+.code-dock-resizer{
+  position:relative;display:flex;flex:0 0 8px;align-items:center;justify-content:center;
+  min-height:8px;cursor:row-resize;touch-action:none;user-select:none;outline:none;
+}
+.code-dock-resizer::before{content:"";position:absolute;inset:3px 0;background:var(--code-border);transition:background .14s ease}
+.code-dock-resizer>span{position:relative;width:42px;height:3px;border-radius:4px;background:var(--code-muted);opacity:0;transition:opacity .14s ease}
+.code-dock-resizer:hover::before,.code-dock-resizer:focus-visible::before,.code-dock-resizer:active::before{background:var(--code-accent)}
+.code-dock-resizer:hover>span,.code-dock-resizer:focus-visible>span,.code-dock-resizer:active>span{opacity:.85}
+.code-editor-dock{display:flex;min-height:140px;height:var(--code-dock-height,36%);max-height:60%;flex:0 0 auto;flex-direction:column;overflow:hidden;border-top:1px solid var(--code-border);background:var(--code-panel)}
 .code-editor-dock-toolbar{display:flex;min-height:38px;flex:0 0 38px;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--code-border);padding:0 10px;color:var(--code-muted);font-size:10px}
 .code-editor-dock-toolbar>div{display:flex;align-items:center;gap:4px}
 .code-editor-dock-toolbar button{min-height:27px;border:1px solid transparent;border-radius:7px;padding:0 9px;color:var(--code-muted);font-size:10px}
@@ -2853,17 +2861,20 @@ html[data-theme="light"] .tutor-usage-tooltip-section,html[data-theme="light"] .
 .code-agent-panel .code-task-input{max-height:176px}
 .code-explorer .code-file-list,.code-agent-panel .code-agent-feed,.code-editor-panel .code-editor-surface{overscroll-behavior:contain}
 @media(max-width:1279px) and (min-width:1024px){
+ .code-layout{
+  grid-template-columns:minmax(156px,min(var(--code-explorer-width,220px),18vw)) 6px minmax(220px,1fr) 6px minmax(260px,min(var(--code-agent-width,400px),27vw))!important;
+ }
  .code-workspace-content .code-topbar{padding-inline:12px}
  .code-location-copy{max-width:min(33vw,320px)}
  .code-agent-panel .code-agent-feed{padding-inline:10px}
- .code-editor-dock{max-height:38%}
+ .code-editor-dock{max-height:60%}
 }
 @media(max-width:1023px){
  .code-workspace-content{width:100%;min-width:0}
  .code-layout{display:grid;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)}
  .code-layout>.code-explorer,.code-layout>.code-agent-panel,.code-layout>.code-editor-panel{grid-column:1;grid-row:1;width:100%;min-width:0;max-width:none;border:0}
  .code-pane-resizer{display:none!important}
- .code-editor-dock{max-height:42%;min-height:38px}
+ .code-editor-dock{max-height:60%;min-height:140px}
  .code-editor-dock .code-runner-view{max-height:34svh}
  .code-editor-dock .code-preview-frame{height:28svh;min-height:155px}
  .code-topbar-actions{min-width:0;max-width:calc(100% - 52px)}
