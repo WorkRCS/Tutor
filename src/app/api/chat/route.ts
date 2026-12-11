@@ -80,7 +80,9 @@ export async function POST(request: Request) {
           for (const file of files) {
             request.signal.throwIfAborted();
             emitStatus("analysing","Reading "+file.name,"Extracting text and relevant details from the attachment");
-            attachments.push(await analyseUpload(file, message));
+            attachments.push(await analyseUpload(file, message, async usage=>{
+              await recordTutorUsage({id:crypto.randomUUID(),ownerId:usageOwnerId,source:"chat",provider:usage.provider,model:usage.model,status:usage.status,inputTokens:usage.inputTokens,outputTokens:usage.outputTokens,otherTokens:usage.otherTokens,totalTokens:usage.totalTokens,occurredAt:new Date()});
+            }));
             request.signal.throwIfAborted();
           }
 
