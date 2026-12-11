@@ -179,6 +179,7 @@ function sizeText(size:number){return size<1024?size+" B":size<1048576?(size/102
 
 export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
  const root=useRef<DirectoryLike|null>(null),recorder=useRef<MediaRecorder|null>(null),media=useRef<MediaStream|null>(null),chunks=useRef<Blob[]>([]),uploadRef=useRef<HTMLInputElement>(null),taskInputRef=useRef<HTMLTextAreaElement>(null),previewFrame=useRef<HTMLIFrameElement|null>(null),speechRecognition=useRef<SpeechRecognitionLike|null>(null),dictationBase=useRef("");
+ const agentFeedRef=useRef<HTMLDivElement|null>(null),agentFeedPinned=useRef(true);
  const [folder,setFolder]=useState(""),[files,setFiles]=useState<WorkspaceFile[]>([]),[activePath,setActivePath]=useState(""),[editor,setEditor]=useState(""),[ops,setOps]=useState<Operation[]>([]),[openTabs,setOpenTabs]=useState<string[]>([]),[editingFile,setEditingFile]=useState(false),[autoSave,setAutoSave]=useState(false),[dirtyPaths,setDirtyPaths]=useState<Set<string>>(()=>new Set()),[fileSaving,setFileSaving]=useState(false),[folderPermissionRequired,setFolderPermissionRequired]=useState(false);
  const [filter,setFilter]=useState(""),[task,setTask]=useState(""),[effort,setEffort]=useState<"low"|"medium"|"high">("medium");
  const [messages,setMessages]=useState<AgentMessage[]>([]),[steps,setSteps]=useState<AgentStep[]>([]),[sources,setSources]=useState<ChatSource[]>([]),[attachments,setAttachments]=useState<File[]>([]);
@@ -192,6 +193,14 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
  const [,startHistoryTransition]=useTransition();
  const historyRequestIdRef=useRef(0),historyAbortRef=useRef<AbortController|null>(null);
  useEffect(()=>()=>{historyRequestIdRef.current+=1;historyAbortRef.current?.abort();},[]);
+  useEffect(()=>{
+   const feed=agentFeedRef.current;
+   if(!feed||!agentFeedPinned.current)return;
+   const frame=requestAnimationFrame(()=>{
+    if(agentFeedPinned.current&&agentFeedRef.current)agentFeedRef.current.scrollTo({top:agentFeedRef.current.scrollHeight,behavior:"auto"});
+   });
+   return()=>cancelAnimationFrame(frame);
+  },[messages,steps,ops,sources]);
   const permissionMode=useSyncExternalStore(subscribePermissionMode,getPermissionModeSnapshot,()=>"restricted");
   const setPermissionMode=useCallback((value:PermissionMode)=>{
    try{localStorage.setItem("tutorx:permission-mode",value);}catch{}
@@ -667,6 +676,7 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
  };
  const send=async()=>{
   const prompt=task.trim();if(!prompt||busy)return;if(!root.current||folderPermissionRequired){setNotice("Restore access to your selected project folder before starting a coding task.");return;}
+  agentFeedPinned.current=true;
   setBusy(true);setNotice("");setSources([]);
   const userId=crypto.randomUUID(),assistantId=crypto.randomUUID(),taskId=crypto.randomUUID(),initialSnapshot=virtualChanges(files,ops);
   const userMessage:AgentMessage={id:userId,role:"user",content:prompt};
@@ -909,7 +919,7 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
     </div>
 </section>
    <aside className={"code-agent-panel min-h-0 flex-col border-l "+(mobileTab==="agent"?"flex":"hidden lg:flex")}>
-        <div className="code-agent-feed min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
+        <div ref={agentFeedRef} onScroll={event=>{const el=event.currentTarget;agentFeedPinned.current=el.scrollHeight-el.scrollTop-el.clientHeight<88;}} className="code-agent-feed min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
      
      {!messages.length&&<div className="code-agent-welcome"><div className="mb-3 flex h-10 w-10 items-center justify-center rounded-2xl bg-violet-400/10 text-violet-200"><BrainCircuit size={20}/></div><h2 className="text-base font-semibold">What should we build?</h2><p className="mt-2 text-xs leading-5 text-[var(--code-muted)]">Tutor X can inspect your selected project, plan work, create and edit files, and stage deletions. Review changes, preview every supported file, and verify your work before applying it to your folder.</p><div className="mt-4 space-y-2">{["Inspect this project and explain its architecture.","Find and fix a bug in this codebase.","Build a responsive settings page with accessible controls."].map(example=><button key={example} onClick={()=>setTask(example)} className="code-prompt-suggestion">{example}</button>)}</div></div>}
      {messages.map(message=><div key={message.id} className={"code-agent-message "+(message.role==="user"?"is-user":"is-agent")+(busy&&message.role==="assistant"?" is-streaming":"")} aria-busy={busy&&message.role==="assistant"}><div className="code-agent-avatar">{message.role==="user"?"You":<Sparkles size={13}/>}</div><div className="code-agent-markdown min-w-0 flex-1 break-words text-xs leading-5">{message.content?<TutorMarkdown content={message.content} isStreaming={busy&&message.role==="assistant"}/>:busy&&message.role==="assistant"?"Working through your project…":""}</div></div>)}
