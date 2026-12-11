@@ -1,10 +1,10 @@
 "use client";
 
 import {useCallback,useState} from "react";
-import {BarChart3,CheckCircle2,ChevronRight,Monitor,Moon,Palette,PlugZap,RefreshCw,Settings2,Sun,X,AlertCircle} from "lucide-react";
+import {BarChart3,CheckCircle2,ChevronRight,Moon,Palette,PlugZap,RefreshCw,Settings2,Sun,X,AlertCircle} from "lucide-react";
 import TutorUsagePanel from "@/components/tutor-usage-panel";
 
-type ThemePreference="system"|"light"|"dark";
+type ThemePreference="light"|"dark";
 type Props={theme:ThemePreference;onChangeTheme:(theme:ThemePreference)=>void;onClose:()=>void};
 type ServiceItem={id:string;label:string;status:"connected"|"missing"|"error"|"optional";message:string};
 type Section="usage"|"appearance"|"services";
@@ -54,14 +54,14 @@ export default function TutorSettingsDialog({theme,onChangeTheme,onClose}:Props)
      {section==="appearance"&&<div className="tutor-settings-page"><div className="tutor-settings-page-heading"><span className="tutor-settings-page-icon"><Palette size={18}/></span><div><h3>Appearance</h3><p>Choose how Tutor looks on this device.</p></div></div>
       <div className="tutor-settings-option-group"><div><strong>Colour theme</strong><p>Your preference is applied across chat and Tutor X.</p></div>
        <div className="tutor-settings-theme-grid">
-        {(["system","light","dark"] as const).map(option=><button key={option} type="button" onClick={()=>onChangeTheme(option)} aria-pressed={theme===option} className="tutor-settings-theme-card" data-selected={theme===option}>
-         <span className={"tutor-settings-theme-preview is-"+option}>{option==="system"?<Monitor size={23}/>:option==="light"?<Sun size={23}/>:<Moon size={23}/>}</span>
-         <span><strong>{option==="system"?"System":option==="light"?"Light":"Dark"}</strong><small>{option==="system"?"Match device":option==="light"?"Bright surfaces":"Low-light surfaces"}</small></span>
+        {(["light","dark"] as const).map(option=><button key={option} type="button" onClick={()=>onChangeTheme(option)} aria-pressed={theme===option} className="tutor-settings-theme-card" data-selected={theme===option}>
+         <span className={"tutor-settings-theme-preview is-"+option}>{option==="light"?<Sun size={23}/>:<Moon size={23}/>}</span>
+         <span><strong>{option==="light"?"Light":"Dark"}</strong><small>{option==="light"?"Bright surfaces":"Low-light surfaces"}</small></span>
          {theme===option&&<CheckCircle2 size={16} className="tutor-settings-theme-check"/>}
         </button>)}
        </div>
       </div>
-      <p className="tutor-settings-helper">System follows your device preference. Light and dark selections are saved automatically.</p>
+      <p className="tutor-settings-helper">Choose the light or dark workspace. Your selection is saved automatically.</p>
      </div>}
      {section==="services"&&<div className="tutor-settings-page"><div className="tutor-settings-page-heading"><span className="tutor-settings-page-icon"><PlugZap size={18}/></span><div><h3>Service connections</h3><p>Check the services Tutor can currently reach.</p></div></div>
       <div className="tutor-settings-service-toolbar"><div><strong>Connection health</strong><p>Only status is shown. Secret keys are never displayed.</p></div><button type="button" onClick={()=>void checkServices()} disabled={checking} className="tutor-settings-refresh">{checking?<RefreshCw size={14} className="animate-spin"/>:<RefreshCw size={14}/>}Refresh</button></div>
