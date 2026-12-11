@@ -43,6 +43,11 @@ export type TutorUsageTotals={
   otherTokens:number;
   totalTokens:number;
   cachedInputTokens:number;
+  inputTokenReports:number;
+  outputTokenReports:number;
+  otherTokenReports:number;
+  totalTokenReports:number;
+  cachedInputTokenReports:number;
   reportedRequests:number;
   partialRequests:number;
   unreportedRequests:number;
@@ -281,10 +286,15 @@ export async function getTutorUsageTotals(ownerId:string,dayStart:Date,weekStart
   const collection=await tutorUsageCollection();
   const [row]=await collection.aggregate<{
     dailyInputTokens:number;weeklyInputTokens:number;
+    dailyInputTokenReports:number;weeklyInputTokenReports:number;
     dailyOutputTokens:number;weeklyOutputTokens:number;
+    dailyOutputTokenReports:number;weeklyOutputTokenReports:number;
     dailyOtherTokens:number;weeklyOtherTokens:number;
+    dailyOtherTokenReports:number;weeklyOtherTokenReports:number;
     dailyTotalTokens:number;weeklyTotalTokens:number;
+    dailyTotalTokenReports:number;weeklyTotalTokenReports:number;
     dailyCachedInputTokens:number;weeklyCachedInputTokens:number;
+    dailyCachedInputTokenReports:number;weeklyCachedInputTokenReports:number;
     dailyReportedRequests:number;weeklyReportedRequests:number;
     dailyPartialRequests:number;weeklyPartialRequests:number;
     dailyUnreportedRequests:number;weeklyUnreportedRequests:number;
@@ -301,14 +311,24 @@ export async function getTutorUsageTotals(ownerId:string,dayStart:Date,weekStart
       _id:null,
       dailyInputTokens:{$sum:{$cond:[{$gte:["$occurredAt",dayStart]},{$ifNull:["$inputTokens",0]},0]}},
       weeklyInputTokens:{$sum:{$ifNull:["$inputTokens",0]}},
+      dailyInputTokenReports:{$sum:{$cond:[{$and:[{$gte:["$occurredAt",dayStart]},{$ne:[{$ifNull:["$inputTokens",null]},null]}]},1,0]}},
+      weeklyInputTokenReports:{$sum:{$cond:[{$ne:[{$ifNull:["$inputTokens",null]},null]},1,0]}},
       dailyOutputTokens:{$sum:{$cond:[{$gte:["$occurredAt",dayStart]},{$ifNull:["$outputTokens",0]},0]}},
       weeklyOutputTokens:{$sum:{$ifNull:["$outputTokens",0]}},
+      dailyOutputTokenReports:{$sum:{$cond:[{$and:[{$gte:["$occurredAt",dayStart]},{$ne:[{$ifNull:["$outputTokens",null]},null]}]},1,0]}},
+      weeklyOutputTokenReports:{$sum:{$cond:[{$ne:[{$ifNull:["$outputTokens",null]},null]},1,0]}},
       dailyOtherTokens:{$sum:{$cond:[{$gte:["$occurredAt",dayStart]},{$ifNull:["$otherTokens",0]},0]}},
       weeklyOtherTokens:{$sum:{$ifNull:["$otherTokens",0]}},
+      dailyOtherTokenReports:{$sum:{$cond:[{$and:[{$gte:["$occurredAt",dayStart]},{$ne:[{$ifNull:["$otherTokens",null]},null]}]},1,0]}},
+      weeklyOtherTokenReports:{$sum:{$cond:[{$ne:[{$ifNull:["$otherTokens",null]},null]},1,0]}},
       dailyTotalTokens:{$sum:{$cond:[{$gte:["$occurredAt",dayStart]},{$ifNull:["$totalTokens",0]},0]}},
       weeklyTotalTokens:{$sum:{$ifNull:["$totalTokens",0]}},
+      dailyTotalTokenReports:{$sum:{$cond:[{$and:[{$gte:["$occurredAt",dayStart]},{$ne:[{$ifNull:["$totalTokens",null]},null]}]},1,0]}},
+      weeklyTotalTokenReports:{$sum:{$cond:[{$ne:[{$ifNull:["$totalTokens",null]},null]},1,0]}},
       dailyCachedInputTokens:{$sum:{$cond:[{$gte:["$occurredAt",dayStart]},{$ifNull:["$cachedInputTokens",0]},0]}},
       weeklyCachedInputTokens:{$sum:{$ifNull:["$cachedInputTokens",0]}},
+      dailyCachedInputTokenReports:{$sum:{$cond:[{$and:[{$gte:["$occurredAt",dayStart]},{$ne:[{$ifNull:["$cachedInputTokens",null]},null]}]},1,0]}},
+      weeklyCachedInputTokenReports:{$sum:{$cond:[{$ne:[{$ifNull:["$cachedInputTokens",null]},null]},1,0]}},
       dailyReportedRequests:{$sum:{$cond:[{$gte:["$occurredAt",dayStart]},{$cond:[{$and:[{$eq:["$status","reported"]},{$in:["$source",["chat","code","live","image"]]}]},1,0]},0]}},
       weeklyReportedRequests:{$sum:{$cond:[{$and:[{$eq:["$status","reported"]},{$in:["$source",["chat","code","live","image"]]}]},1,0]}},
       dailyPartialRequests:{$sum:{$cond:[{$gte:["$occurredAt",dayStart]},{$cond:[{$and:[{$eq:["$status","partial"]},{$in:["$source",["chat","code","live","image"]]}]},1,0]},0]}},
@@ -331,14 +351,19 @@ export async function getTutorUsageTotals(ownerId:string,dayStart:Date,weekStart
       weeklyTranscriptionDurationReports:{$sum:{$cond:[{$and:[{$eq:["$source","transcription"]},{$ne:["$durationSeconds",null]}]},1,0]}},
     }}
   ]).toArray();
-  const empty=():TutorUsageTotals=>({inputTokens:0,outputTokens:0,otherTokens:0,totalTokens:0,cachedInputTokens:0,reportedRequests:0,partialRequests:0,unreportedRequests:0,requests:0,imageRequests:0,imageNeuronUnits:0,imageNeuronReports:0,transcriptionRequests:0,transcriptionSeconds:0,transcriptionDurationReports:0});
+  const empty=():TutorUsageTotals=>({inputTokens:0,outputTokens:0,otherTokens:0,totalTokens:0,cachedInputTokens:0,inputTokenReports:0,outputTokenReports:0,otherTokenReports:0,totalTokenReports:0,cachedInputTokenReports:0,reportedRequests:0,partialRequests:0,unreportedRequests:0,requests:0,imageRequests:0,imageNeuronUnits:0,imageNeuronReports:0,transcriptionRequests:0,transcriptionSeconds:0,transcriptionDurationReports:0});
   const daily=empty(),weekly=empty();
   if(row){
     daily.inputTokens=row.dailyInputTokens;weekly.inputTokens=row.weeklyInputTokens;
+    daily.inputTokenReports=row.dailyInputTokenReports;weekly.inputTokenReports=row.weeklyInputTokenReports;
     daily.outputTokens=row.dailyOutputTokens;weekly.outputTokens=row.weeklyOutputTokens;
+    daily.outputTokenReports=row.dailyOutputTokenReports;weekly.outputTokenReports=row.weeklyOutputTokenReports;
     daily.otherTokens=row.dailyOtherTokens;weekly.otherTokens=row.weeklyOtherTokens;
+    daily.otherTokenReports=row.dailyOtherTokenReports;weekly.otherTokenReports=row.weeklyOtherTokenReports;
     daily.totalTokens=row.dailyTotalTokens;weekly.totalTokens=row.weeklyTotalTokens;
+    daily.totalTokenReports=row.dailyTotalTokenReports;weekly.totalTokenReports=row.weeklyTotalTokenReports;
     daily.cachedInputTokens=row.dailyCachedInputTokens;weekly.cachedInputTokens=row.weeklyCachedInputTokens;
+    daily.cachedInputTokenReports=row.dailyCachedInputTokenReports;weekly.cachedInputTokenReports=row.weeklyCachedInputTokenReports;
     daily.reportedRequests=row.dailyReportedRequests;weekly.reportedRequests=row.weeklyReportedRequests;
     daily.partialRequests=row.dailyPartialRequests;weekly.partialRequests=row.weeklyPartialRequests;
     daily.unreportedRequests=row.dailyUnreportedRequests;weekly.unreportedRequests=row.weeklyUnreportedRequests;
