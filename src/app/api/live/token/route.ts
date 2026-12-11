@@ -2,6 +2,7 @@ import {NextResponse} from "next/server";
 import {GoogleGenAI,Modality,Type,Behavior,ThinkingLevel,type FunctionDeclaration} from "@google/genai";
 import {env,requireEnv} from "@/lib/config/env";
 import {logTutorError,safeTutorError} from "@/lib/core/error-handler";
+import {getTutorBrowserScope} from "@/lib/server/user-scope";
 
 export const runtime="nodejs";
 
@@ -39,6 +40,7 @@ function canRetryLiveModel(error:unknown){
 export async function POST(request:Request){
   const diagnosticId=crypto.randomUUID().slice(0,8);
   try{
+    await getTutorBrowserScope();
     const apiKey=requireEnv(env.geminiApiKey,"GEMINI_API_KEY");
     const body=await request.json().catch(()=>({})) as {
       webSearch?:unknown;thinking?:unknown;preview?:unknown;incognito?:unknown;
