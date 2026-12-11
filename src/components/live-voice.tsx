@@ -23,6 +23,7 @@ type LiveServerMessage={
   toolCall?:{functionCalls?:LiveToolCall[]};
   usageMetadata?:{
     promptTokenCount?:number;
+    cachedContentTokenCount?:number;
     toolUsePromptTokenCount?:number;
     responseTokenCount?:number;
     totalTokenCount?:number;
@@ -633,7 +634,7 @@ export default function LiveVoice({incognito,webSearchEnabled=false,thinkingEnab
             if(inputTokens!==null||outputTokens!==null||otherTokens!==null||totalTokens!==null){
               void fetch("/api/usage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
                 id:crypto.randomUUID(),source:"live",provider:"Gemini",model:currentLiveModelRef.current||tokenData.model,
-                inputTokens,outputTokens,otherTokens,totalTokens
+                inputTokens,outputTokens,otherTokens,totalTokens,cachedInputTokens:usage.cachedContentTokenCount??null
               }),keepalive:true}).then(response=>{
                 if(!response.ok)setNotice("Gemini Live token usage could not be saved to the server. Settings may not include this turn.");
               }).catch(()=>setNotice("Gemini Live token usage could not reach the server. Settings may not include this turn."));
