@@ -1,9 +1,13 @@
 "use client";
-import {memo,useCallback,useEffect,useRef,useState,useSyncExternalStore,type KeyboardEvent as ReactKeyboardEvent} from "react";
+import {memo,useCallback,useEffect,useRef,useState,useSyncExternalStore,useTransition,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import Image from "next/image";
+import dynamic from "next/dynamic";
 import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronUp,FileSearch,FileText,Globe2,Menu,PenLine,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,VenetianMask,AppWindow,Monitor,Sun,Moon} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
-import CodeWorkspace from "@/components/code-workspace";
+const CodeWorkspace=dynamic(()=>import("@/components/code-workspace"),{
+  ssr:false,
+  loading:()=> <main className="code-workspace flex h-[100svh] w-full items-center justify-center" aria-live="polite"><div className="rounded-2xl border border-white/10 bg-white/[0.04] px-5 py-4 text-sm text-white/65">Opening Tutor X workspace…</div></main>
+});
 import TutorWorkspaceSidebar from "@/components/tutor-workspace-sidebar";
 import TutorUsagePanel from "@/components/tutor-usage-panel";
 import TutorMarkdown from "@/components/tutor-markdown";
@@ -197,6 +201,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const [thinkingEnabled,setThinkingEnabled]=useState(false);
   const [webSearchEnabled,setWebSearchEnabled]=useState(false);
   const [theme,setTheme]=useState<ThemePreference>("system");
+  const [,startHistoryTransition]=useTransition();
   const appMode=useSyncExternalStore(subscribeWorkspaceMode,getWorkspaceModeSnapshot,()=> "chat");
   const setAppMode=useCallback((mode:WorkspaceMode)=>{
     runtimeWorkspaceMode=mode;
@@ -234,6 +239,8 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const messageContentRef=useRef<HTMLDivElement>(null);
   const shouldStickToBottom=useRef(true);
   const textareaRef=useRef<HTMLTextAreaElement>(null);
+  const historyRequestIdRef=useRef(0);
+  const historyAbortRef=useRef<AbortController|null>(null);
   const abortControllerRef=useRef<AbortController|null>(null);
   const mediaRecorderRef=useRef<MediaRecorder|null>(null);
   const recordingStreamRef=useRef<MediaStream|null>(null);
@@ -277,6 +284,8 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     element.style.height="auto";
     element.style.height=Math.min(element.scrollHeight,180)+"px";
   },[input]);
+  useEffect(()=>{void import("@/components/code-workspace");},[]);
+  useEffect(()=>()=>historyAbortRef.current?.abort(),[]);
   const refreshHistory=useCallback(async()=>{
     try{const response=await fetch("/api/conversations");if(response.ok)setHistory(await response.json());}catch{}
   },[]);
@@ -601,18 +610,34 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   };
   const newChat=(privateMode=false)=>{
     if(busy)return;
+    historyRequestIdRef.current+=1;historyAbortRef.current?.abort();historyAbortRef.current=null;
     setIncognito(privateMode);
     syncConversationUrl(null);
     setMessages([]);setConversationId("");setInput("");setEditingMessageId(null);setFiles([]);setImageReference(undefined);setImageMode(false);setWebSearchEnabled(false);setActivity(null);setActivitySteps([]);setNotice("");keepSidebarForViewport();setActivityOpen(false);textareaRef.current?.focus();
   };
   const toggleIncognito=()=>newChat(!incognito);
   const openConversation=async(id:string)=>{
-    if(busy)return;
+    if(busy||id===conversationId)return;
+    historyAbortRef.current?.abort();
+    const controller=new AbortController(),requestId=++historyRequestIdRef.current;
+    historyAbortRef.current=controller;setNotice("Opening conversation…");
     try{
-      const response=await fetch("/api/conversations/"+id);
+      const response=await fetch("/api/conversations/"+encodeURIComponent(id),{cache:"no-store",signal:controller.signal});
       if(!response.ok)throw new Error("Unable to open conversation");
-      const data=await response.json();syncConversationUrl(id);shouldStickToBottom.current=true;setIncognito(false);setWebSearchEnabled(false);setEditingMessageId(null);setConversationId(id);setMessages(data.messages??[]);setActivity(null);setActivitySteps([]);setActivityOpen(false);keepSidebarForViewport();
-    }catch{setNotice("Conversation couldn't be opened. Check the database connection.");}
+      const data=await response.json();
+      if(requestId!==historyRequestIdRef.current)return;
+      syncConversationUrl(id);shouldStickToBottom.current=true;
+      startHistoryTransition(()=>{
+        setIncognito(false);setWebSearchEnabled(false);setEditingMessageId(null);setConversationId(id);
+        setMessages(Array.isArray(data.messages)?data.messages:[]);
+        setActivity(null);setActivitySteps([]);setActivityOpen(false);setNotice("");
+        keepSidebarForViewport();
+      });
+    }catch{
+      if(requestId===historyRequestIdRef.current&&!controller.signal.aborted)setNotice("Conversation couldn't be opened. Check the database connection.");
+    }finally{
+      if(requestId===historyRequestIdRef.current&&historyAbortRef.current===controller)historyAbortRef.current=null;
+    }
   };
   const deleteConversation=(item:HistoryItem)=>{
     if(busy){setNotice("Stop the current response before deleting a conversation.");return;}
@@ -1036,6 +1061,6 @@ export default function TutorChat({initialConversationId}:{initialConversationId
         <button onClick={()=>setSettingsOpen(false)} className="mt-5 w-full rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-neutral-200">Done</button>
       </section>
     </div>}
-    {liveOpen&&<LiveVoice conversationId={conversationId} incognito={incognito} webSearchEnabled={webSearchEnabled} thinkingEnabled={thinkingEnabled} onClose={closeLive} onHistorySaved={refreshHistory}/>}
+    {liveOpen&&<LiveVoice conversationId={conversationId} incognito={incognito} onClose={closeLive} onHistorySaved={refreshHistory}/>} 
   </main>;
 }
