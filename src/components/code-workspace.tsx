@@ -769,6 +769,7 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
  const send=async()=>{
   const prompt=task.trim();if(!prompt||busy)return;if(!root.current||folderPermissionRequired){setNotice("Restore access to your selected project folder before starting a coding task.");return;}
   agentFeedPinned.current=true;
+  setPreviewPaneOpen(true);setWorkspaceView("code");setMobileTab("agent");
   setBusy(true);setNotice("");setSources([]);
   const userId=crypto.randomUUID(),assistantId=crypto.randomUUID(),taskId=crypto.randomUUID(),initialSnapshot=virtualChanges(files,ops);
   void saveProjectHandle(taskId,root.current);
