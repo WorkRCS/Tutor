@@ -62,7 +62,7 @@ export async function POST(request:Request){
       ...(webSearch?[{
         name:"web_search",
         behavior:Behavior.NON_BLOCKING,
-        description:"One web operation per user turn. Use search by default. Use extract only for one explicit URL, crawl only when asked to crawl a site, and research only when explicitly asked for deep research. Never repeat an operation in the same turn.",
+        description:"One web operation per user turn. Search when the user explicitly asks or when current, changing, niche, or unverified facts materially affect the answer. Skip stable facts and casual conversation. Use extract only for one explicit URL, crawl or research only when explicitly requested, and never repeat an operation in the same turn.",
         parameters:{type:Type.OBJECT,properties:{query:{type:Type.STRING,description:"A focused request"},mode:{type:Type.STRING,enum:["search","extract","crawl","research"]},url:{type:Type.STRING,description:"Exact website URL for extraction or crawl"}},required:["query"]}
       }]:[]),
       {
