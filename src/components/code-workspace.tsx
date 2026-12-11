@@ -954,7 +954,7 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
  };
  const filteredFiles=filter.trim()?files.filter(file=>file.path.toLowerCase().includes(filter.trim().toLowerCase())):files;
  const stagedFolders=useMemo(()=>ops.filter((op):op is Extract<Operation,{type:"mkdir"}>=>op.type==="mkdir").map(op=>op.path),[ops]);
- const fileTree=useMemo(()=>previewPaneOpen?buildFileTree(filteredFiles,stagedFolders):[],[filteredFiles,stagedFolders,previewPaneOpen]);
+ const fileTree=useMemo(()=>buildFileTree(filteredFiles,stagedFolders),[filteredFiles,stagedFolders]);
  const toggleFolder=(path:string)=>setCollapsedFolders(current=>{const next=new Set(current);if(next.has(path))next.delete(path);else next.add(path);return next;});
  const openTreeFile=(file:WorkspaceFile)=>{setOpenTabs(current=>current.includes(file.path)?current:[...current,file.path]);setActivePath(file.path);const changed=[...ops].reverse().find(op=>op.type==="write"&&op.path===file.path);setEditor(changed&&changed.type==="write"?changed.content:file.content);setEditingFile(false);setMobileTab("editor");};
  const addAttachments=(list:FileList|null)=>{
