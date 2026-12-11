@@ -1108,7 +1108,6 @@ export default function LiveVoice({conversationId,incognito,onClose,onHistorySav
 
   return <div className="tutor-dialog-backdrop tutor-modal-backdrop live-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto p-2 sm:p-4">
     <section ref={liveSurfaceRef} data-live-activity={liveActivity} role="dialog" aria-modal="true" aria-labelledby="tutor-live-title" className="live-voice-surface tutor-live-dialog relative my-auto flex max-h-[min(94svh,900px)] w-full max-w-2xl flex-col overflow-visible rounded-[30px] border border-white/15 shadow-[0_35px_120px_rgba(0,0,0,.65)]">
-      <div className="live-glass absolute inset-0 pointer-events-none"/>
       <header className="live-header relative z-30 flex items-center justify-between border-b border-white/10 px-4 py-4 sm:px-6">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/15 bg-white/10"><AudioLines size={19}/></div>
