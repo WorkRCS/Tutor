@@ -6,8 +6,7 @@ import TutorWorkspaceSidebar from "@/components/tutor-workspace-sidebar";
 import TutorUsagePanel from "@/components/tutor-usage-panel";
 import hljs from "highlight.js/lib/common";
 import Image from "next/image";
-import {ArrowUp,AudioLines,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,CircleAlert,Code2,Copy,ExternalLink,FlaskConical,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Menu,Mic,MicOff,Paperclip,PenLine,Play,RefreshCw,Save,Search,ShieldCheck,SlidersHorizontal,Sparkles,Sun,Moon,TerminalSquare,Trash2,X} from "lucide-react";
-import LiveVoice from "@/components/live-voice";
+import {ArrowUp,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,CircleAlert,Code2,Copy,ExternalLink,FlaskConical,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Menu,Mic,MicOff,Paperclip,PenLine,Play,RefreshCw,Save,Search,ShieldCheck,SlidersHorizontal,Sparkles,Sun,Moon,TerminalSquare,Trash2,X} from "lucide-react";
 import type {ChatSource} from "@/lib/types";
 type SpeechRecognitionAlternativeLike={transcript:string};
 type SpeechRecognitionResultLike=ArrayLike<SpeechRecognitionAlternativeLike>&{isFinal:boolean};
@@ -26,7 +25,7 @@ type AgentMessage={id:string;role:"user"|"assistant";content:string};
 type AgentStep={id:string;label:string;detail?:string;kind:string;status:"active"|"complete"|"error"};
 type FileLike={kind:"file";name:string;getFile:()=>Promise<File>;createWritable:()=>Promise<{write:(value:string)=>Promise<void>;close:()=>Promise<void>}>};
 type DirectoryLike={kind:"directory";name:string;entries:()=>AsyncIterable<[string,DirectoryLike|FileLike]>;getDirectoryHandle:(name:string,options?:{create?:boolean})=>Promise<DirectoryLike>;getFileHandle:(name:string,options?:{create?:boolean})=>Promise<FileLike>;removeEntry:(name:string,options?:{recursive?:boolean})=>Promise<void>};
-type Props={onExit:()=>void;theme:"system"|"light"|"dark";onToggleTheme:()=>void;onOpenLive:()=>void;liveOpen:boolean;onCloseLive:()=>void;thinkingEnabled:boolean};
+type Props={onExit:()=>void;theme:"system"|"light"|"dark";onToggleTheme:()=>void;thinkingEnabled:boolean};
 type LocalTestResult={script:string;ok:boolean;exitCode:number;output:string};
 
 
@@ -143,7 +142,7 @@ function mergeOps(old:Operation[],next:Operation[]){const map=new Map(old.map(it
 function virtualChanges(files:WorkspaceFile[],ops:Operation[]){const map=new Map(files.map(file=>[file.path,file]));for(const op of ops){if(op.type==="delete")map.delete(op.path);if(op.type==="write")map.set(op.path,{path:op.path,content:op.content,size:new Blob([op.content]).size});}return [...map.values()].sort((a,b)=>a.path.localeCompare(b.path));}
 function sizeText(size:number){return size<1024?size+" B":size<1048576?(size/1024).toFixed(1)+" KB":(size/1048576).toFixed(1)+" MB";}
 
-export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liveOpen,onCloseLive,thinkingEnabled}:Props){
+export default function CodeWorkspace({onExit,theme,onToggleTheme,thinkingEnabled}:Props){
  const root=useRef<DirectoryLike|null>(null),sessionHydrated=useRef(false),sessionSnapshot=useRef<TutorXLocalSession|null>(null),recorder=useRef<MediaRecorder|null>(null),media=useRef<MediaStream|null>(null),chunks=useRef<Blob[]>([]),uploadRef=useRef<HTMLInputElement>(null),taskInputRef=useRef<HTMLTextAreaElement>(null),previewFrame=useRef<HTMLIFrameElement|null>(null),speechRecognition=useRef<SpeechRecognitionLike|null>(null),dictationBase=useRef("");
  const [folder,setFolder]=useState(""),[files,setFiles]=useState<WorkspaceFile[]>([]),[activePath,setActivePath]=useState(""),[editor,setEditor]=useState(""),[ops,setOps]=useState<Operation[]>([]),[openTabs,setOpenTabs]=useState<string[]>([]),[editingFile,setEditingFile]=useState(false),[autoSave,setAutoSave]=useState(false),[dirtyPaths,setDirtyPaths]=useState<Set<string>>(()=>new Set()),[fileSaving,setFileSaving]=useState(false),[folderPermissionRequired,setFolderPermissionRequired]=useState(false),[restoringSession,setRestoringSession]=useState(true);
  const [filter,setFilter]=useState(""),[task,setTask]=useState(""),[effort,setEffort]=useState<"low"|"medium"|"high">("medium");
@@ -738,7 +737,6 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
      <span className="code-location-copy"><span className="code-location-label">{folderPermissionRequired?"Access needed":activePath?"Project folder · Selected file":"Project folder"}</span><span className="code-location-path">{folder?[folder,activePath].filter(Boolean).join(" / "):restoringSession?"Restoring saved folder…":"Choose a device folder"}</span></span>
      <ChevronDown size={14}/>
     </button>
-    <button onClick={onOpenLive} className="code-toolbar-button" title="Live voice"><AudioLines size={16}/><span className="hidden sm:inline">Live</span></button>
     <button type="button" onClick={onToggleTheme} className="code-theme-toggle" title={theme==="dark"?"Switch to light appearance":"Switch to dark appearance"} aria-label="Toggle appearance" aria-pressed={theme==="dark"}>{theme==="dark"?<Sun size={16}/>:<Moon size={16}/>}</button>
    </div>
   </header>
@@ -844,7 +842,6 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
     <div className="mt-4 flex justify-end gap-2"><button type="button" onClick={()=>setConfirmDeleteTaskId("")} disabled={!!deletingTaskId} className="code-dialog-secondary">Cancel</button><button type="button" onClick={()=>void deleteTaskHistory(confirmDeleteTaskId)} disabled={!!deletingTaskId} className="code-dialog-danger">{deletingTaskId?<LoaderCircle size={13} className="animate-spin"/>:<Trash2 size={13}/>} Delete task</button></div>
    </section>
   </div>}
-  {liveOpen&&<LiveVoice incognito={false} webSearchEnabled={false} thinkingEnabled={effort!=="low"||thinkingEnabled} onClose={onCloseLive}/>}
   {settingsOpen&&<div className="tutor-dialog-backdrop fixed inset-0 z-[90] flex items-center justify-center p-4" onClick={()=>setSettingsOpen(false)}>
    <section role="dialog" aria-modal="true" aria-labelledby="tutor-x-settings-title" className="tutor-dialog max-h-[min(88svh,720px)] w-full max-w-md overflow-y-auto rounded-3xl p-5 sm:p-6" onClick={event=>event.stopPropagation()}>
     <div className="mb-4 flex items-start justify-between"><div><p className="mb-1 text-[10px] font-semibold uppercase tracking-[.16em] text-sky-300">Tutor X</p><h2 id="tutor-x-settings-title" className="text-lg font-semibold">Settings</h2><p className="mt-1 text-xs text-neutral-500">Server-reported model usage for this browser profile.</p></div><button type="button" onClick={()=>setSettingsOpen(false)} className="rounded-xl p-2 text-neutral-400 hover:bg-white/[0.07]" aria-label="Close settings"><X size={18}/></button></div>
