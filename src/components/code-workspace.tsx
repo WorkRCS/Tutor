@@ -267,7 +267,7 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
  const changeSteps=useCallback((update:AgentStep[]|((current:AgentStep[])=>AgentStep[]))=>{const next=typeof update==="function"?update(stepsRef.current):update;stepsRef.current=next;setSteps(next);},[]);
  const [busy,setBusy]=useState(false),[scanning,setScanning]=useState(false),[applying,setApplying]=useState(false),[recording,setRecording]=useState(false),[transcribing,setTranscribing]=useState(false),[notice,setNotice]=useState("");
  const [expanded,setExpanded]=useState(true),[reviewOpen,setReviewOpen]=useState(true),[sideTab,setSideTab]=useState<"files"|"changes"|"history">("files"),[mobileTab,setMobileTab]=useState<"files"|"editor"|"agent">("agent");
- const [rightTab,setRightTab]=useState<"editor"|"browser"|"terminal">("browser"),[runnerConnected,setRunnerConnected]=useState(false),[runnerSession,setRunnerSession]=useState(""),[runnerProjectRoot,setRunnerProjectRoot]=useState(""),[runnerBusy,setRunnerBusy]=useState(false),[previewUrl,setPreviewUrl]=useState(""),[runnerLogs,setRunnerLogs]=useState<string[]>([]),[testResults,setTestResults]=useState<LocalTestResult[]>([]),[runnerNotice,setRunnerNotice]=useState("");
+ const [workspaceView,setWorkspaceView]=useState<"code"|"terminal"|"preview">("preview"),[runnerConnected,setRunnerConnected]=useState(false),[runnerSession,setRunnerSession]=useState(""),[runnerProjectRoot,setRunnerProjectRoot]=useState(""),[runnerBusy,setRunnerBusy]=useState(false),[previewUrl,setPreviewUrl]=useState(""),[runnerLogs,setRunnerLogs]=useState<string[]>([]),[testResults,setTestResults]=useState<LocalTestResult[]>([]),[runnerNotice,setRunnerNotice]=useState("");
  const [activeTaskId,setActiveTaskId]=useState(""),[activeTaskTitle,setActiveTaskTitle]=useState(""),[historyItems,setHistoryItems]=useState<TaskHistoryItem[]>([]),[historyLoading,setHistoryLoading]=useState(false),[deletingTaskId,setDeletingTaskId]=useState("");
  const [sidebarOpen,setSidebarOpen]=useState(false),[settingsOpen,setSettingsOpen]=useState(false),[previewPaneOpen,setPreviewPaneOpen]=useState(false);
  const [,startHistoryTransition]=useTransition();
@@ -275,21 +275,22 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
  useEffect(()=>()=>{historyRequestIdRef.current+=1;historyAbortRef.current?.abort();},[]);
   useEffect(()=>{
    const feed=agentFeedRef.current;
-   if(!feed||!agentFeedPinned.current)return;
+   if(!feed||(!busy&&!agentFeedPinned.current))return;
    const frame=requestAnimationFrame(()=>{
-    if(agentFeedPinned.current&&agentFeedRef.current)agentFeedRef.current.scrollTo({top:agentFeedRef.current.scrollHeight,behavior:"auto"});
+    if(agentFeedRef.current&&(busy||agentFeedPinned.current)){
+     agentFeedRef.current.scrollTo({top:agentFeedRef.current.scrollHeight,behavior:"auto"});
+    }
    });
    return()=>cancelAnimationFrame(frame);
-  },[messages,steps,ops,sources]);
+  },[messages,steps,ops,sources,busy]);
   const permissionMode=useSyncExternalStore(subscribePermissionMode,getPermissionModeSnapshot,()=>"restricted");
   const setPermissionMode=useCallback((value:PermissionMode)=>{
    try{localStorage.setItem("tutorx:permission-mode",value);}catch{}
    window.dispatchEvent(new Event(PERMISSION_MODE_EVENT));
   },[]);
-  const [agentWidth,setAgentWidth]=useState(560),[explorerWidth,setExplorerWidth]=useState(220),[dockHeight,setDockHeight]=useState(36);
+  const [agentWidth,setAgentWidth]=useState(560),[explorerWidth,setExplorerWidth]=useState(220);
  const layoutRef=useRef<HTMLDivElement|null>(null);
  const resizingPane=useRef<{pane:"agent"|"explorer";pointerX:number;width:number}|null>(null);
- const resizingDock=useRef<{pointerY:number;height:number;panelHeight:number}|null>(null);
 
  const [collapsedFolders,setCollapsedFolders]=useState<Set<string>>(()=>new Set()),[confirmDeleteTaskId,setConfirmDeleteTaskId]=useState("");
 
@@ -373,7 +374,7 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
      changeSteps(Array.isArray(data.steps)?data.steps:[]);setTestResults(Array.isArray(data.testResults)?data.testResults:[]);
      setOpenTabs(writePaths);setActivePath(writePaths[0]??snapshot[0]?.path??"");setEditingFile(false);setDirtyPaths(new Set());
      setEditor(first?.type==="write"?first.content:fallback?.content??"");
-     setSideTab("files");setMobileTab("agent");setRightTab("browser");setPreviewPaneOpen(false);
+     setSideTab("files");setMobileTab("agent");setWorkspaceView("code");setPreviewPaneOpen(false);
      setNotice(storedHandle&&permission==="granted"?"Restored this task's saved project folder and access.":savedFolder?"This task remembers its project folder. Select it again to restore local access.":"Loaded saved task history.");
      setReviewOpen(true);
     });
@@ -399,16 +400,15 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
   queueMicrotask(()=>{
    if(!active)return;
    try{
-    const saved=JSON.parse(localStorage.getItem("tutorx:pane-sizes")||"{}") as {explorer?:unknown;agent?:unknown;editor?:unknown;dockHeight?:unknown};
+    const saved=JSON.parse(localStorage.getItem("tutorx:pane-sizes")||"{}") as {explorer?:unknown;agent?:unknown;editor?:unknown};
      if(typeof saved.explorer==="number"&&Number.isFinite(saved.explorer))setExplorerWidth(Math.max(176,Math.min(320,saved.explorer)));
      const savedAgent=saved.agent??saved.editor;
      if(typeof savedAgent==="number"&&Number.isFinite(savedAgent))setAgentWidth(Math.max(420,Math.min(720,savedAgent)));
-     if(typeof saved.dockHeight==="number"&&Number.isFinite(saved.dockHeight))setDockHeight(Math.max(24,Math.min(58,saved.dockHeight)));
    }catch{}
   });
   return()=>{active=false;};
  },[]);
- const persistPaneSizes=(nextAgent=agentWidth,nextExplorer=explorerWidth,nextDock=dockHeight)=>{try{localStorage.setItem("tutorx:pane-sizes",JSON.stringify({agent:nextAgent,explorer:nextExplorer,dockHeight:nextDock}));}catch{}};
+ const persistPaneSizes=(nextAgent=agentWidth,nextExplorer=explorerWidth)=>{try{localStorage.setItem("tutorx:pane-sizes",JSON.stringify({agent:nextAgent,explorer:nextExplorer}));}catch{}};
  const beginPaneResize=(pane:"agent"|"explorer",event:ReactPointerEvent<HTMLDivElement>)=>{
    if(!window.matchMedia("(min-width: 1024px)").matches)return;
    event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);
@@ -432,25 +432,6 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
     setExplorerWidth(next);persistPaneSizes(agentWidth,next);
    }
   };
-  const beginDockResize=(event:ReactPointerEvent<HTMLDivElement>)=>{
-  const panel=event.currentTarget.parentElement;
-  if(!panel)return;
-  event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);
-  resizingDock.current={pointerY:event.clientY,height:dockHeight,panelHeight:Math.max(1,panel.getBoundingClientRect().height)};
- };
- const moveDockResize=(event:ReactPointerEvent<HTMLDivElement>)=>{
-  const active=resizingDock.current;if(!active)return;
-  const delta=((active.pointerY-event.clientY)/active.panelHeight)*100;
-  setDockHeight(Math.max(24,Math.min(58,active.height+delta)));
- };
- const endDockResize=()=>{resizingDock.current=null;persistPaneSizes();};
- const onDockResizeKey=(event:ReactKeyboardEvent<HTMLDivElement>)=>{
-  const direction=event.key==="ArrowUp"?1:event.key==="ArrowDown"?-1:0;if(!direction)return;
-  event.preventDefault();
-  const next=Math.max(24,Math.min(58,dockHeight+direction*2));
-  setDockHeight(next);
-  try{localStorage.setItem("tutorx:pane-sizes",JSON.stringify({agent:agentWidth,explorer:explorerWidth,dockHeight:next}));}catch{}
- };
  const toggleSidebar=useCallback(()=>{
   setSidebarOpen(current=>{
    const next=!current;
@@ -555,7 +536,7 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
   try{
    const picker=(window as unknown as {showDirectoryPicker?:(options:{mode:"readwrite"})=>Promise<DirectoryLike>}).showDirectoryPicker;
    if(!picker){setNotice("Folder read/write needs Chrome or Edge with File System Access support. Individual files can still be attached.");return;}
-   const handle=await picker({mode:"readwrite"});root.current=handle;if(runnerSession)void localRunnerRequest("/session/close",{sessionId:runnerSession}).catch(()=>{});syncTaskUrl(null,true);setActiveTaskId("");setActiveTaskTitle("");changeSteps([]);setSources([]);setTask("");setTestResults([]);setPreviewUrl("");setRunnerSession("");setRunnerLogs([]);setRunnerNotice("");setPreviewPaneOpen(false);setFolderPermissionRequired(false);setFolder(handle.name);setCollapsedFolders(new Set());setOps([]);setFiles([]);setMessages([]);setActivePath("");setEditor("");setOpenTabs([]);setEditingFile(false);setDirtyPaths(new Set());await scan(handle);
+   const handle=await picker({mode:"readwrite"});root.current=handle;if(runnerSession)void localRunnerRequest("/session/close",{sessionId:runnerSession}).catch(()=>{});syncTaskUrl(null,true);setActiveTaskId("");setActiveTaskTitle("");changeSteps([]);setSources([]);setTask("");setTestResults([]);setPreviewUrl("");setRunnerSession("");setRunnerLogs([]);setRunnerNotice("");setWorkspaceView("code");setPreviewPaneOpen(false);setFolderPermissionRequired(false);setFolder(handle.name);setCollapsedFolders(new Set());setOps([]);setFiles([]);setMessages([]);setActivePath("");setEditor("");setOpenTabs([]);setEditingFile(false);setDirtyPaths(new Set());await scan(handle);
   }catch(error){if(error instanceof Error&&error.name==="AbortError")return;setNotice(error instanceof Error?error.message:"Folder access was not granted.");}
  },[scan]);
  const restoreFolderAccess=useCallback(async()=>{
@@ -656,7 +637,7 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
   return {sessionId,projectRoot,packageManager:String(result.packageManager??"npm"),scripts:(result.scripts&&typeof result.scripts==="object"?result.scripts:{}) as Record<string,string>,hasPackageJson:result.hasPackageJson===true};
  };
  const runWorkspaceChecks=async(snapshot:WorkspaceFile[]):Promise<LocalTestResult[]>=>{
-   setRunnerBusy(true);setRunnerNotice("Syncing selected project to the local test sandbox…");setRightTab("terminal");setMobileTab("agent");
+   setRunnerBusy(true);setRunnerNotice("Syncing selected project to the local test sandbox…");setWorkspaceView("terminal");setPreviewPaneOpen(true);setMobileTab("editor");
    setRunnerLogs(current=>[...current,"--- Syncing workspace snapshot ---"]);
    try{
     const workspace=await syncRunnerWorkspace(snapshot),sessionId=workspace.sessionId;
@@ -722,7 +703,7 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
     }
     const result=await localRunnerRequest("/preview/start",{sessionId});
     if(result.ok!==true)throw new Error(String(result.error??"The preview server did not start."));
-    const url=String(result.url??"");setPreviewUrl(url);setRightTab("browser");setMobileTab("editor");setPreviewPaneOpen(true);setRunnerNotice("Preview is running from the isolated project copy.");setRunnerConnected(true);
+    const url=String(result.url??"");setPreviewUrl(url);setWorkspaceView("preview");setMobileTab("editor");setPreviewPaneOpen(true);setRunnerNotice("Preview is running from the isolated project copy.");setRunnerConnected(true);
     return {ok:true,output:"Preview server started successfully at "+url+"."};
    }catch(error){
     const message=error instanceof Error?error.message:"Could not start local preview.";
@@ -732,7 +713,7 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
   };
   const connectRunner=async()=>{
   setRunnerBusy(true);setRunnerNotice("Connecting to the local device runner…");
-  try{const result=await localRunnerRequest("/health");if(result.ok!==true)throw new Error("Local runner health check failed.");setRunnerConnected(true);setRunnerNotice("Connected to the local runner. Test and preview jobs use an isolated copy of the selected folder.");setRightTab("terminal");}
+  try{const result=await localRunnerRequest("/health");if(result.ok!==true)throw new Error("Local runner health check failed.");setRunnerConnected(true);setRunnerNotice("Connected to the local runner. Test and preview jobs use an isolated copy of the selected folder.");setWorkspaceView("terminal");setPreviewPaneOpen(true);setMobileTab("editor");}
   catch(error){const message=error instanceof Error?error.message:"Could not connect to the local runner.";setRunnerConnected(false);setRunnerNotice(message+" Start npm run dev on this device; for a hosted Tutor page, allow its exact origin in TUTORX_ALLOWED_ORIGIN.");}
   finally{setRunnerBusy(false);}
  };
@@ -956,7 +937,7 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
  const stagedFolders=useMemo(()=>ops.filter((op):op is Extract<Operation,{type:"mkdir"}>=>op.type==="mkdir").map(op=>op.path),[ops]);
  const fileTree=useMemo(()=>buildFileTree(filteredFiles,stagedFolders),[filteredFiles,stagedFolders]);
  const toggleFolder=(path:string)=>setCollapsedFolders(current=>{const next=new Set(current);if(next.has(path))next.delete(path);else next.add(path);return next;});
- const openTreeFile=(file:WorkspaceFile)=>{setOpenTabs(current=>current.includes(file.path)?current:[...current,file.path]);setActivePath(file.path);const changed=[...ops].reverse().find(op=>op.type==="write"&&op.path===file.path);setEditor(changed&&changed.type==="write"?changed.content:file.content);setEditingFile(false);setMobileTab("editor");};
+ const openTreeFile=(file:WorkspaceFile)=>{setPreviewPaneOpen(true);setWorkspaceView("code");setOpenTabs(current=>current.includes(file.path)?current:[...current,file.path]);setActivePath(file.path);const changed=[...ops].reverse().find(op=>op.type==="write"&&op.path===file.path);setEditor(changed&&changed.type==="write"?changed.content:file.content);setEditingFile(false);setMobileTab("editor");};
  const addAttachments=(list:FileList|null)=>{
   if(!list)return;
   const incoming=Array.from(list);
@@ -1049,7 +1030,7 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
     </div>
 </section>
    <aside className={"code-agent-panel min-h-0 flex-col border-l "+(mobileTab==="agent"?"flex":"hidden lg:flex")}>
-        <div ref={agentFeedRef} onScroll={event=>{const el=event.currentTarget;agentFeedPinned.current=el.scrollHeight-el.scrollTop-el.clientHeight<88;}} className="code-agent-feed min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
+        <div ref={agentFeedRef} onScroll={event=>{const el=event.currentTarget;agentFeedPinned.current=busy||el.scrollHeight-el.scrollTop-el.clientHeight<88;}} className="code-agent-feed min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
      
      {!messages.length&&<div className="code-agent-welcome"><div className="mb-3 flex h-10 w-10 items-center justify-center rounded-2xl bg-violet-400/10 text-violet-200"><BrainCircuit size={20}/></div><h2 className="text-base font-semibold">What should we build?</h2><p className="mt-2 text-xs leading-5 text-[var(--code-muted)]">Tutor X can inspect your selected project, plan work, create and edit files, and stage deletions. Review changes, preview every supported file, and verify your work before applying it to your folder.</p><div className="mt-4 space-y-2">{["Inspect this project and explain its architecture.","Find and fix a bug in this codebase.","Build a responsive settings page with accessible controls."].map(example=><button key={example} onClick={()=>setTask(example)} className="code-prompt-suggestion">{example}</button>)}</div></div>}
      {messages.map(message=><div key={message.id} className={"code-agent-message "+(message.role==="user"?"is-user":"is-agent")+(busy&&message.role==="assistant"?" is-streaming":"")} aria-busy={busy&&message.role==="assistant"}><div className="code-agent-avatar">{message.role==="user"?"You":<Sparkles size={13}/>}</div><div className="code-agent-markdown min-w-0 flex-1 break-words text-xs leading-5">{message.content?<TutorMarkdown content={message.content} isStreaming={busy&&message.role==="assistant"}/>:busy&&message.role==="assistant"?"Working through your project…":""}</div></div>)}
