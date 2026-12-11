@@ -83,12 +83,15 @@ if(req.method==="POST"&&req.url==="/install"){
  if(!s.manifest){send(res,200,{ok:true,skipped:true,exitCode:0,output:s.manifestError||"No package.json was found in this workspace. Package installation was skipped; choose the project folder that contains package.json to run npm checks."});return;}
  const cwd=path.join(s.root,s.projectRoot);
  try{await stat(path.join(cwd,"package.json"));}catch{send(res,200,{ok:false,exitCode:1,output:"Project manifest is missing from the synced workspace ("+(s.projectRoot?s.projectRoot+"/":"")+"package.json). Re-select the folder and sync it again; no npm command was started."});return;}
+ const allowLifecycleScripts=data.permissionMode==="full";
  let locked=false;try{await stat(path.join(cwd,"package-lock.json"));locked=true;}catch{}
- addLog(s,"system",locked?"npm ci --ignore-scripts":"npm install --ignore-scripts");
- const command=process.platform==="win32"?"npm.cmd":"npm",args=locked?["ci","--ignore-scripts","--no-audit","--no-fund"]:["install","--ignore-scripts","--no-audit","--no-fund"];
+ const scriptFlag=allowLifecycleScripts?[]:["--ignore-scripts"];
+ const args=locked?["ci",...scriptFlag,"--no-audit","--no-fund"]:["install",...scriptFlag,"--no-audit","--no-fund"];
+ const command=process.platform==="win32"?"npm.cmd":"npm";
+ addLog(s,"system",command+" "+args.join(" ")+" · "+(allowLifecycleScripts?"Full project permission (isolated copy)":"Restricted dependency install (lifecycle scripts disabled)"));
  const result=await runChild(spawn(command,args,{cwd,windowsHide:true,shell:process.platform==="win32",env:{...process.env,CI:"1",FORCE_COLOR:"0"}}),240000);
  addLog(s,result.exitCode===0?"success":"error",result.output.slice(-4000));
- send(res,200,{ok:result.exitCode===0,projectRoot:s.projectRoot,...result});return;
+ send(res,200,{ok:result.exitCode===0,projectRoot:s.projectRoot,lifecycleScripts:allowLifecycleScripts,...result});return;
 }
 
 if(req.method==="POST"&&req.url==="/run"){
