@@ -76,20 +76,27 @@ function ActivityGlyph({kind,complete=false}:{kind?:string;complete?:boolean}){
 const WorkFeed=memo(function WorkFeed({activity,steps,open,onToggle,compact=false}:{activity:Activity|null;steps:Activity[];open:boolean;onToggle:()=>void;compact?:boolean}){
   const current=activity??steps.at(-1)??null;
   if(!current)return null;
-  if(compact)return <div className="tutor-workfeed-compact my-2 flex items-center gap-2 text-[11px] text-neutral-500" role="status" aria-live="polite"><LoaderCircle size={13} className="animate-spin text-sky-300"/><span>{current.label||"Writing response"}</span></div>;
-  return <div className="tutor-workflow my-2 w-full max-w-lg overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.025]" role="status" aria-live="polite">
-    <button onClick={onToggle} className="flex w-full items-center gap-3 px-3 py-3 text-left" aria-expanded={open}>
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-300/10"><ActivityGlyph kind={current.kind}/></span>
+  const completed=steps.filter(step=>step.status==="complete").length;
+  const hasError=steps.some(step=>step.status==="error")||current.status==="error";
+  const isComplete=current.status==="complete"&&!hasError;
+  const progress=steps.length?Math.round(completed/steps.length*100):0;
+  const stateLabel=hasError?"Needs attention":isComplete?"Complete":"Working";
+  if(compact)return <div className="tutor-workfeed-compact my-2 flex items-center gap-2 text-[11px] text-neutral-500" role="status" aria-live="polite"><span className={"tutor-workfeed-indicator "+(hasError?"is-error":isComplete?"is-complete":"")}>{hasError?<X size={11}/>:isComplete?<Check size={11}/>:<LoaderCircle size={11} className="animate-spin"/>}</span><span className="min-w-0 truncate">{current.label||"Writing response"}</span></div>;
+  return <div className={"tutor-workflow my-2 w-full max-w-lg overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.025] "+(hasError?"has-error":isComplete?"is-complete":"")} role="status" aria-live="polite" data-state={hasError?"error":isComplete?"complete":"active"}>
+    <button onClick={onToggle} className="tutor-workfeed-header flex w-full items-center gap-3 px-3 py-3 text-left" aria-expanded={open}>
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-300/10"><ActivityGlyph kind={current.kind} complete={isComplete}/></span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-xs font-medium text-neutral-200">{current.label||"Working on your request"}</span>
         <span className="mt-0.5 block truncate text-[10px] text-neutral-500">{current.detail||"Working through the task"}</span>
       </span>
-      <span className="shrink-0 text-[10px] tabular-nums text-neutral-500">{steps.length} {steps.length===1?"step":"steps"}</span>
+      <span className={"tutor-workfeed-state "+(hasError?"is-error":isComplete?"is-complete":"")}>{stateLabel}</span>
+      <span className="shrink-0 text-[10px] tabular-nums text-neutral-500">{completed}/{steps.length}</span>
       {open?<ChevronUp size={14} className="shrink-0 text-neutral-500"/>:<ChevronDown size={14} className="shrink-0 text-neutral-500"/>}
     </button>
+    <div className="tutor-workfeed-progress" role="progressbar" aria-label="Task progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><span style={{width:progress+"%"}}/></div>
     {open&&<ol className="space-y-0 border-t border-white/[0.07] px-3 py-2.5">
-      {steps.map((step,index)=><li key={step.id??step.label+"-"+index} className="flex min-w-0 items-start gap-3 py-2">
-        <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-white/[0.045]">{step.status==="complete"?<ActivityGlyph kind={step.kind} complete/>:<ActivityGlyph kind={step.kind}/>}</span>
+      {steps.map((step,index)=><li key={step.id??step.label+"-"+index} className={"tutor-workfeed-step flex min-w-0 items-start gap-3 py-2 "+(step.status==="active"?"is-active":step.status==="error"?"is-error":"")}>
+        <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-white/[0.045]">{step.status==="complete"?<ActivityGlyph kind={step.kind} complete/>:step.status==="error"?<X size={14} className="text-rose-400"/>:<ActivityGlyph kind={step.kind}/>}</span>
         <span className="min-w-0 flex-1">
           <span className={"block text-xs "+(step.status==="active"?"font-medium text-neutral-200":"text-neutral-500")}>{step.label}</span>
           {step.detail&&<span className="mt-0.5 block break-words text-[10px] leading-4 text-neutral-500">{step.detail}</span>}
