@@ -1,5 +1,5 @@
 "use client";
-import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties,type PointerEvent as ReactPointerEvent,type KeyboardEvent as ReactKeyboardEvent,type UIEvent} from "react";
+import {useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore,type CSSProperties,type PointerEvent as ReactPointerEvent,type KeyboardEvent as ReactKeyboardEvent,type UIEvent} from "react";
 import {isTutorXDirectoryHandle,loadTutorXSession,saveTutorXSession,type TutorXLocalSession} from "@/lib/client/tutorx-session";
 import TutorMarkdown from "@/components/tutor-markdown";
 import TutorWorkspaceSidebar from "@/components/tutor-workspace-sidebar";
@@ -25,7 +25,7 @@ type AgentMessage={id:string;role:"user"|"assistant";content:string};
 type AgentStep={id:string;label:string;detail?:string;kind:string;status:"active"|"complete"|"error"};
 type FileLike={kind:"file";name:string;getFile:()=>Promise<File>;createWritable:()=>Promise<{write:(value:string)=>Promise<void>;close:()=>Promise<void>}>};
 type DirectoryLike={kind:"directory";name:string;entries:()=>AsyncIterable<[string,DirectoryLike|FileLike]>;getDirectoryHandle:(name:string,options?:{create?:boolean})=>Promise<DirectoryLike>;getFileHandle:(name:string,options?:{create?:boolean})=>Promise<FileLike>;removeEntry:(name:string,options?:{recursive?:boolean})=>Promise<void>};
-type Props={onExit:()=>void;theme:"system"|"light"|"dark";onToggleTheme:()=>void;thinkingEnabled:boolean};
+type Props={onExit:()=>void;theme:"system"|"light"|"dark";onToggleTheme:()=>void};
 type LocalTestResult={script:string;ok:boolean;exitCode:number;output:string};
 
 
@@ -136,13 +136,25 @@ async function localRunnerRequest(path:string,body?:Record<string,unknown>){cons
 const OMIT_DIRS=new Set([".git","node_modules",".next","dist","build","out","coverage",".turbo",".vercel",".cache","vendor","venv",".venv","__pycache__"]);
 const OMIT_FILES=[/(^|\/)\.env(?:$|\.)/i,/\.pem$/i,/\.key$/i,/id_rsa/i,/id_ed25519/i,/(^|\/)\.npmrc$/i,/(?:secret|credentials|service[-_]?account|private[-_]?key)/i,/\.(?:p12|pfx|keystore|jks|sqlite|db)$/i];
 const TEXT_EXTS=new Set(["txt","md","mdx","json","jsonc","yaml","yml","toml","xml","html","htm","css","scss","sass","less","js","jsx","mjs","cjs","ts","tsx","mts","cts","vue","svelte","astro","php","py","pyi","rb","go","rs","java","kt","kts","scala","cs","fs","fsx","vb","cpp","cc","c","h","hpp","hh","sql","sh","bash","zsh","ps1","bat","cmd","graphql","gql","proto","swift","dart","ex","exs","erl","hs","lua","r","jl","pl","clj","elm","sol","tf","hcl","ini","cfg","conf","properties","gradle","lock","gitignore","gitattributes","editorconfig","prettierrc","eslintrc","babelrc"]);
+type PermissionMode="full"|"restricted"|"ask";
+const PERMISSION_MODE_EVENT="tutorx:permission-mode-change";
+function getPermissionModeSnapshot():PermissionMode{
+ if(typeof window==="undefined")return "restricted";
+ try{const saved=localStorage.getItem("tutorx:permission-mode");return saved==="full"||saved==="ask"?saved:"restricted";}catch{return "restricted";}
+}
+function subscribePermissionMode(listener:()=>void){
+ if(typeof window==="undefined")return ()=>{};
+ window.addEventListener("storage",listener);
+ window.addEventListener(PERMISSION_MODE_EVENT,listener);
+ return ()=>{window.removeEventListener("storage",listener);window.removeEventListener(PERMISSION_MODE_EVENT,listener);};
+}
 function safePath(value:string):string|null{const path=value.trim().replaceAll("\\","/").replace(/^\/+/,"");if(!path||path.length>500||path.split("/").some(part=>!part||part==="."||part===".."||part.includes("\0")))return null;if(path.split("/").some(part=>OMIT_DIRS.has(part))||OMIT_FILES.some(re=>re.test(path)))return null;return path;}
 function isText(path:string){const name=path.split("/").at(-1)??path;const ext=name.includes(".")?name.split(".").at(-1)!.toLowerCase():name.toLowerCase();return TEXT_EXTS.has(ext)||/^(dockerfile|makefile|license|readme|\.gitignore|\.gitattributes|\.editorconfig)$/i.test(name);}
 function mergeOps(old:Operation[],next:Operation[]){const map=new Map(old.map(item=>[(item.type==="mkdir"?"dir:":"file:")+item.path,item]));for(const item of next)map.set((item.type==="mkdir"?"dir:":"file:")+item.path,item);return [...map.values()];}
 function virtualChanges(files:WorkspaceFile[],ops:Operation[]){const map=new Map(files.map(file=>[file.path,file]));for(const op of ops){if(op.type==="delete")map.delete(op.path);if(op.type==="write")map.set(op.path,{path:op.path,content:op.content,size:new Blob([op.content]).size});}return [...map.values()].sort((a,b)=>a.path.localeCompare(b.path));}
 function sizeText(size:number){return size<1024?size+" B":size<1048576?(size/1024).toFixed(1)+" KB":(size/1048576).toFixed(1)+" MB";}
 
-export default function CodeWorkspace({onExit,theme,onToggleTheme,thinkingEnabled}:Props){
+export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
  const root=useRef<DirectoryLike|null>(null),sessionHydrated=useRef(false),sessionSnapshot=useRef<TutorXLocalSession|null>(null),recorder=useRef<MediaRecorder|null>(null),media=useRef<MediaStream|null>(null),chunks=useRef<Blob[]>([]),uploadRef=useRef<HTMLInputElement>(null),taskInputRef=useRef<HTMLTextAreaElement>(null),previewFrame=useRef<HTMLIFrameElement|null>(null),speechRecognition=useRef<SpeechRecognitionLike|null>(null),dictationBase=useRef("");
  const [folder,setFolder]=useState(""),[files,setFiles]=useState<WorkspaceFile[]>([]),[activePath,setActivePath]=useState(""),[editor,setEditor]=useState(""),[ops,setOps]=useState<Operation[]>([]),[openTabs,setOpenTabs]=useState<string[]>([]),[editingFile,setEditingFile]=useState(false),[autoSave,setAutoSave]=useState(false),[dirtyPaths,setDirtyPaths]=useState<Set<string>>(()=>new Set()),[fileSaving,setFileSaving]=useState(false),[folderPermissionRequired,setFolderPermissionRequired]=useState(false),[restoringSession,setRestoringSession]=useState(true);
  const [filter,setFilter]=useState(""),[task,setTask]=useState(""),[effort,setEffort]=useState<"low"|"medium"|"high">("medium");
@@ -154,16 +166,12 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,thinkingEnable
  const [rightTab,setRightTab]=useState<"editor"|"browser"|"terminal">("editor"),[runnerConnected,setRunnerConnected]=useState(false),[runnerSession,setRunnerSession]=useState(""),[runnerProjectRoot,setRunnerProjectRoot]=useState(""),[runnerBusy,setRunnerBusy]=useState(false),[previewUrl,setPreviewUrl]=useState(""),[runnerLogs,setRunnerLogs]=useState<string[]>([]),[testResults,setTestResults]=useState<LocalTestResult[]>([]),[runnerNotice,setRunnerNotice]=useState("");
  const [activeTaskId,setActiveTaskId]=useState(""),[historyItems,setHistoryItems]=useState<TaskHistoryItem[]>([]),[historyLoading,setHistoryLoading]=useState(false),[deletingTaskId,setDeletingTaskId]=useState("");
  const [sidebarOpen,setSidebarOpen]=useState(false),[settingsOpen,setSettingsOpen]=useState(false);
-  const [permissionMode,setPermissionMode]=useState<"full"|"restricted"|"ask">("restricted"),[permissionReady,setPermissionReady]=useState(false);
-  useEffect(()=>{
-   try{
-    const saved=localStorage.getItem("tutorx:permission-mode");
-    if(saved==="full"||saved==="restricted"||saved==="ask")setPermissionMode(saved);
-   }catch{}
-   setPermissionReady(true);
+  const permissionMode=useSyncExternalStore(subscribePermissionMode,getPermissionModeSnapshot,()=>"restricted");
+  const setPermissionMode=useCallback((value:PermissionMode)=>{
+   try{localStorage.setItem("tutorx:permission-mode",value);}catch{}
+   window.dispatchEvent(new Event(PERMISSION_MODE_EVENT));
   },[]);
-  useEffect(()=>{if(permissionReady){try{localStorage.setItem("tutorx:permission-mode",permissionMode);}catch{}}},[permissionMode,permissionReady]);
- const [agentWidth,setAgentWidth]=useState(360),[explorerWidth,setExplorerWidth]=useState(220),[dockHeight,setDockHeight]=useState(36);
+  const [agentWidth,setAgentWidth]=useState(360),[explorerWidth,setExplorerWidth]=useState(220),[dockHeight,setDockHeight]=useState(36);
  const layoutRef=useRef<HTMLDivElement|null>(null);
  const resizingPane=useRef<{pane:"agent"|"explorer";pointerX:number;width:number}|null>(null);
  const resizingDock=useRef<{pointerY:number;height:number;panelHeight:number}|null>(null);
@@ -316,15 +324,26 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,thinkingEnable
   setNotice("New task started. Your selected folder, files and editor tabs are unchanged.");
   setSideTab("files");setRightTab("editor");setMobileTab("agent");
  };
- useEffect(()=>{void refreshTaskHistory();const taskId=new URLSearchParams(window.location.search).get("task");if(taskId)void loadTaskHistory(taskId);},[]);
+ useEffect(()=>{
+   let active=true;
+   queueMicrotask(()=>{
+    if(!active)return;
+    void refreshTaskHistory();
+    const taskId=new URLSearchParams(window.location.search).get("task");
+    if(taskId)void loadTaskHistory(taskId);
+   });
+   return()=>{active=false;};
+   // The history loader is a one-time URL bootstrap; later selection is event-driven.
+  },[]);
  useEffect(()=>{const input=taskInputRef.current;if(!input)return;input.style.height="auto";const maxHeight=176;input.style.height=Math.min(input.scrollHeight,maxHeight)+"px";input.style.overflowY=input.scrollHeight>maxHeight?"auto":"hidden";},[task]);
  const changedPaths=useMemo(()=>new Set(ops.map(op=>op.path)),[ops]);
  const summary=useMemo(()=>ops.reduce((acc,op)=>{acc[op.type]=(acc[op.type]??0)+1;return acc;},{} as Record<string,number>),[ops]);
  const hasPendingApply=ops.some(op=>op.type==="delete"||(op.type==="write"&&!op.saved)||(op.type==="mkdir"&&!op.saved));
- const sessionHandle=root.current as (DirectoryLike&{queryPermission?:(descriptor:{mode:"readwrite"})=>Promise<PermissionState>;requestPermission?:(descriptor:{mode:"readwrite"})=>Promise<PermissionState>})|null;
- sessionSnapshot.current=sessionHandle&&folder?{handle:sessionHandle,folder,activePath,openTabs,collapsedFolders:[...collapsedFolders],sideTab,mobileTab,rightTab,autoSave,files,operations:ops,messages,steps,sources,task,activeTaskId,testResults,updatedAt:Date.now()}:null;
-
- const scan=useCallback(async(handle:DirectoryLike):Promise<WorkspaceFile[]>=>{
+ useEffect(()=>{
+   const sessionHandle=root.current as (DirectoryLike&{queryPermission?:(descriptor:{mode:"readwrite"})=>Promise<PermissionState>;requestPermission?:(descriptor:{mode:"readwrite"})=>Promise<PermissionState>})|null;
+   sessionSnapshot.current=sessionHandle&&folder?{handle:sessionHandle,folder,activePath,openTabs,collapsedFolders:[...collapsedFolders],sideTab,mobileTab,rightTab,autoSave,files,operations:ops,messages,steps,sources,task,activeTaskId,testResults,updatedAt:Date.now()}:null;
+  },[folder,activePath,openTabs,collapsedFolders,sideTab,mobileTab,rightTab,autoSave,files,ops,messages,steps,sources,task,activeTaskId,testResults]);
+   const scan=useCallback(async(handle:DirectoryLike):Promise<WorkspaceFile[]>=>{
   setScanning(true);
   try{
    const loaded:WorkspaceFile[]=[],candidates:Array<{path:string;handle:FileLike}>=[];
@@ -372,7 +391,8 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,thinkingEnable
   }catch(error){setNotice(error instanceof Error?error.message:"Could not read the selected folder.");return [];}
   finally{setScanning(false);}
  },[activePath]);
- const scanRef=useRef(scan);scanRef.current=scan;
+ const scanRef=useRef(scan);
+  useEffect(()=>{scanRef.current=scan;},[scan]);
  const openFolder=useCallback(async()=>{
   try{
    const picker=(window as unknown as {showDirectoryPicker?:(options:{mode:"readwrite"})=>Promise<DirectoryLike>}).showDirectoryPicker;
