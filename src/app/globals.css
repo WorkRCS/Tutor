@@ -2769,6 +2769,22 @@ html[data-theme="light"] .workspace-sidebar-item-meta,html[data-theme="light"] .
 .tutor-usage-refresh:hover{background:rgba(255,255,255,.06);color:#fff}
 .tutor-usage-refresh:disabled{opacity:.5}
 .tutor-usage-row+.tutor-usage-row{margin-top:15px}
+.tutor-usage-model-routing{margin:0 0 14px;padding:10px 11px;border:1px solid rgba(165,180,205,.13);border-radius:12px;background:rgba(255,255,255,.018)}
+.tutor-usage-model-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;color:#aab6c7;font-size:10px;font-weight:650}
+.tutor-usage-model-heading span:last-child{color:#768397;font-size:9px;font-weight:500}
+.tutor-usage-model-row+.tutor-usage-model-row{margin-top:8px;padding-top:8px;border-top:1px solid rgba(165,180,205,.09)}
+.tutor-usage-model-top,.tutor-usage-model-latest{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.tutor-usage-model-top strong{color:#e4ebf5;font-size:10px;font-weight:650}
+.tutor-usage-model-top>span{flex-shrink:0;border-radius:999px;padding:2px 7px;background:rgba(132,160,204,.1);color:#aebbd0;font-size:9px}
+.tutor-usage-model-latest{margin-top:4px;color:#8290a4;font-size:9px}
+.tutor-usage-model-latest strong{overflow-wrap:anywhere;color:#d7e0ed;font-size:10px;font-weight:600;text-align:right}
+.tutor-usage-model-meta{margin-top:3px;overflow-wrap:anywhere;color:#79879a;font-size:9px;line-height:1.5}
+.tutor-usage-model-empty,.tutor-usage-model-note{color:#8290a4;font-size:9px;line-height:1.5}
+.tutor-usage-model-note{margin-top:8px;color:#748196}
+html[data-theme="light"] .tutor-usage-model-routing{border-color:rgba(43,64,92,.12);background:rgba(43,64,92,.025)}
+html[data-theme="light"] .tutor-usage-model-heading,html[data-theme="light"] .tutor-usage-model-top strong{color:#34445b}
+html[data-theme="light"] .tutor-usage-model-latest strong{color:#40536e}
+html[data-theme="light"] .tutor-usage-model-meta,html[data-theme="light"] .tutor-usage-model-empty,html[data-theme="light"] .tutor-usage-model-note{color:#738197}
 .tutor-usage-row-heading,.tutor-usage-row-foot{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .tutor-usage-row-heading{font-size:11px;color:#d9e1ed}
 .tutor-usage-row-heading strong{font-size:11px;font-variant-numeric:tabular-nums;font-weight:650}
