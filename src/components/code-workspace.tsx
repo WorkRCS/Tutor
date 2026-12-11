@@ -2,9 +2,11 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type UIEvent} from "react";
 import {isTutorXDirectoryHandle,loadTutorXSession,saveTutorXSession,type TutorXLocalSession} from "@/lib/client/tutorx-session";
 import TutorMarkdown from "@/components/tutor-markdown";
+import TutorWorkspaceSidebar from "@/components/tutor-workspace-sidebar";
+import TutorUsagePanel from "@/components/tutor-usage-panel";
 import hljs from "highlight.js/lib/common";
 import Image from "next/image";
-import {ArrowLeft,ArrowUp,AudioLines,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,CircleAlert,Code2,Copy,ExternalLink,FileCode2,FlaskConical,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Mic,MicOff,Paperclip,PenLine,Play,RefreshCw,Save,Search,ShieldCheck,SlidersHorizontal,Sparkles,Sun,Moon,TerminalSquare,Trash2,X} from "lucide-react";
+import {ArrowLeft,ArrowUp,AudioLines,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,CircleAlert,Code2,Copy,ExternalLink,FileCode2,FlaskConical,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Menu,Mic,MicOff,Paperclip,PenLine,Play,RefreshCw,Save,Search,Settings2,ShieldCheck,SlidersHorizontal,Sparkles,Sun,Moon,TerminalSquare,Trash2,X} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import type {ChatSource} from "@/lib/types";
 type SpeechRecognitionAlternativeLike={transcript:string};
@@ -152,6 +154,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
  const [expanded,setExpanded]=useState(true),[reviewOpen,setReviewOpen]=useState(true),[sideTab,setSideTab]=useState<"files"|"changes"|"history">("files"),[mobileTab,setMobileTab]=useState<"files"|"editor"|"agent">("editor");
  const [rightTab,setRightTab]=useState<"agent"|"browser"|"terminal">("agent"),[runnerConnected,setRunnerConnected]=useState(false),[runnerSession,setRunnerSession]=useState(""),[runnerProjectRoot,setRunnerProjectRoot]=useState(""),[runnerBusy,setRunnerBusy]=useState(false),[previewUrl,setPreviewUrl]=useState(""),[runnerLogs,setRunnerLogs]=useState<string[]>([]),[testResults,setTestResults]=useState<LocalTestResult[]>([]),[runnerNotice,setRunnerNotice]=useState("");
  const [activeTaskId,setActiveTaskId]=useState(""),[historyItems,setHistoryItems]=useState<TaskHistoryItem[]>([]),[historyLoading,setHistoryLoading]=useState(false),[deletingTaskId,setDeletingTaskId]=useState("");
+ const [sidebarOpen,setSidebarOpen]=useState(false),[settingsOpen,setSettingsOpen]=useState(false);
  const [collapsedFolders,setCollapsedFolders]=useState<Set<string>>(()=>new Set()),[newFolderOpen,setNewFolderOpen]=useState(false),[newFolderName,setNewFolderName]=useState(""),[confirmDeleteTaskId,setConfirmDeleteTaskId]=useState("");
 
  const refreshTaskHistory=async()=>{setHistoryLoading(true);try{const response=await fetch("/api/code-tasks",{cache:"no-store"});if(response.ok)setHistoryItems(await response.json() as TaskHistoryItem[]);}catch{}finally{setHistoryLoading(false);}};
@@ -209,6 +212,24 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
    setReviewOpen(true);
   }catch(error){setNotice(error instanceof Error?error.message:"Task history could not be loaded.");}
   finally{setHistoryLoading(false);}
+ };
+ useEffect(()=>{
+  const desktop=window.matchMedia("(min-width: 1024px)").matches;
+  let expanded=desktop;
+  if(desktop){try{const saved=localStorage.getItem("tutor:desktop-sidebar");if(saved==="closed")expanded=false;else if(saved==="open")expanded=true;}catch{}}
+  setSidebarOpen(expanded);
+ },[]);
+ const toggleSidebar=useCallback(()=>{
+  setSidebarOpen(current=>{
+   const next=!current;
+   if(window.matchMedia("(min-width: 1024px)").matches){try{localStorage.setItem("tutor:desktop-sidebar",next?"open":"closed");}catch{}}
+   return next;
+  });
+ },[]);
+ const startNewTask=()=>{
+  setMessages([]);changeSteps([]);setSources([]);setTask("");setActiveTaskId("");setTestResults([]);
+  setNotice("New task started. Your selected folder, files and editor tabs are unchanged.");
+  setSideTab("files");setRightTab("agent");setMobileTab("agent");
  };
  useEffect(()=>{void refreshTaskHistory();},[]);
  useEffect(()=>{const input=taskInputRef.current;if(!input)return;input.style.height="auto";const maxHeight=176;input.style.height=Math.min(input.scrollHeight,maxHeight)+"px";input.style.overflowY=input.scrollHeight>maxHeight?"auto":"hidden";},[task]);
@@ -299,7 +320,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
    root.current=handle;setFolder(saved.folder||handle.name);setFolderPermissionRequired(true);
    setActivePath(saved.activePath||"");setOpenTabs(Array.isArray(saved.openTabs)?saved.openTabs:[]);
    setCollapsedFolders(new Set(Array.isArray(saved.collapsedFolders)?saved.collapsedFolders:[]));
-   setSideTab(saved.sideTab==="changes"||saved.sideTab==="history"?saved.sideTab:"files");
+   setSideTab(saved.sideTab==="changes"?"changes":"files");
    setMobileTab(saved.mobileTab==="files"||saved.mobileTab==="agent"?saved.mobileTab:"editor");
    setRightTab(saved.rightTab==="browser"||saved.rightTab==="terminal"?saved.rightTab:"agent");setAutoSave(saved.autoSave===true);
    const restoredFiles=Array.isArray(saved.files)?saved.files as WorkspaceFile[]:[];
@@ -625,8 +646,22 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
  const openTreeFile=(file:WorkspaceFile)=>{setOpenTabs(current=>current.includes(file.path)?current:[...current,file.path]);setActivePath(file.path);const changed=[...ops].reverse().find(op=>op.type==="write"&&op.path===file.path);setEditor(changed&&changed.type==="write"?changed.content:file.content);setEditingFile(false);setMobileTab("editor");};
  const addAttachments=(list:FileList|null)=>{if(!list)return;const next=[...attachments,...Array.from(list)];if(next.length>3||next.some(file=>file.size>10*1024*1024)){setNotice("Attach up to three files, each no larger than 10 MB.");return;}setAttachments(next);};
 
- return <main className="code-workspace flex h-[100svh] min-h-0 w-full flex-col overflow-hidden" data-theme={theme}>
+ return <main className="code-workspace flex h-[100svh] min-h-0 w-full flex-row overflow-hidden" data-theme={theme}>
+  <TutorWorkspaceSidebar
+   mode="code"
+   expanded={sidebarOpen}
+   items={historyItems.map(item=>({id:item.id,title:item.title,meta:[item.projectRoot,item.status].filter(Boolean).join(" · ")}))}
+   selectedId={activeTaskId}
+   onToggle={toggleSidebar}
+   onModeChange={mode=>{if(mode==="chat")onExit();}}
+   onNew={startNewTask}
+   onSelect={id=>void loadTaskHistory(id)}
+   onDelete={id=>setConfirmDeleteTaskId(id)}
+   onSettings={()=>setSettingsOpen(true)}
+  />
+  <div className="code-workspace-content flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
   <header className="code-topbar flex h-14 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-5">
+   <button type="button" onClick={()=>setSidebarOpen(true)} className="code-icon-button lg:hidden" aria-label="Open sidebar" title="Open sidebar"><Menu size={17}/></button>
    <div className="code-topbar-brand flex min-w-0 items-center gap-2.5"><button onClick={onExit} className="code-icon-button" aria-label="Back to Tutor"><ArrowLeft size={18}/></button><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-violet-400/15 text-violet-200"><Code2 size={17}/></span><div className="min-w-0"><p className="text-sm font-semibold">Tutor X</p><p className="truncate text-[10px] text-[var(--code-muted)]">Agentic code workspace</p></div></div>
    <div className="code-topbar-actions">
     <button type="button" onClick={onLocationClick} disabled={scanning||restoringSession} className="code-location-button" title={folderPermissionRequired?"Restore access to your remembered project folder.":"Project folder and current file, shown relative to the folder you selected. Browsers do not expose the drive letter or absolute device path. Click to choose another folder."} aria-label={folder?"Project folder: "+folder+(activePath?". Selected file: "+activePath:"")+". Click to change folder.":"Choose a device folder"}>
@@ -642,7 +677,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
   <div className="code-layout grid min-h-0 flex-1">
    <aside className={"code-explorer min-h-0 flex-col border-r "+(mobileTab==="files"?"flex":"hidden lg:flex")}>
     <div className="code-panel-heading flex h-11 items-center justify-between px-3"><span className="flex items-center gap-2"><FolderGlyph open/>Explorer</span><div className="flex gap-1"><button onClick={()=>{setNewFolderName("");setNewFolderOpen(true);}} disabled={!folder} className="code-small-icon" title="New folder"><FolderPlus size={14}/></button><button onClick={()=>void refresh()} disabled={!folder||scanning} className="code-small-icon" title="Refresh"><RefreshCw size={13}/></button></div></div>
-    <div className="code-explorer-switch px-2 pb-2"><div className="grid grid-cols-3 rounded-lg bg-[var(--code-panel-soft)] p-1"><button onClick={()=>setSideTab("files")} aria-pressed={sideTab==="files"}>Files</button><button onClick={()=>setSideTab("changes")} aria-pressed={sideTab==="changes"}>Changes {ops.length>0&&<span>{ops.length}</span>}</button><button onClick={()=>setSideTab("history")} aria-pressed={sideTab==="history"}>History</button></div></div>
+    <div className="code-explorer-switch px-2 pb-2"><div className="grid grid-cols-2 rounded-lg bg-[var(--code-panel-soft)] p-1"><button onClick={()=>setSideTab("files")} aria-pressed={sideTab==="files"}>Files</button><button onClick={()=>setSideTab("changes")} aria-pressed={sideTab==="changes"}>Changes {ops.length>0&&<span>{ops.length}</span>}</button></div></div>
     {sideTab==="files"?<>
      <div className="px-2 pb-2"><div className="code-filter"><Search size={13}/><input value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Filter files"/></div></div>
      <div className="code-file-list min-h-0 flex-1 overflow-y-auto px-2 pb-3">
@@ -707,7 +742,6 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
         <button type="button" onClick={()=>uploadRef.current?.click()} disabled={busy} className="code-composer-tool" title="Attach photos and documents" aria-label="Attach files"><Paperclip size={15}/></button>
         <button type="button" onClick={()=>void voiceInput()} disabled={transcribing||busy} className={"code-composer-tool "+(recording?"is-recording":"")} title={recording?"Stop voice input":"Voice input"} aria-label={recording?"Stop voice input":"Voice input"}>{recording?<MicOff size={15}/>:transcribing?<LoaderCircle size={14} className="animate-spin"/>:<Mic size={15}/>}</button>
         <label className="code-composer-effort" title="Reasoning effort"><SlidersHorizontal size={14}/><span>Effort</span><select value={effort} onChange={event=>setEffort(event.target.value as "low"|"medium"|"high")} aria-label="Reasoning effort"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
-        <div className="code-auto-search" role="status" title="Tutor X uses online search automatically only when your prompt asks for internet research or website content."><Globe2 size={13}/><span>Web search</span><span className="code-auto-search-state">Auto</span></div>
        </div>
        <button disabled={!task.trim()||busy||!folder||folderPermissionRequired} onClick={()=>void send()} className="code-send-button" aria-label="Send coding task">{busy?<LoaderCircle size={16} className="animate-spin"/>:<ArrowUp size={17}/>}</button>
       </div>
@@ -734,5 +768,13 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
    </section>
   </div>}
   {liveOpen&&<LiveVoice incognito={false} webSearchEnabled={false} thinkingEnabled={effort!=="low"||thinkingEnabled} onClose={onCloseLive}/>}
+  {settingsOpen&&<div className="tutor-dialog-backdrop fixed inset-0 z-[90] flex items-center justify-center p-4" onClick={()=>setSettingsOpen(false)}>
+   <section role="dialog" aria-modal="true" aria-labelledby="tutor-x-settings-title" className="tutor-dialog max-h-[min(88svh,720px)] w-full max-w-md overflow-y-auto rounded-3xl p-5 sm:p-6" onClick={event=>event.stopPropagation()}>
+    <div className="mb-4 flex items-start justify-between"><div><p className="mb-1 text-[10px] font-semibold uppercase tracking-[.16em] text-sky-300">Tutor X</p><h2 id="tutor-x-settings-title" className="text-lg font-semibold">Settings</h2><p className="mt-1 text-xs text-neutral-500">Server-reported model usage for this browser profile.</p></div><button type="button" onClick={()=>setSettingsOpen(false)} className="rounded-xl p-2 text-neutral-400 hover:bg-white/[0.07]" aria-label="Close settings"><X size={18}/></button></div>
+    <TutorUsagePanel/>
+    <button type="button" onClick={()=>setSettingsOpen(false)} className="mt-5 w-full rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-neutral-200">Done</button>
+   </section>
+  </div>}
+ </div>
  </main>;
 }
