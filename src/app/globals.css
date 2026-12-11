@@ -2601,7 +2601,7 @@ html[data-theme="light"] .live-mode-toggle[data-enabled="true"] .live-mode-state
 .code-layout{grid-template-columns:minmax(205px,245px) minmax(0,1fr) minmax(310px,365px)}
 .code-explorer,.code-editor-panel,.code-agent-panel{min-height:0;min-width:0}
 .code-explorer{border-right:1px solid var(--code-border)}
-.code-agent-panel{border-left:1px solid var(--code-border)}
+.code-agent-panel{border-left:0;border-right:1px solid var(--code-border)}
 .code-panel-heading{height:46px;min-height:46px;padding-inline:13px}
 .code-panel-heading>span{font-size:11px;font-weight:650;letter-spacing:.015em}
 .code-explorer-switch{padding-inline:10px}
@@ -2817,23 +2817,23 @@ html[data-theme="light"] .tutor-usage-tooltip-section,html[data-theme="light"] .
 @media(max-width:520px){.tutor-usage-tooltip{position:fixed;right:16px;bottom:auto;top:50%;width:min(340px,calc(100vw - 32px));max-height:65svh;transform:translateY(-50%)}}
 
 
-/* Tutor X follows the Codex split-pane workflow: Explorer | Agent | Editor + dock. */
+/* Tutor X follows the Codex split-pane workflow: Agent | Explorer | Editor + Preview/Terminal dock. */
 .code-workspace-content{min-width:0;min-height:0;flex:1}
 .code-layout{
   grid-template-columns:var(--code-layout-columns)!important;
   grid-template-rows:minmax(0,1fr);
   gap:0;min-width:0;min-height:0;overflow:hidden;position:relative;
 }
-.code-layout>.code-explorer{grid-column:1;grid-row:1;min-width:0;max-width:none;overflow:hidden;border-right:0}
-.code-layout>.code-agent-panel{grid-column:3;grid-row:1;min-width:0;max-width:none;overflow:hidden;border-right:0;border-left:0}
+.code-layout>.code-explorer{grid-column:3;grid-row:1;min-width:0;max-width:none;overflow:hidden;border-right:0}
+.code-layout>.code-agent-panel{grid-column:1;grid-row:1;min-width:0;max-width:none;overflow:hidden;border-right:0;border-left:0}
 .code-layout>.code-editor-panel{grid-column:5;grid-row:1;min-width:0;max-width:none;overflow:hidden;border-left:0}
 .code-pane-resizer{
   grid-row:1;z-index:20;position:relative;display:flex;align-items:stretch;justify-content:center;
   width:6px;min-width:6px;cursor:col-resize;touch-action:none;user-select:none;
   background:transparent;outline:none;
 }
-.code-pane-resizer[data-pane="explorer"]{grid-column:2}
-.code-pane-resizer[data-pane="editor"]{grid-column:4}
+.code-pane-resizer[data-pane="agent"]{grid-column:2}
+.code-pane-resizer[data-pane="explorer"]{grid-column:4}
 .code-pane-resizer::before{content:"";position:absolute;inset:0 2px;background:var(--code-border);transition:background .14s ease}
 .code-pane-resizer>span{position:absolute;top:50%;width:3px;height:36px;border-radius:4px;background:var(--code-muted);opacity:0;transform:translateY(-50%);transition:opacity .14s ease}
 .code-pane-resizer:hover::before,.code-pane-resizer:focus-visible::before,.code-pane-resizer:active::before{background:var(--code-accent)}
@@ -2862,7 +2862,7 @@ html[data-theme="light"] .tutor-usage-tooltip-section,html[data-theme="light"] .
 .code-explorer .code-file-list,.code-agent-panel .code-agent-feed,.code-editor-panel .code-editor-surface{overscroll-behavior:contain}
 @media(max-width:1279px) and (min-width:1024px){
  .code-layout{
-  grid-template-columns:minmax(156px,min(var(--code-explorer-width,220px),18vw)) 6px minmax(220px,1fr) 6px minmax(260px,min(var(--code-editor-width,400px),27vw))!important;
+  grid-template-columns:minmax(250px,min(var(--code-agent-width,360px),28vw)) 6px minmax(170px,min(var(--code-explorer-width,220px),18vw)) 6px minmax(280px,1fr)!important;
  }
  .code-workspace-content .code-topbar{padding-inline:12px}
  .code-location-copy{max-width:min(33vw,320px)}
@@ -2893,6 +2893,6 @@ html[data-theme="light"] .tutor-usage-tooltip-section,html[data-theme="light"] .
 
 @media(min-width:1280px){
  .code-layout{
-  grid-template-columns:minmax(176px,min(var(--code-explorer-width,220px),20vw)) 6px minmax(220px,1fr) 6px minmax(260px,min(var(--code-editor-width,400px),34vw))!important;
+  grid-template-columns:minmax(280px,min(var(--code-agent-width,360px),31vw)) 6px minmax(190px,min(var(--code-explorer-width,220px),19vw)) 6px minmax(320px,1fr)!important;
  }
 }
