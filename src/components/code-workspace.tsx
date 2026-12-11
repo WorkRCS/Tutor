@@ -906,7 +906,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
    </section>
   </div>}
   {settingsOpen&&<div className="tutor-dialog-backdrop fixed inset-0 z-[90] flex items-center justify-center p-4" onClick={()=>setSettingsOpen(false)}>
-   <section role="dialog" aria-modal="true" aria-labelledby="tutor-x-settings-title" className="tutor-dialog max-h-[min(88svh,720px)] w-full max-w-md overflow-y-auto rounded-3xl p-5 sm:p-6" onClick={event=>event.stopPropagation()}>
+   <section role="dialog" aria-modal="true" aria-labelledby="tutor-x-settings-title" className="tutor-dialog code-usage-settings-dialog max-h-[min(92svh,920px)] w-full max-w-5xl overflow-y-auto rounded-3xl p-5 sm:p-6" onClick={event=>event.stopPropagation()}>
     <div className="mb-4 flex items-start justify-between"><div><p className="mb-1 text-[10px] font-semibold uppercase tracking-[.16em] text-sky-300">Tutor X</p><h2 id="tutor-x-settings-title" className="text-lg font-semibold">Settings</h2><p className="mt-1 text-xs text-neutral-500">Server-reported model usage for this browser profile.</p></div><button type="button" onClick={()=>setSettingsOpen(false)} className="rounded-xl p-2 text-neutral-400 hover:bg-white/[0.07]" aria-label="Close settings"><X size={18}/></button></div>
     <TutorUsagePanel/>
     <button type="button" onClick={()=>setSettingsOpen(false)} className="mt-5 w-full rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-neutral-200">Done</button>
