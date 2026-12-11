@@ -126,7 +126,7 @@ export function createTutorAgent(
         const modelMessages=sanitizeModelHistory(state.messages,candidate.provider==="Gemini");
         const systemIndex=modelMessages.findIndex(message=>message instanceof SystemMessage);
         if(systemIndex<0)modelMessages.unshift(new SystemMessage(TUTOR_IDENTITY_POLICY));
-        else modelMessages[systemIndex]=new SystemMessage(modelSafeContent(modelMessages[systemIndex].content)+"\\n\\n"+TUTOR_IDENTITY_POLICY);
+        else modelMessages[systemIndex]=new SystemMessage(modelSafeContent(modelMessages[systemIndex].content)+"\n\n"+TUTOR_IDENTITY_POLICY);
         for await(const chunk of await runnable.stream(modelMessages,{signal:config.signal})){
           aggregate=aggregate?aggregate.concat(chunk):chunk;
           const delta=textDelta(chunk.content);
@@ -136,7 +136,7 @@ export function createTutorAgent(
         const invalidToolCalls=aggregate.invalid_tool_calls??[];
         if(invalidToolCalls.length>0){
           const detail=invalidToolCalls.slice(0,3).map(call=>call.error||call.name||"invalid tool call").join("; ");
-          throw new Error("The Groq model returned malformed tool calls: "+detail);
+          throw new Error(candidate.provider+" model returned malformed tool calls: "+detail);
         }
         if(!textDelta(aggregate.content).trim()&&(aggregate.tool_calls?.length??0)===0){
           throw new Error("Empty model response: the Groq model returned neither user-facing text nor a valid tool call.");
