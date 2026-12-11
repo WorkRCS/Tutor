@@ -63,7 +63,11 @@ export default function TutorUsagePanel(){
   }catch(cause){setError(cause instanceof Error?cause.message:"Server token usage is unavailable.");}
   finally{setLoading(false);}
  },[]);
- useEffect(()=>{void load();},[load]);
+ useEffect(()=>{
+  let active=true;
+  queueMicrotask(()=>{if(active)void load();});
+  return()=>{active=false;};
+ },[load]);
  return <section className="tutor-usage-panel" aria-label="Token usage">
   <div className="tutor-usage-header">
    <div><p className="tutor-settings-label">Token usage</p><p className="tutor-usage-caption">Actual provider-reported usage for this browser profile.</p></div>
