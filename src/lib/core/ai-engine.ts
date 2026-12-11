@@ -61,8 +61,8 @@ async function availableGeminiModels(apiKey:string):Promise<string[]>{
 }
 
 /**
- * Chat, Tutor X and file-analysis use the same LangChain agent with ordered
- * Groq and Gemini candidates. Model discovery skips unavailable IDs when the
+ * Chat and Tutor X use the same LangChain agent with ordered Groq and Gemini
+ * candidates. Vision/file extraction remains in the dedicated vision engine. Model discovery skips unavailable IDs when the
  * provider catalogue can be reached; curated fallbacks still allow recovery
  * when catalogue discovery is temporarily unavailable.
  */
