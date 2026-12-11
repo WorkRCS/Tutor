@@ -201,8 +201,6 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const [liveOpen,setLiveOpen]=useState(false);
   const [notice,setNotice]=useState("");
   const [settingsOpen,setSettingsOpen]=useState(false);
-  const [compactMode,setCompactMode]=useState(false);
-  const [reduceMotion,setReduceMotion]=useState(false);
   const [healthLoading,setHealthLoading]=useState(false);
   const [healthChecks,setHealthChecks]=useState<Array<{id:string;label:string;status:"connected"|"missing"|"error"|"optional";message:string}>>([]);
   const [feedback,setFeedback]=useState<Record<string,"up"|"down">>({});
@@ -416,8 +414,6 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     if(!window.matchMedia("(min-width: 1024px)").matches)setSidebarOpen(false);
   };
   const changeAppMode=(mode:WorkspaceMode)=>setAppMode(mode);
-  const toggleCompact=()=>setCompactMode(value=>{const next=!value;try{localStorage.setItem("tutor:compact",String(next));}catch{}return next;});
-  const toggleReduceMotion=()=>setReduceMotion(value=>{const next=!value;try{localStorage.setItem("tutor:reduce-motion",String(next));}catch{}return next;});
   const checkServices=async()=>{
     setHealthLoading(true);
     try{
