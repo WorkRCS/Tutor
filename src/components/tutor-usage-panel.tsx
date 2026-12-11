@@ -46,7 +46,7 @@ function UsageDetails({label,value}:{label:string;value:PeriodTotals}){
   <div className="tutor-usage-tooltip-grid">
    <span>Image generations</span><strong>{numberFormat.format(value.imageRequests)}</strong>
    <span>Cloudflare Workers AI neurons</span><strong>{value.imageNeuronReports>0?unitFormat.format(value.imageNeuronUnits)+" ("+value.imageNeuronReports+"/"+value.imageRequests+" reported)":value.imageRequests>0?"Not returned by image response":"No image requests"}</strong>
-   <span>Audio transcription requests</span><strong>{numberFormat.format(value.transcriptionRequests)}</strong>
+   <span>Audio transcription attempts</span><strong>{numberFormat.format(value.transcriptionRequests)}</strong>
    <span>Transcribed audio duration</span><strong>{value.transcriptionDurationReports>0?minutes(value.transcriptionSeconds)+" ("+value.transcriptionDurationReports+"/"+value.transcriptionRequests+" reported)":value.transcriptionRequests>0?"Not returned by transcription response":"No transcription requests"}</strong>
   </div>
   <p className="tutor-usage-tooltip-note">Only provider-returned usage values are shown. Missing token counts are never estimated. Images use Cloudflare neurons, and transcription is duration-based rather than token-based.</p>
