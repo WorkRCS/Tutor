@@ -25,6 +25,9 @@ function explicitlyRequestsWebResearch(task:string){
   /\b(?:latest|current|up.to.date|official)\b[\s\S]{0,60}\b(?:docs?|documentation|release|api|library|framework|package|version|pricing)\b/i,
   /(?:ইন্টারনেট|অনলাইন|ওয়েব|ওয়েব|ওয়েবসাইট|ওয়েবসাইট|সাইট)[\s\S]{0,90}(?:খুঁজে|সার্চ|দেখে|পড়ে|পড়ে|ক্রল|স্ক্র্যাপ|আনো|নিয়ে|নিয়ে|থেকে)/i,
   /(?:খুঁজে|সার্চ|দেখে|পড়ে|পড়ে|ক্রল|স্ক্র্যাপ|আনো|নিয়ে|নিয়ে)[\s\S]{0,90}(?:ইন্টারনেট|অনলাইন|ওয়েব|ওয়েব|ওয়েবসাইট|ওয়েবসাইট|সাইট)/i
+  /\b(?:internet|web|online|website|site)\b[\s\S]{0,110}\b(?:theke|kore|khuje|khunje|pore|dekhe|ene|niye|search|browse|research|fetch|scrape|crawl|read)\b/i,
+  /\b(?:theke|kore|khuje|khunje|pore|dekhe|ene|niye|search|browse|research|fetch|scrape|crawl|read)\b[\s\S]{0,110}\b(?:internet|web|online|website|site)\b/i,
+  /\b(?:use|check|read|search|browse|research|fetch)\b[\s\S]{0,100}\b(?:the\s+)?(?:official\s+)?(?:online\s+)?docs?\b/i
  ];
  return patterns.some(pattern=>pattern.test(task));
 }
