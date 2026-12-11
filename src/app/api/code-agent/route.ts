@@ -145,7 +145,7 @@ export async function POST(request:Request){
       const created=!initialPaths.has(safe);workspace.set(safe,content);operations.set(safe,{type:"write",path:safe,content,created});
       status("tool",created?"Creating "+safe:"Updating "+safe,content.length+" characters staged");
       return JSON.stringify({ok:true,path:safe,action:created?"created":"updated",characters:content.length,staged:true});
-     },{name:"write_file",description:"Create or replace a text file inside the selected project. Provide complete intended contents. Changes are staged in memory during the task. Tutor X automatically saves generated files and folders after successful completion checks; file deletions always require explicit user approval.",schema:z.object({path:z.string().min(1).max(500),content:z.string().max(MAX_FILE_CHARS)})});
+     },{name:"write_file",description:"Create or replace a text file inside the selected project. Provide complete intended contents. Changes are staged in memory during the task. Restricted and Full modes automatically save generated files after successful completion and available verification checks. Ask mode waits for user Apply. File deletion behavior follows the selected permission mode.",schema:z.object({path:z.string().min(1).max(500),content:z.string().max(MAX_FILE_CHARS)})});
      const deleteFile=tool(async({path})=>{
       ensureBudget();const safe=safePath(path);if(!safe)throw new Error("Refusing to delete a protected or out-of-workspace path.");
       if(readOnly.has(safe))throw new Error("Uploaded attachments cannot be deleted.");
@@ -154,15 +154,15 @@ export async function POST(request:Request){
       const previous=operations.get(safe);if(previous?.type==="write")changedChars=Math.max(0,changedChars-previous.content.length);
       completionApproved=false;reviewedWrites.delete(safe);workspace.delete(safe);
       if(!initialPaths.has(safe))operations.delete(safe);else operations.set(safe,{type:"delete",path:safe});
-      status("tool","Staging deletion: "+safe,"This file is only removed if you approve the staged changes");
-      return JSON.stringify({ok:true,path:safe,staged:true,requiresUserApproval:true});
-     },{name:"delete_file",description:"Stage deletion of one file in the selected project. Never delete directories recursively. User approval is required before disk changes.",schema:z.object({path:z.string().min(1).max(500)})});
+      status("tool","Staging deletion: "+safe,permissionMode==="full"?"Full mode will apply this file deletion after the task passes its acceptance and local verification checks.":"This file remains staged for review; no disk deletion occurs until the user approves it.");
+      return JSON.stringify({ok:true,path:safe,staged:true,requiresUserApproval:permissionMode!=="full",appliesAfterVerification:permissionMode==="full"});
+     },{name:"delete_file",description:"Stage deletion of one file in the selected project. Always read the file first. Never delete directories recursively. In Full mode, the individual file deletion is applied after the full acceptance and local verification checks pass. In Restricted and Ask modes it stays staged; Ask also keeps all writes staged for user Apply.",schema:z.object({path:z.string().min(1).max(500)})});
      const createDirectory=tool(async({path})=>{
       ensureBudget();const safe=safePath(path);if(!safe)throw new Error("Refusing to create a protected or invalid folder.");
       if(!operations.has("dir:"+safe)&&operations.size>=MAX_OPERATIONS)throw new Error("The task reached the safe "+MAX_OPERATIONS+" staged-operation limit.");
-      completionApproved=false;operations.set("dir:"+safe,{type:"mkdir",path:safe});status("tool","Creating folder: "+safe,"Folder staged for automatic save after successful task completion");
-      return JSON.stringify({ok:true,path:safe,staged:true});
-     },{name:"create_directory",description:"Stage a folder inside the selected project. It is created only when the user applies the reviewed changes.",schema:z.object({path:z.string().min(1).max(500)})});
+      completionApproved=false;operations.set("dir:"+safe,{type:"mkdir",path:safe});status("tool","Creating folder: "+safe,permissionMode==="ask"?"Folder staged for user approval.":"Folder will be created after the acceptance and available verification checks pass.");
+      return JSON.stringify({ok:true,path:safe,staged:true,willAutoCreate:permissionMode!=="ask"});
+     },{name:"create_directory",description:"Stage a folder inside the selected project. Restricted and Full modes create it automatically after acceptance and available verification checks pass. Ask mode waits for user Apply.",schema:z.object({path:z.string().min(1).max(500)})});
      const finishTask=tool(async({criteria,remaining})=>{
       ensureBudget();
       const issues:string[]=[];
