@@ -106,6 +106,7 @@ function FolderGlyph({open=false}:{open?:boolean}){
 // Edit mode stays on one visible native textarea so browser caret and selection hit-testing remain exact.
 function EditorSurface({path,content,editing,onChange}:{path:string;content:string;editing:boolean;onChange:(value:string)=>void}){
  const inputRef=useRef<HTMLTextAreaElement|null>(null),gutterRef=useRef<HTMLDivElement|null>(null);
+ const selectionRef=useRef<{start:number;end:number;direction:"forward"|"backward"|"none"}>({start:0,end:0,direction:"none"});
  const language=codeLanguage(path);
  const highlighted=useMemo(()=>{
   if(editing)return "";
@@ -118,13 +119,42 @@ function EditorSurface({path,content,editing,onChange}:{path:string;content:stri
  const syncScroll=(event:UIEvent<HTMLTextAreaElement|HTMLPreElement>)=>{
   if(gutterRef.current)gutterRef.current.scrollTop=event.currentTarget.scrollTop;
  };
- useEffect(()=>{if(editing)inputRef.current?.focus();},[editing,path]);
+ const rememberSelection=(element:HTMLTextAreaElement)=>{
+  selectionRef.current={start:element.selectionStart,end:element.selectionEnd,direction:element.selectionDirection};
+ };
+ useEffect(()=>{
+  if(!editing)return;
+  const input=inputRef.current;
+  if(!input)return;
+  input.focus({preventScroll:true});
+  const selection=selectionRef.current;
+  const start=Math.min(selection.start,input.value.length),end=Math.min(selection.end,input.value.length);
+  input.setSelectionRange(start,end,selection.direction);
+ },[editing,path]);
  return <div className={"code-editor-surface "+(editing?"is-editing":"")}>
   <div ref={gutterRef} className="code-editor-gutter" aria-hidden="true">{lines.map(line=><span key={line}>{line}</span>)}</div>
   <div className="code-editor-codearea">
-   {editing
-    ?<textarea ref={inputRef} value={content} onChange={event=>onChange(event.target.value)} onScroll={syncScroll} spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off" wrap="off" aria-label={"Edit "+path} className="code-editor-input"/>
-    :<pre onScroll={syncScroll} className="code-editor-highlight"><code className="hljs" dangerouslySetInnerHTML={{__html:highlighted||" "}}/></pre>}
+   <pre onScroll={syncScroll} className="code-editor-highlight" aria-hidden={editing}><code className="hljs" dangerouslySetInnerHTML={{__html:highlighted||" "}}/></pre>
+   <textarea
+    ref={inputRef}
+    value={content}
+    readOnly={!editing}
+    tabIndex={editing?0:-1}
+    aria-hidden={!editing}
+    onChange={event=>onChange(event.target.value)}
+    onScroll={syncScroll}
+    onSelect={event=>rememberSelection(event.currentTarget)}
+    onKeyUp={event=>rememberSelection(event.currentTarget)}
+    onClick={event=>rememberSelection(event.currentTarget)}
+    onBlur={event=>rememberSelection(event.currentTarget)}
+    spellCheck={false}
+    autoCapitalize="off"
+    autoCorrect="off"
+    autoComplete="off"
+    wrap="off"
+    aria-label={"Edit "+path}
+    className="code-editor-input"
+   />
   </div>
  </div>;
 }
@@ -193,13 +223,13 @@ function buildFileTree(files:WorkspaceFile[],folders:string[]=[]):FileTreeNode[]
  };
  return convert(root);
 }
-function FileTreeRows({entries,depth=0,collapsed,activePath,changedPaths,onToggle,onOpenFile}:{entries:FileTreeNode[];depth?:number;collapsed:Set<string>;activePath:string;changedPaths:Set<string>;onToggle:(path:string)=>void;onOpenFile:(file:WorkspaceFile)=>void}){
- return <>{entries.map(entry=>entry.kind==="folder"?<div key={entry.path}>
-  <button type="button" onClick={()=>onToggle(entry.path)} aria-expanded={!collapsed.has(entry.path)} className="code-tree-folder" style={{paddingLeft:8+depth*13}}>
+function FileTreeRows({entries,collapsed,activePath,changedPaths,onToggle,onOpenFile}:{entries:FileTreeNode[];collapsed:Set<string>;activePath:string;changedPaths:Set<string>;onToggle:(path:string)=>void;onOpenFile:(file:WorkspaceFile)=>void}){
+ return <>{entries.map(entry=>entry.kind==="folder"?<div key={entry.path} className="code-tree-folder-node">
+  <button type="button" onClick={()=>onToggle(entry.path)} aria-expanded={!collapsed.has(entry.path)} className="code-tree-folder">
    <ChevronRight size={13} className={"shrink-0 transition-transform "+(collapsed.has(entry.path)?"":"rotate-90")}/><FolderGlyph open={!collapsed.has(entry.path)}/><span className="min-w-0 flex-1 truncate text-left">{entry.name}</span>
   </button>
-  {!collapsed.has(entry.path)&&<FileTreeRows entries={entry.children??[]} depth={depth+1} collapsed={collapsed} activePath={activePath} changedPaths={changedPaths} onToggle={onToggle} onOpenFile={onOpenFile}/>}
- </div>:<button type="button" key={entry.path} onClick={()=>entry.file&&onOpenFile(entry.file)} className={"code-file-row "+(activePath===entry.path?"is-selected":"")} style={{paddingLeft:21+depth*13}}>
+  {!collapsed.has(entry.path)&&!!entry.children?.length&&<div className="code-tree-children"><FileTreeRows entries={entry.children} collapsed={collapsed} activePath={activePath} changedPaths={changedPaths} onToggle={onToggle} onOpenFile={onOpenFile}/></div>}
+ </div>:<button type="button" key={entry.path} onClick={()=>entry.file&&onOpenFile(entry.file)} className={"code-file-row "+(activePath===entry.path?"is-selected":"")}>
   <FileGlyph path={entry.path}/><span className="min-w-0 flex-1 truncate text-left">{entry.name}</span>{changedPaths.has(entry.path)&&<span className="code-change-dot"/>}
  </button>)}</>;
 }
