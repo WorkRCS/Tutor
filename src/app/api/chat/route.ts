@@ -6,7 +6,8 @@ import { getAIEngineCandidates } from "@/lib/core/ai-engine";
 import { createTutorAgent } from "@/lib/core/agent-graph";
 import { searchWeb, extractWebPages, crawlWebsite, researchWeb, toSources } from "@/lib/core/search-engine";
 import { analyseUpload, attachmentPrompt } from "@/lib/core/vision-engine";
-import { appendConversationMessage, loadConversation, recordTutorUsage } from "@/lib/db/mongodb";
+import { appendConversationMessage, loadConversation } from "@/lib/db/mongodb";
+import {recordModelUsageEvent} from "@/lib/server/usage-tracking";
 import {getTutorBrowserScope} from "@/lib/server/user-scope";
 import { logTutorError, safeTutorError } from "@/lib/core/error-handler";
 import type { ChatAttachment, ChatMessage, ChatSource } from "@/lib/types";
@@ -81,7 +82,7 @@ export async function POST(request: Request) {
             request.signal.throwIfAborted();
             emitStatus("analysing","Reading "+file.name,"Extracting text and relevant details from the attachment");
             attachments.push(await analyseUpload(file, message, async usage=>{
-              await recordTutorUsage({id:crypto.randomUUID(),ownerId:usageOwnerId,source:"chat",provider:usage.provider,model:usage.model,status:usage.status,inputTokens:usage.inputTokens,outputTokens:usage.outputTokens,otherTokens:usage.otherTokens,totalTokens:usage.totalTokens,occurredAt:new Date()});
+              await recordModelUsageEvent({ownerId:usageOwnerId,source:"chat",provider:usage.provider,model:usage.model,usage});
             }));
             request.signal.throwIfAborted();
           }
@@ -203,12 +204,7 @@ export async function POST(request: Request) {
             send({ type: "token", token });
           }, (label,kind="switching",detail) => emitStatus(kind,label,detail),
           () => send({type:"reset"}),undefined,async usage=>{
-            await recordTutorUsage({
-              id:crypto.randomUUID(),ownerId:usageOwnerId,source:"chat",
-              provider:usage.provider,model:usage.model,status:usage.status,
-              inputTokens:usage.inputTokens,outputTokens:usage.outputTokens,
-              otherTokens:usage.otherTokens,totalTokens:usage.totalTokens,occurredAt:new Date()
-            });
+            await recordModelUsageEvent({ownerId:usageOwnerId,source:"chat",provider:usage.provider,model:usage.model,usage});
           });
           const result = await agent.invoke(
             { messages: [new SystemMessage(systemText), ...historyMessages, new HumanMessage(prompt)] },
