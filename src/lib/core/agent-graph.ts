@@ -122,14 +122,15 @@ export function createTutorAgent(
         const runnable=tools.length?groqModel.bindTools?.(tools,toolOptions):candidate.model;
         if(!runnable)throw new Error(candidate.provider+" model "+candidate.modelId+" cannot attach the requested Tutor tools.");
         attemptStarted=true;
-        for await(const chunk of await runnable.stream(sanitizeModelHistory(state.messages,candidate.provider==="Gemini"),{signal:config.signal})){
+        for await(const chunk of await runnable.stream(sanitizeModelHistory(state.messages),{signal:config.signal})){
           aggregate=aggregate?aggregate.concat(chunk):chunk;
           const delta=textDelta(chunk.content);
           if(delta){emittedVisibleText=true;emitToken(delta);}
         }
         if(!aggregate)throw new Error("The assistant did not return a message.");
-        if((aggregate.invalid_tool_calls?.length??0)>0){
-          const detail=aggregate.invalid_tool_calls.slice(0,3).map(call=>call.error||call.name||"invalid tool call").join("; ");
+        const invalidToolCalls=aggregate.invalid_tool_calls??[];
+        if(invalidToolCalls.length>0){
+          const detail=invalidToolCalls.slice(0,3).map(call=>call.error||call.name||"invalid tool call").join("; ");
           throw new Error("The Groq model returned malformed tool calls: "+detail);
         }
         if(!textDelta(aggregate.content).trim()&&(aggregate.tool_calls?.length??0)===0){
