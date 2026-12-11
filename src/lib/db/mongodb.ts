@@ -23,14 +23,18 @@ let tutorUsageIndexPromise:Promise<void>|undefined;
 export interface TutorUsageRecord extends Document {
   id:string;
   ownerId:string;
-  source:"chat"|"code"|"live";
-  provider:"Groq"|"Gemini";
+  source:"chat"|"code"|"live"|"image"|"transcription";
+  provider:"Groq"|"Gemini"|"Cloudflare Workers AI";
   model:string;
   status:"reported"|"partial"|"unreported";
   inputTokens:number|null;
   outputTokens:number|null;
   otherTokens:number|null;
   totalTokens:number|null;
+  cachedInputTokens:number|null;
+  billableUnits:number|null;
+  billableUnit:"neurons"|null;
+  durationSeconds:number|null;
   occurredAt:Date;
 }
 export type TutorUsageTotals={
@@ -38,10 +42,15 @@ export type TutorUsageTotals={
   outputTokens:number;
   otherTokens:number;
   totalTokens:number;
+  cachedInputTokens:number;
   reportedRequests:number;
   partialRequests:number;
   unreportedRequests:number;
   requests:number;
+  imageRequests:number;
+  imageNeuronUnits:number;
+  transcriptionRequests:number;
+  transcriptionSeconds:number;
 };
 
 function getClientPromise(){
@@ -237,35 +246,43 @@ export async function recordTutorUsage(record:TutorUsageRecord){
   await collection.updateOne({id:record.id},{$setOnInsert:record},{upsert:true});
 }
 
+export async function recordTutorUsageEvent(event:Omit<TutorUsageRecord,"id"|"occurredAt">&{id?:string;occurredAt?:Date}){
+  await recordTutorUsage({...event,id:event.id??crypto.randomUUID(),occurredAt:event.occurredAt??new Date()});
+}
+
 export async function getTutorUsageTotals(ownerId:string,dayStart:Date,weekStart:Date){
   const collection=await tutorUsageCollection();
   const rows=await collection.aggregate<{
     _id:"daily"|"weekly";
-    inputTokens:number;outputTokens:number;otherTokens:number;totalTokens:number;
+    inputTokens:number;outputTokens:number;otherTokens:number;totalTokens:number;cachedInputTokens:number;
     reportedRequests:number;partialRequests:number;unreportedRequests:number;requests:number;
+    imageRequests:number;imageNeuronUnits:number;transcriptionRequests:number;transcriptionSeconds:number;
   }>([
     {$match:{ownerId,occurredAt:{$gte:weekStart}}},
     {$group:{
       _id:{$cond:[{$gte:["$occurredAt",dayStart]},"daily","weekly"]},
-      // Sum every counter the provider actually returned. A missing output
-      // counter must not discard a known input count or total token count.
       inputTokens:{$sum:{$ifNull:["$inputTokens",0]}},
       outputTokens:{$sum:{$ifNull:["$outputTokens",0]}},
       otherTokens:{$sum:{$ifNull:["$otherTokens",0]}},
       totalTokens:{$sum:{$ifNull:["$totalTokens",0]}},
-      reportedRequests:{$sum:{$cond:[{$eq:["$status","reported"]},1,0]}},
-      partialRequests:{$sum:{$cond:[{$eq:["$status","partial"]},1,0]}},
-      unreportedRequests:{$sum:{$cond:[{$eq:["$status","unreported"]},1,0]}},
-      requests:{$sum:1}
+      cachedInputTokens:{$sum:{$ifNull:["$cachedInputTokens",0]}},
+      reportedRequests:{$sum:{$cond:[{$and:[{$eq:["$status","reported"]},{$in:["$source",["chat","code","live"]]}]},1,0]}},
+      partialRequests:{$sum:{$cond:[{$and:[{$eq:["$status","partial"]},{$in:["$source",["chat","code","live"]]}]},1,0]}},
+      unreportedRequests:{$sum:{$cond:[{$and:[{$eq:["$status","unreported"]},{$in:["$source",["chat","code","live"]]}]},1,0]}},
+      requests:{$sum:{$cond:[{$in:["$source",["chat","code","live"]]},1,0]}},
+      imageRequests:{$sum:{$cond:[{$eq:["$source","image"]},1,0]}},
+      imageNeuronUnits:{$sum:{$cond:[{$eq:["$billableUnit","neurons"]},{$ifNull:["$billableUnits",0]},0]}},
+      transcriptionRequests:{$sum:{$cond:[{$eq:["$source","transcription"]},1,0]}},
+      transcriptionSeconds:{$sum:{$cond:[{$eq:["$source","transcription"]},{$ifNull:["$durationSeconds",0]},0]}}
     }}
   ]).toArray();
-  const empty=():TutorUsageTotals=>({inputTokens:0,outputTokens:0,otherTokens:0,totalTokens:0,reportedRequests:0,partialRequests:0,unreportedRequests:0,requests:0});
+  const empty=():TutorUsageTotals=>({inputTokens:0,outputTokens:0,otherTokens:0,totalTokens:0,cachedInputTokens:0,reportedRequests:0,partialRequests:0,unreportedRequests:0,requests:0,imageRequests:0,imageNeuronUnits:0,transcriptionRequests:0,transcriptionSeconds:0});
   const daily=empty(),weekly=empty();
   for(const row of rows){
     const target=row._id==="daily"?daily:weekly;
-    target.inputTokens=row.inputTokens;target.outputTokens=row.outputTokens;target.otherTokens=row.otherTokens;target.totalTokens=row.totalTokens;
-    target.reportedRequests=row.reportedRequests;target.partialRequests=row.partialRequests;
-    target.unreportedRequests=row.unreportedRequests;target.requests=row.requests;
+    target.inputTokens=row.inputTokens;target.outputTokens=row.outputTokens;target.otherTokens=row.otherTokens;target.totalTokens=row.totalTokens;target.cachedInputTokens=row.cachedInputTokens;
+    target.reportedRequests=row.reportedRequests;target.partialRequests=row.partialRequests;target.unreportedRequests=row.unreportedRequests;target.requests=row.requests;
+    target.imageRequests=row.imageRequests;target.imageNeuronUnits=row.imageNeuronUnits;target.transcriptionRequests=row.transcriptionRequests;target.transcriptionSeconds=row.transcriptionSeconds;
   }
   return {daily,weekly};
 }
