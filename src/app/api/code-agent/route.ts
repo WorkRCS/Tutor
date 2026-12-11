@@ -80,7 +80,9 @@ export async function POST(request:Request){
      status("preparing","Preparing selected workspace","All file tools are scoped to the folder you opened");
      for(const file of attachments){
       request.signal.throwIfAborted();status("analysing","Reading attachment: "+file.name,"Extracting useful code, text, diagrams or reference details");
-      const result=await analyseUpload(file,task);
+      const result=await analyseUpload(file,task,async usage=>{
+       await recordTutorUsage({id:crypto.randomUUID(),ownerId:usageOwnerId,source:"code",provider:usage.provider,model:usage.model,status:usage.status,inputTokens:usage.inputTokens,outputTokens:usage.outputTokens,otherTokens:usage.otherTokens,totalTokens:usage.totalTokens,occurredAt:new Date()});
+      });
       const safeName=file.name.replaceAll("\\","_").replaceAll("/","_").slice(0,120)||"reference";
       const path="@attachments/"+safeName;
       workspace.set(path,(result.analysis??"No readable text could be extracted from this attachment.").slice(0,24_000));readOnly.add(path);
