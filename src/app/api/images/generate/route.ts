@@ -302,7 +302,7 @@ export async function POST(request:Request){
           const models=compatible.filter(model=>!isModelCooledDown(model.id));
           if(!models.length)throw new Error("All supported image models are cooling down. Please retry shortly.");
           const seed=randomInt(1,2_147_483_647);
-          let generated:{buffer:Buffer;mimeType:string}|null=null;
+          let generated:{buffer:Buffer;mimeType:string;neurons:number|null}|null=null;
           let selectedModel="";
           let lastFailure:unknown=null;
           let providerRateLimited=false;
