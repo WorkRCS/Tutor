@@ -29,7 +29,7 @@ const numberFormat=new Intl.NumberFormat(undefined,{maximumFractionDigits:0});
 const unitFormat=new Intl.NumberFormat(undefined,{maximumFractionDigits:2});
 function tokenCount(value:number){return numberFormat.format(value)+" tokens";}
 function reportedMetric(value:number,reports:number){return reports>0?tokenCount(value)+" · "+numberFormat.format(reports)+" report(s)":"Not returned by provider";}
-function percentage(value:number,limit:number){return Math.min(100,Math.max(0,Math.round(value/limit*100)));}
+function percentage(value:number,limit:number){return Math.min(100,Math.max(0,value/limit*100));}
 function level(percent:number){return percent>=90?"red":percent>=80?"yellow":"green";}
 function safeShare(value:number,total:number){return total>0?Math.min(100,Math.max(0,value/total*100)):0;}
 function minutes(value:number){return unitFormat.format(value/60)+" min";}
@@ -68,7 +68,7 @@ function UsageRow({label,value,limit}:{label:string;value:PeriodTotals;limit:num
  const percent=limit&&limit>0&&value.totalTokenReports>0?percentage(value.totalTokens,limit):null;
  const incompleteSummary=numberFormat.format(value.partialRequests)+" partial · "+numberFormat.format(value.unreportedRequests)+" without counters";
  const totalLabel=value.requests===0?"No provider requests":completeCoverage?tokenCount(value.totalTokens):value.totalTokenReports>0?"Known totals · "+numberFormat.format(value.totalTokenReports)+"/"+numberFormat.format(value.requests)+" attempts":"Provider totals not reported";
- const rowStatus=value.requests===0?"No provider requests":percent!==null?percent+"% of "+tokenCount(limit!) +(completeCoverage?"":" · Incomplete: "+incompleteSummary):completeCoverage?"Server limit not configured":"Incomplete usage: "+incompleteSummary+(limit&&limit>0?"":" · Server limit not configured");
+ const rowStatus=value.requests===0?"No provider requests":percent!==null?Math.round(percent)+"% of "+tokenCount(limit!) +(completeCoverage?"":" · Incomplete: "+incompleteSummary):completeCoverage?"Server limit not configured":"Incomplete usage: "+incompleteSummary+(limit&&limit>0?"":" · Server limit not configured");
  const inputShare=safeShare(value.inputTokens,value.totalTokens);
  const outputShare=safeShare(value.outputTokens,value.totalTokens);
  const otherShare=safeShare(value.otherTokens,value.totalTokens);
