@@ -154,7 +154,17 @@ export function createTutorAgent(
       }catch(error){
         lastError=error;
         await recordAttemptUsage();
-        if(config.signal?.aborted||index===candidates.length-1||!retryableModelError(error))throw error;
+        const failureStatus=Number((error as {status?:number;statusCode?:number}|null)?.status
+          ??(error as {statusCode?:number}|null)?.statusCode??0);
+        const failureMessage=error instanceof Error?error.message.toLowerCase():"";
+        const providerAuthenticationFailure=[401,403].includes(failureStatus)
+          ||/invalid api key|unauthorized|authentication failed|permission denied/.test(failureMessage);
+        const nextProviderIndex=candidates.findIndex((entry,nextIndex)=>nextIndex>index&&entry.provider!==candidate.provider);
+        if(config.signal?.aborted||index===candidates.length-1
+          ||(!retryableModelError(error)&&!(providerAuthenticationFailure&&nextProviderIndex>=0)))throw error;
+        // Invalid credentials or provider permissions affect every model on that
+        // provider. Skip its remaining candidates and move to the other provider.
+        if(providerAuthenticationFailure&&nextProviderIndex>=0)index=nextProviderIndex-1;
         if(emittedVisibleText){
           if(!resetResponse)throw error;
           resetResponse();
