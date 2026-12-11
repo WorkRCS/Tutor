@@ -76,19 +76,21 @@ function retryableModelError(error:unknown){
   const status=Number((error as {status?:number;statusCode?:number}|null)?.status
     ??(error as {statusCode?:number}|null)?.statusCode??0);
   const message=error instanceof Error?error.message.toLowerCase():"";
-  const toolCompatibilityFailure=/((tool|function call|function declaration).{0,90}(not supported|unsupported|not implemented|unavailable|invalid|malformed|could not be parsed))|((does not support|doesn't support).{0,50}(tool|function calling))|(malformed.{0,60}(tool|function call|function declaration))|(invalid.{0,60}(tool|function call|function declaration))/i.test(message);
-  const contentBlockCompatibility=/messages\.\d+.*content\.\d+\.type|content\.\d+\.type.*(allowed values|one of)/i.test(message);
+  const toolCompatibilityFailure=/((tool|function call|function declaration|function response|tool schema).{0,110}(not supported|unsupported|not implemented|unavailable|invalid|malformed|could not be parsed|rejected|failed))|((does not support|doesn't support).{0,60}(tool|function calling))|(malformed.{0,80}(tool|function call|function declaration|request format))|(invalid.{0,80}(tool|function call|function declaration|tool schema|function schema))|(expected.{0,60}(tool|function|parameter|schema))/i.test(message);
+
+  const contentBlockCompatibility=/messages\.\d+.*content\.\d+\.type|content\.\d+\.type.*(allowed values|one of)|(?:invalid|unsupported|unexpected).{0,70}(?:content block|message format|request format|parameter|schema)|(?:request|payload).{0,70}(?:malformed|invalid format|rejected)/i.test(message);
   const providerContextCompatibility=/thought[\s_-]*signature/i.test(message);
   const modelAvailabilityFailure=/model.{0,80}(not found|unavailable|unsupported|does not exist|not enabled)|(?:not found|unavailable|unsupported).{0,80}model/i.test(message);
   const transientTransportFailure=error instanceof TypeError||/fetch failed|socket hang up|econnreset|econnrefused|etimedout|eai_again|network error|connection reset|stream.*(closed|interrupted)|premature close|request aborted/i.test(message);
-  if(status===401||status===403||status===400&&!toolCompatibilityFailure&&!contentBlockCompatibility&&!providerContextCompatibility&&!modelAvailabilityFailure||/invalid api key|unauthorized|permission denied|invalid argument|malformed request/.test(message))return false;
+  if(status===401||status===403||status===400&&!toolCompatibilityFailure&&!contentBlockCompatibility&&!providerContextCompatibility&&!modelAvailabilityFailure||/invalid api key|unauthorized|permission denied/.test(message))return false;
   return transientTransportFailure||toolCompatibilityFailure||contentBlockCompatibility||providerContextCompatibility||/empty model response|did not return a message/i.test(message)||[404,408,409,429,500,502,503,504].includes(status)
     ||modelAvailabilityFailure||/overloaded|rate.?limit|resource exhausted|temporarily unavailable/.test(message);
 }
 
 /**
- * Groq candidates provide same-provider failover for chat and coding.
- * Gemini is deliberately excluded here and is used only by the Live engine.
+ * Groq and Gemini candidates share the same LangGraph execution path.
+ * Tool execution is deliberately serialized: filesystem writes and directory
+ * creation must not race when a model emits multiple tool calls in one turn.
  * If a streaming candidate fails after producing text, reset before retrying.
  */
 export function createTutorAgent(
@@ -119,9 +121,10 @@ export function createTutorAgent(
         catch(error){emitStatus?.("Usage telemetry unavailable","warning",error instanceof Error?error.message:"Provider usage could not be recorded.");}
       };
       try{
-        const groqModel=candidate.model as typeof candidate.model & {bindTools?:(toolset:StructuredTool[],options?:{parallel_tool_calls?:boolean})=>typeof candidate.model};
-        const toolOptions=/gpt-oss/i.test(candidate.modelId)?{parallel_tool_calls:false}:{};
-        const runnable=tools.length?groqModel.bindTools?.(tools,toolOptions):candidate.model;
+        const chatModel=candidate.model as typeof candidate.model & {bindTools?:(toolset:StructuredTool[],options?:{parallel_tool_calls?:boolean})=>typeof candidate.model};
+        // Tutor X tools mutate the same in-memory workspace. Never allow a model
+        // to run write_file/create_directory/delete_file concurrently.
+        const runnable=tools.length?chatModel.bindTools?.(tools,{parallel_tool_calls:false}):candidate.model;
         if(!runnable)throw new Error(candidate.provider+" model "+candidate.modelId+" cannot attach the requested Tutor tools.");
         attemptStarted=true;
         const modelMessages=sanitizeModelHistory(state.messages,candidate.provider==="Gemini");
@@ -140,7 +143,7 @@ export function createTutorAgent(
           throw new Error(candidate.provider+" model returned malformed tool calls: "+detail);
         }
         if(!textDelta(aggregate.content).trim()&&(aggregate.tool_calls?.length??0)===0){
-          throw new Error("Empty model response: the Groq model returned neither user-facing text nor a valid tool call.");
+          throw new Error("Empty model response: the "+candidate.provider+" model returned neither user-facing text nor a valid tool call.");
         }
         await recordAttemptUsage();
         return {messages:[new AIMessage({
@@ -193,15 +196,31 @@ export function createTutorAgent(
   const runTools=async(state:typeof MessagesAnnotation.State,config:RunnableConfig)=>{
     const latest=state.messages.at(-1) as AIMessage|undefined;
     const calls=latest?.tool_calls??[];
-    for(const call of calls)emitStatus?.("Running tool: "+call.name,"tool",JSON.stringify(call.args??{}).slice(0,700));
-    const result=await toolNode.invoke(state,config);
-    const outputs=(result as {messages?:Array<{name?:string;status?:string;content?:unknown}>}).messages??[];
-    outputs.forEach((message,index)=>{
-      const call=calls[index],name=message.name??call?.name??"Tool",failed=message.status==="error";
-      const detail=textDelta(message.content).slice(0,900);
-      emitStatus?.(failed?"Tool failed: "+name:"Tool completed: "+name,failed?"error":"tool-complete",detail||(failed?"The tool returned an error.":"Tool finished successfully."));
-    });
-    return result;
+    const outputs:BaseMessage[]=[];
+    // LangGraph's ToolNode can execute a batch of calls in parallel. Tutor X
+    // needs deterministic read -> write -> verify ordering, so invoke one call
+    // at a time while preserving the original call IDs and provider metadata.
+    for(const call of calls){
+      emitStatus?.("Running tool: "+call.name,"tool",JSON.stringify(call.args??{}).slice(0,700));
+      const singleCallMessage=new AIMessage({
+        content:modelSafeContent(latest?.content),
+        tool_calls:[call],
+        additional_kwargs:latest?.additional_kwargs??{},
+        response_metadata:latest?.response_metadata??{},
+        usage_metadata:latest?.usage_metadata
+      });
+      const serialState={...state,messages:[...state.messages.slice(0,-1),singleCallMessage]};
+      const result=await toolNode.invoke(serialState,config);
+      const toolMessages=(result as {messages?:BaseMessage[]}).messages??[];
+      outputs.push(...toolMessages);
+      for(const raw of toolMessages){
+        const message=raw as ToolMessage;
+        const name=message.name??call.name,failed=message.status==="error";
+        const detail=textDelta(message.content).slice(0,900);
+        emitStatus?.(failed?"Tool failed: "+name:"Tool completed: "+name,failed?"error":"tool-complete",detail||(failed?"The tool returned an error.":"Tool finished successfully."));
+      }
+    }
+    return {messages:outputs};
   };
   return new StateGraph(MessagesAnnotation)
     .addNode("agent",callBrain)
