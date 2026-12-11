@@ -1,7 +1,7 @@
 "use client";
 import {memo,useCallback,useEffect,useRef,useState,useSyncExternalStore,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import Image from "next/image";
-import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,ChevronUp,FileSearch,FileText,Globe2,Menu,MessageSquarePlus,PenLine,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,VenetianMask,AppWindow,Monitor,Sun,Moon,AlignJustify,Accessibility,Code2} from "lucide-react";
+import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronUp,FileSearch,FileText,Globe2,Menu,PenLine,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,VenetianMask,AppWindow,Monitor,Sun,Moon,AlignJustify,Accessibility} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import CodeWorkspace from "@/components/code-workspace";
 import TutorWorkspaceSidebar from "@/components/tutor-workspace-sidebar";
@@ -199,7 +199,6 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   },[]);
   const [sidebarOpen,setSidebarOpen]=useState(false);
   const [liveOpen,setLiveOpen]=useState(false);
-  const [historyOpen,setHistoryOpen]=useState(true);
   const [notice,setNotice]=useState("");
   const [settingsOpen,setSettingsOpen]=useState(false);
   const [compactMode,setCompactMode]=useState(false);
