@@ -5,7 +5,7 @@ import TutorWorkspaceSidebar from "@/components/tutor-workspace-sidebar";
 import TutorSettingsDialog from "@/components/tutor-settings-dialog";
 import hljs from "highlight.js/lib/common";
 import Image from "next/image";
-import {ArrowUp,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,CircleAlert,Code2,Copy,Eye,ExternalLink,FlaskConical,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Mic,MicOff,Paperclip,PenLine,PanelLeftOpen,Play,RefreshCw,Save,Search,ShieldCheck,SlidersHorizontal,Sparkles,TerminalSquare,Trash2,X} from "lucide-react";
+import {ArrowUp,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,CircleAlert,Code2,Copy,Eye,ExternalLink,FlaskConical,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,MessageSquare,Mic,MicOff,Paperclip,PenLine,PanelLeftOpen,Play,RefreshCw,Save,Search,ShieldCheck,SlidersHorizontal,Sparkles,TerminalSquare,Trash2,X} from "lucide-react";
 import type {ChatSource} from "@/lib/types";
 type SpeechRecognitionAlternativeLike={transcript:string};
 type SpeechRecognitionResultLike=ArrayLike<SpeechRecognitionAlternativeLike>&{isFinal:boolean};
@@ -967,16 +967,23 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
    onSettings={()=>setSettingsOpen(true)}
   />
   <div className="code-workspace-content flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-  <header className="code-topbar code-topbar-task flex h-12 shrink-0 items-center gap-3 border-b px-3 sm:px-5">
-   {!sidebarOpen&&<button type="button" onClick={()=>setSidebarOpen(true)} className="code-mobile-sidebar-trigger lg:hidden" aria-label="Open sidebar" title="Open sidebar"><PanelLeftOpen size={17}/></button>}
-   {activeTaskId&&<div className="code-task-identity min-w-0 flex-1">
-    <span className="code-task-identity-title">{activeTaskTitle||"Coding task"}</span>
-    <span className="code-task-identity-id" title={activeTaskId}>#{activeTaskId.slice(0,8)}</span>
-   </div>}
-  </header>
-  {previewPaneOpen&&<div className="code-mobile-tabs flex shrink-0 items-center gap-1 border-b px-2 py-1.5 lg:hidden">{(["files","editor","agent"] as const).map(item=><button key={item} onClick={()=>setMobileTab(item)} aria-pressed={mobileTab===item} className="code-mobile-tab">{item==="files"?"Files":item==="editor"?"Editor":"Agent"}</button>)}</div>}
-  <div ref={layoutRef} data-preview-open={previewPaneOpen} className="code-layout grid min-h-0 flex-1" style={{"--code-layout-columns":`${agentWidth}px 6px ${explorerWidth}px 6px minmax(300px,1fr)`,"--code-agent-width":`${agentWidth}px`,"--code-explorer-width":`${explorerWidth}px`} as CSSProperties}>
-  <aside className={"code-explorer min-h-0 flex-col border-r "+(mobileTab==="files"?"flex":"hidden lg:flex")}>
+  <div ref={layoutRef} data-preview-open={previewPaneOpen} data-workspace-view={workspaceView} data-mobile-tab={mobileTab} className="code-layout min-h-0 flex-1">
+  {previewPaneOpen&&<div className="code-workspace-modebar" role="toolbar" aria-label="Workspace view">
+   <div className="code-workspace-mode-tabs" role="tablist" aria-label="Workspace views">
+    <button type="button" role="tab" aria-selected={workspaceView==="code"} onClick={()=>{setWorkspaceView("code");setMobileTab("files");}}><Code2 size={15}/><span>Code</span></button>
+    <button type="button" role="tab" aria-selected={workspaceView==="terminal"} onClick={()=>{setWorkspaceView("terminal");setMobileTab("editor");}}><TerminalSquare size={15}/><span>Terminal</span></button>
+    <button type="button" role="tab" aria-selected={workspaceView==="preview"} onClick={()=>{setWorkspaceView("preview");setMobileTab("editor");}}><Globe2 size={15}/><span>Preview</span></button>
+   </div>
+   <div className="code-workspace-mode-actions">
+    {workspaceView==="preview"&&previewUrl&&<>
+     <button type="button" onClick={()=>{if(previewFrame.current)previewFrame.current.src=previewUrl+"?t="+Date.now();}} className="code-workspace-mode-action" title="Reload preview" aria-label="Reload preview"><RefreshCw size={14}/></button>
+     <a href={previewUrl} target="_blank" rel="noreferrer" className="code-workspace-mode-action" title="Open preview in a new tab" aria-label="Open preview in a new tab"><ExternalLink size={14}/></a>
+    </>}
+    <button type="button" onClick={()=>setMobileTab("agent")} className="code-workspace-chat-switch" title="Back to AI chat"><MessageSquare size={14}/><span>Chat</span></button>
+   </div>
+  </div>}
+   <div className={"code-workspace-code-view "+(workspaceView==="code"?"is-active":"is-inactive")}>
+  <aside className="code-explorer min-h-0 flex-col border-r">
     <div className="code-panel-heading flex h-11 items-center justify-between px-3"><span className="flex items-center gap-2"><FolderGlyph open/>Explorer</span><button type="button" onClick={()=>void refresh()} disabled={!folder||scanning} className="code-small-icon" title="Refresh" aria-label="Refresh files">{scanning?<LoaderCircle size={13} className="animate-spin"/>:<RefreshCw size={13}/>}</button></div>
     <div className="code-explorer-switch px-2 pb-2"><div className="grid grid-cols-2 rounded-lg bg-[var(--code-panel-soft)] p-1"><button onClick={()=>setSideTab("files")} aria-pressed={sideTab==="files"}>Files</button><button onClick={()=>setSideTab("changes")} aria-pressed={sideTab==="changes"}>Changes {ops.length>0&&<span>{ops.length}</span>}</button></div></div>
     {sideTab==="files"?<>
@@ -988,8 +995,10 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
     </>:sideTab==="changes"?<div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3">{!ops.length?<p className="px-3 py-5 text-xs text-[var(--code-muted)]">No staged changes.</p>:ops.map(op=><button key={op.type+op.path} onClick={()=>{if(op.type==="write"){setOpenTabs(current=>current.includes(op.path)?current:[...current,op.path]);setActivePath(op.path);setEditor(op.content);setEditingFile(false);setMobileTab("editor");}}} className="code-change-row w-full text-left">{op.type==="delete"?<Trash2 size={14} className="text-rose-300"/>:op.type==="mkdir"?<FolderPlus size={14}/>:<FileGlyph path={op.path}/>}<span className="min-w-0 flex-1 truncate">{op.path}</span><span className="code-change-kind">{(op.type==="write"||op.type==="mkdir")&&op.saved?"saved":op.type}</span></button>)}</div>:<div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3">{historyLoading?<p className="px-3 py-5 text-xs text-[var(--code-muted)]">Loading task history…</p>:!historyItems.length?<div className="code-empty-state"><History size={22}/><p>No saved coding tasks yet</p><span>Completed Tutor X tasks and file changes will appear here.</span></div>:historyItems.map(item=><div key={item.id} className="code-history-row flex items-center gap-1"><button type="button" onClick={()=>void loadTaskHistory(item.id)} className="min-w-0 flex-1 text-left"><span className="flex items-center gap-2"><History size={13}/><span className="min-w-0 flex-1 truncate">{item.title}</span></span><span className="mt-1 block truncate text-[10px] text-[var(--code-muted)]">{item.projectRoot} · {item.changeCount} change(s)</span><span className="mt-1 flex items-center justify-between text-[10px] text-[var(--code-muted)]"><span>{item.status}</span><span>{item.updatedAt?new Date(item.updatedAt).toLocaleString():"Saved"}</span></span></button><button type="button" onClick={()=>setConfirmDeleteTaskId(item.id)} disabled={deletingTaskId===item.id||busy} aria-label={"Delete "+item.title} title="Delete saved task" className="code-small-icon shrink-0 text-rose-300 disabled:opacity-40">{deletingTaskId===item.id?<LoaderCircle size={13} className="animate-spin"/>:<Trash2 size={13}/>}</button></div>)}</div>}
     <div className="border-t border-[var(--code-border)] p-3"><div className="flex items-center gap-2 text-[10px] text-[var(--code-muted)]"><ShieldCheck size={13}/>Folder-scoped access</div><p className="mt-1 text-[10px] leading-4 text-[var(--code-muted)]">Secrets, Git data, dependencies and generated files are excluded.</p></div>
    </aside>
-   <section className={"code-editor-panel min-h-0 min-w-0 flex-col "+(mobileTab==="editor"?"flex":"hidden lg:flex")}>
+   <div className="code-pane-resizer" data-pane="explorer" role="separator" aria-label="Resize file explorer" aria-orientation="vertical" aria-valuenow={explorerWidth} tabIndex={0} onPointerDown={event=>beginPaneResize("explorer",event)} onPointerMove={movePaneResize} onPointerUp={endPaneResize} onPointerCancel={endPaneResize} onKeyDown={event=>onPaneResizeKey("explorer",event)}><span/></div>
+   <section className="code-editor-panel min-h-0 min-w-0 flex-col">
     <div className="code-editor-toolbar flex h-11 shrink-0 items-center justify-between gap-2 border-b px-3">
+     <button type="button" onClick={()=>setMobileTab("files")} className="code-mobile-files-back" aria-label="Back to project files" title="Project files"><FolderOpen size={14}/></button>
      <div className="code-editor-breadcrumb min-w-0"><span className="code-editor-breadcrumb-root" title={folder||"Project root"}>{folder||"Project"}</span>{activePath&&<><ChevronRight size={12}/><span className="code-editor-breadcrumb-file" title={folder?folder+" / "+activePath:activePath}>{activePath.replaceAll("/","\\")}</span>{dirtyPaths.has(activePath)&&<span className="code-unsaved-dot" title="Unsaved changes"/>}</>}</div>
      {activePath?<div className="flex shrink-0 items-center gap-2">
       <span className="hidden text-[10px] text-[var(--code-muted)] sm:inline">{sizeText(new Blob([editor]).size)} · {Math.max(1,editor.split("\n").length)} lines</span>
@@ -1008,26 +1017,31 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
      </div>)}
      {!openTabs.length&&<span className="px-3 text-[10px] text-[var(--code-muted)]">Select a file to open an editor tab.</span>}
     </div>
-    {previewPaneOpen&&activePath?<EditorSurface key={activePath} path={activePath} content={editor} editing={editingFile} onChange={value=>{setEditor(value);setFiles(current=>current.map(file=>file.path===activePath?{...file,content:value,size:new Blob([value]).size}:file));setOps(current=>mergeOps(current,[{type:"write",path:activePath,content:value,created:!files.some(file=>file.path===activePath)}]));setDirtyPaths(current=>new Set(current).add(activePath));}}/>:<div className="code-empty-state m-auto max-w-xs"><Code2 size={28}/><p>{folder?"Select a file to preview it":"Your editor is ready"}</p><span>{folder?"Open several files from Explorer; each opens in its own tab. Edit using the pencil, then Save or enable Auto-save.":"Open a folder to get started."}</span></div>}
+    {activePath?<EditorSurface key={activePath} path={activePath} content={editor} editing={editingFile} onChange={value=>{setEditor(value);setFiles(current=>current.map(file=>file.path===activePath?{...file,content:value,size:new Blob([value]).size}:file));setOps(current=>mergeOps(current,[{type:"write",path:activePath,content:value,created:!files.some(file=>file.path===activePath)}]));setDirtyPaths(current=>new Set(current).add(activePath));}}/>:<div className="code-empty-state m-auto max-w-xs"><Code2 size={28}/><p>{folder?"Select a file to preview it":"Your editor is ready"}</p><span>{folder?"Open several files from Explorer; each opens in its own tab. Edit using the pencil, then Save or enable Auto-save.":"Open a folder to get started."}</span></div>}
     {notice&&<div className="code-notice mx-3 mb-3 flex items-start gap-2 rounded-xl px-3 py-2.5 text-[11px] leading-5"><CircleAlert size={14} className="mt-0.5 shrink-0"/><span>{notice}</span><button onClick={()=>setNotice("")} className="ml-auto"><X size={13}/></button></div>}
    
-    <div className="code-dock-resizer" role="separator" aria-label="Resize preview and terminal panel" aria-orientation="horizontal" aria-valuemin={24} aria-valuemax={58} aria-valuenow={Math.round(dockHeight)} tabIndex={0} onPointerDown={beginDockResize} onPointerMove={moveDockResize} onPointerUp={endDockResize} onPointerCancel={endDockResize} onKeyDown={onDockResizeKey}><span/></div>
-    <div className="code-editor-dock" style={{"--code-dock-height":`${dockHeight}%`} as CSSProperties}>
-     <div className="code-editor-dock-toolbar">
-      <span>Workspace tools</span>
-      <div><button type="button" onClick={()=>setRightTab(rightTab==="browser"?"editor":"browser")} aria-pressed={rightTab==="browser"}>Preview</button><button type="button" onClick={()=>setRightTab(rightTab==="terminal"?"editor":"terminal")} aria-pressed={rightTab==="terminal"}>Terminal</button></div>
-     </div>
-     {rightTab==="browser"&&<div className="code-runner-view"><div className="code-runner-toolbar"><span className="flex items-center gap-2">{previewUrl?<span className="code-connected-dot"/>:<CircleAlert size={13}/>}<span>{previewUrl?"Live local preview":"No preview running"}</span></span><div className="flex gap-1"><button onClick={()=>void startPreview()} disabled={runnerBusy||!folder} className="code-runner-action">{runnerBusy?<LoaderCircle size={13} className="animate-spin"/>:<Play size={13}/>}Start</button><button onClick={()=>{if(previewFrame.current)previewFrame.current.src=previewUrl+"?t="+Date.now();}} disabled={!previewUrl} className="code-runner-action"><RefreshCw size={13}/>Reload</button></div></div>
-      {previewPaneOpen&&previewUrl?<><iframe ref={previewFrame} title="Tutor X local browser preview" src={previewUrl} referrerPolicy="origin" className="code-preview-frame" sandbox="allow-forms allow-scripts allow-same-origin allow-popups allow-modals"/><div className="code-runner-toolbar"><button onClick={()=>{try{previewFrame.current?.contentWindow?.postMessage({source:"tutorx-parent",type:"autofill"},new URL(previewUrl).origin);setRunnerNotice("Sent synthetic form auto-fill to the preview.");}catch{setRunnerNotice("Could not contact the preview page. Reload it and try again.");}}} className="code-runner-action"><Sparkles size={13}/>Auto-fill forms</button><a href={previewUrl} target="_blank" rel="noreferrer" className="code-runner-action">Open tab <ExternalLink size={12}/></a></div></>:<div className="code-runner-empty"><Globe2 size={24}/><p>Run your project in the real browser</p><span>Start preview to open the current sandbox build here. Browser logs and HTTP errors will appear in Terminal.</span><button onClick={()=>void startPreview()} disabled={runnerBusy||!folder} className="code-primary-button mt-3">Start live preview</button></div>}
-      {runnerNotice&&<p className="code-runner-status">{runnerNotice}</p>}</div>}
-     {rightTab==="terminal"&&<div className="code-runner-view"><div className="code-runner-connect"><div><p className="text-xs font-semibold">{runnerConnected?"Device terminal connected":"Device terminal not connected"}</p><p className="mt-1 text-[10px] text-[var(--code-muted)]">{runnerConnected?"Sandbox project root: "+(runnerProjectRoot||".")+" · isolated copy on this device.":"Start npm run dev on this device to connect the local runner."}</p></div><button onClick={()=>void connectRunner()} disabled={runnerBusy} className="code-runner-action">{runnerBusy?<LoaderCircle size={13} className="animate-spin"/>:<TerminalSquare size={13}/>}Connect</button></div>
-      <div className="code-runner-toolbar"><button onClick={()=>void runWorkspaceChecks(virtualChanges(files,ops))} disabled={!runnerConnected||runnerBusy||!folder} className="code-runner-action"><FlaskConical size={13}/>Run checks</button><button onClick={()=>void startPreview()} disabled={runnerBusy||!folder} className="code-runner-action"><Play size={13}/>Preview</button></div>
-      {testResults.length>0&&<div className="code-test-results">{testResults.map(result=><div key={result.script} className="flex items-center justify-between gap-2"><span>{result.script}</span><span className={result.ok?"code-test-pass":"code-test-fail"}>{result.ok?"Passed":"Failed"}</span></div>)}</div>}
-      {runnerNotice&&<p className="code-runner-status">{runnerNotice}</p>}
-      <pre className="code-terminal-output">{runnerLogs.length?runnerLogs.join("\n"):"Terminal output will appear here after the first test or preview."}</pre></div>}
-    </div>
+
 </section>
-   <aside className={"code-agent-panel min-h-0 flex-col border-l "+(mobileTab==="agent"?"flex":"hidden lg:flex")}>
+   </div>
+  <section className={"code-workspace-single-view code-workspace-terminal-view "+(workspaceView==="terminal"?"is-active":"is-inactive")} aria-label="Terminal">
+   <div className="code-single-view-heading">
+    <div><strong>Terminal</strong><span>{runnerConnected?"Device runner connected":"Connect the local device runner to run project commands."}</span></div>
+    <button type="button" onClick={()=>void connectRunner()} disabled={runnerBusy} className="code-runner-action">{runnerBusy?<LoaderCircle size={13} className="animate-spin"/>:<TerminalSquare size={13}/>}Connect</button>
+   </div>
+   <div className="code-single-view-actions">
+    <button type="button" onClick={()=>void runWorkspaceChecks(virtualChanges(files,ops))} disabled={!folder||runnerBusy} className="code-runner-action"><FlaskConical size={13}/>Run checks</button>
+    <button type="button" onClick={()=>void startPreview()} disabled={!folder||runnerBusy} className="code-runner-action"><Play size={13}/>Start preview</button>
+   </div>
+   {runnerNotice&&<p className="code-runner-status">{runnerNotice}</p>}
+   {testResults.length>0&&<div className="code-test-results">{testResults.map(result=><div key={result.script} className="flex items-center justify-between gap-2"><span>{result.script}</span><span className={result.ok?"code-test-pass":"code-test-fail"}>{result.ok?"Passed":"Failed"}</span></div>)}</div>}
+   <pre className="code-terminal-output">{runnerLogs.length?runnerLogs.join("\n"):"Terminal output will appear here after the first test or preview."}</pre>
+  </section>
+  <section className={"code-workspace-single-view code-workspace-preview-view "+(workspaceView==="preview"?"is-active":"is-inactive")} aria-label="Website preview">
+   {previewUrl?<iframe ref={previewFrame} title="Tutor X live website preview" src={previewUrl} referrerPolicy="origin" className="code-preview-frame" sandbox="allow-forms allow-scripts allow-same-origin allow-popups allow-modals"/>:
+    <div className="code-preview-empty"><Globe2 size={30}/><h3>Live preview</h3><p>{folder?"Start the selected project to view the real website here.":"Select a project folder, then start its preview."}</p><button type="button" onClick={()=>void startPreview()} disabled={!folder||runnerBusy} className="code-primary-button">{runnerBusy?<LoaderCircle size={13} className="animate-spin"/>:<Play size={13}/>}Start preview</button></div>}
+   {runnerNotice&&<p className="code-preview-status">{runnerNotice}</p>}
+  </section>
+   <aside className="code-agent-panel min-h-0 flex-col border-l">
         <div ref={agentFeedRef} onScroll={event=>{const el=event.currentTarget;agentFeedPinned.current=busy||el.scrollHeight-el.scrollTop-el.clientHeight<88;}} className="code-agent-feed min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
      
      {!messages.length&&<div className="code-agent-welcome"><div className="mb-3 flex h-10 w-10 items-center justify-center rounded-2xl bg-violet-400/10 text-violet-200"><BrainCircuit size={20}/></div><h2 className="text-base font-semibold">What should we build?</h2><p className="mt-2 text-xs leading-5 text-[var(--code-muted)]">Tutor X can inspect your selected project, plan work, create and edit files, and stage deletions. Review changes, preview every supported file, and verify your work before applying it to your folder.</p><div className="mt-4 space-y-2">{["Inspect this project and explain its architecture.","Find and fix a bug in this codebase.","Build a responsive settings page with accessible controls."].map(example=><button key={example} onClick={()=>setTask(example)} className="code-prompt-suggestion">{example}</button>)}</div></div>}
@@ -1058,13 +1072,12 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
         <label className="code-composer-effort" title="Reasoning effort"><SlidersHorizontal size={14}/><span>Effort</span><select value={effort} onChange={event=>setEffort(event.target.value as "low"|"medium"|"high")} aria-label="Reasoning effort"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
         <label className="code-composer-effort" title="Project permissions: Full applies file deletions after verification inside the selected folder; Restricted auto-saves writes but stages deletions; Ask waits for your Apply action."><ShieldCheck size={14}/><span>Access</span><select value={permissionMode} onChange={event=>setPermissionMode(event.target.value as "full"|"restricted"|"ask")} aria-label="Project access mode"><option value="restricted">Restricted</option><option value="full">Full</option><option value="ask">Ask</option></select></label>
        </div>
-       <button type="button" onClick={()=>{const next=!previewPaneOpen;setPreviewPaneOpen(next);if(next){setRightTab("browser");setMobileTab("editor");}else setMobileTab("agent");}} className="code-view-toggle" title={previewPaneOpen?"Hide workspace preview":"Open workspace preview"} aria-label={previewPaneOpen?"Hide workspace preview":"Open workspace preview"} aria-pressed={previewPaneOpen}><Eye size={17}/></button>
+       <button type="button" onClick={()=>{const next=!previewPaneOpen;setPreviewPaneOpen(next);if(next){setWorkspaceView("preview");setMobileTab("editor");}else setMobileTab("agent");}} className="code-view-toggle" title={previewPaneOpen?"Hide workspace preview":"Open workspace preview"} aria-label={previewPaneOpen?"Hide workspace preview":"Open workspace preview"} aria-pressed={previewPaneOpen}><Eye size={17}/></button>
        <button disabled={!task.trim()||busy||!folder||folderPermissionRequired} onClick={()=>void send()} className="code-send-button" aria-label="Send coding task">{busy?<LoaderCircle size={16} className="animate-spin"/>:<ArrowUp size={17}/>}</button>
       </div>
      </div>
     </div>
    </aside>
-   <div className="code-pane-resizer" data-pane="explorer" role="separator" aria-label="Resize file explorer" aria-orientation="vertical" aria-valuenow={explorerWidth} tabIndex={0} onPointerDown={event=>beginPaneResize("explorer",event)} onPointerMove={movePaneResize} onPointerUp={endPaneResize} onPointerCancel={endPaneResize} onKeyDown={event=>onPaneResizeKey("explorer",event)}><span/></div>
     <div className="code-pane-resizer" data-pane="agent" role="separator" aria-label="Resize agent chat" aria-orientation="vertical" aria-valuenow={agentWidth} tabIndex={0} onPointerDown={event=>beginPaneResize("agent",event)} onPointerMove={movePaneResize} onPointerUp={endPaneResize} onPointerCancel={endPaneResize} onKeyDown={event=>onPaneResizeKey("agent",event)}><span/></div>
   </div>
 
