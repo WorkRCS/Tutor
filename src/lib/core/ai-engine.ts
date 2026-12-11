@@ -12,16 +12,19 @@ export type TutorModelCandidate={
   modelId:string;
 };
 
+// Explicitly allow-list text-generation models verified for Groq tool use.
+ // The /models catalogue also contains speech, transcription and safety models;
+ // those must never be passed to ChatGroq as a chat/function-calling model.
 const GROQ_CHAT_FALLBACKS=[
   "openai/gpt-oss-120b",
   "openai/gpt-oss-20b",
-  "meta-llama/llama-4-scout-17b-16e-instruct",
-  "llama-3.3-70b-versatile",
-  "llama-3.1-8b-instant",
   "qwen/qwen3.8-27b",
   "minimaxai/minimax-m2.7",
-  "meta-models/muse-spark-open"
+  "meta-models/muse-spark-open",
+  "llama-3.3-70b-versatile",
+  "llama-3.1-8b-instant"
 ];
+const GROQ_NON_CHAT_MODEL=/whisper|orpheus|guard|embedding|embed|speech|tts|audio|transcrib|moderation|ocr|image/i;
 const GEMINI_CHAT_FALLBACKS=[
   "gemini-3.8-flash",
   "gemini-3.5-flash-lite",
@@ -73,12 +76,15 @@ export async function getAIEngineCandidates(thinking:boolean|TutorEffort=true):P
   if(env.groqApiKey){
     const preferred=Array.from(new Set([env.groqModel,...GROQ_CHAT_FALLBACKS].filter(Boolean)));
     const available=await availableGroqModels(env.groqApiKey);
-    const compatible=available.filter(model=>!/(whisper|guard|embedding|speech|tts|audio|transcribe)/i.test(model));
-    const models=compatible.length
-      ?[...preferred.filter(model=>compatible.includes(model)),...compatible.filter(model=>!preferred.includes(model))]
-      :preferred;
+    const eligible=preferred.filter(model=>!GROQ_NON_CHAT_MODEL.test(model));
+    // Discovery validates preferred chat IDs; it is not itself a model allow-list.
+    // In particular, Groq also lists Orpheus speech-generation models.
+    const models=available.length
+      ?eligible.filter(model=>available.includes(model))
+      :eligible;
+    const uniqueModels=Array.from(new Set(models));
 
-    for(const modelId of models){
+    for(const modelId of uniqueModels){
       const isQwen=/qwen3/i.test(modelId);
       const isGptOss=/gpt-oss/i.test(modelId);
       const modelOptions={
