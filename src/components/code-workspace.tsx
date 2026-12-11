@@ -723,7 +723,7 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
       setFiles(current=>current.some(file=>file.path===safe)?current.map(file=>file.path===safe?{...file,content:operation.content,size:new Blob([operation.content]).size}:file):[...current,{path:safe,content:operation.content,size:new Blob([operation.content]).size}].sort((x,y)=>x.path.localeCompare(y.path)));
       setOpenTabs(current=>current.includes(safe)?current:[...current,safe]);
       setDirtyPaths(current=>{const next=new Set(current);next.delete(safe);return next;});
-     }else if(operation.type==="delete"&&permissionMode==="full"){
+     }else if(operation.type==="delete"&&permissionMode==="full"&&!verificationUnavailable){
       const parts=safe.split("/"),leaf=parts.pop()!;
       let directory=handle;
       for(const part of parts)directory=await directory.getDirectoryHandle(part);
@@ -751,6 +751,9 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
       ?"\n\n**Verification not run:** the Tutor X local runner is not connected, so npm checks and browser preview were not executed. The generated files were still saved according to the selected access mode."
       :"\n\n**Preview not run:** the Tutor X local runner is not connected. The generated files were still saved according to the selected access mode.";
     finalContent=(finalContent||"The task implementation is complete.")+note;
+   }
+   if(verificationUnavailable&&permissionMode==="full"&&generatedOperations.some(item=>item.type==="delete")){
+    setNotice("Generated files were auto-saved. File deletions remain staged because local verification was unavailable.");
    }
    if(!finalContent.trim())finalContent="The task completed. Generated file changes were automatically saved to your selected folder.";
    progressMessages=progressMessages.map(item=>item.id===assistantId?{...item,content:finalContent}:item);
