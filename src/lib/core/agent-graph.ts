@@ -5,6 +5,7 @@ import {ToolNode} from "@langchain/langgraph/prebuilt";
 import type {StructuredTool} from "@langchain/core/tools";
 import type {RunnableConfig} from "@langchain/core/runnables";
 import type {TutorModelCandidate} from "@/lib/core/ai-engine";
+import {readModelTokenUsage,type ModelTokenUsage} from "@/lib/core/token-usage";
 
 
 function modelSafeContent(content:unknown):string{
@@ -94,7 +95,8 @@ export function createTutorAgent(
   emitToken:(token:string)=>void,
   emitStatus?:(label:string,kind?:string,detail?:string)=>void,
   resetResponse?:()=>void,
-  completionApproved?:()=>boolean
+  completionApproved?:()=>boolean,
+  onUsage?:(event:ModelTokenUsage&{provider:"Groq"|"Gemini";model:string})=>Promise<void>|void
 ){
   let agentRound=0;
   let completionReviewAttempts=0;
@@ -105,25 +107,37 @@ export function createTutorAgent(
     for(let index=0;index<candidates.length;index++){
       const candidate=candidates[index];
       let aggregate:AIMessageChunk|undefined;
-      let emittedVisibleText=false;
+      let emittedVisibleText=false,attemptStarted=false,usageRecorded=false;
+      const recordAttemptUsage=async()=>{
+        if(!attemptStarted||usageRecorded)return;
+        usageRecorded=true;
+        if(!onUsage)return;
+        const usage=readModelTokenUsage(aggregate??{});
+        try{await onUsage({...usage,provider:candidate.provider,model:candidate.modelId});}
+        catch(error){emitStatus?.("Usage telemetry unavailable","warning",error instanceof Error?error.message:"Provider usage could not be recorded.");}
+      };
       try{
         const runnable=tools.length?candidate.model.bindTools?.(tools):candidate.model;
         if(!runnable)throw new Error(candidate.provider+" model "+candidate.modelId+" cannot attach the requested Tutor tools.");
+        attemptStarted=true;
         for await(const chunk of await runnable.stream(sanitizeModelHistory(state.messages,candidate.provider==="Gemini"),{signal:config.signal})){
           aggregate=aggregate?aggregate.concat(chunk):chunk;
           const delta=textDelta(chunk.content);
           if(delta){emittedVisibleText=true;emitToken(delta);}
         }
         if(!aggregate)throw new Error("The assistant did not return a message.");
+        await recordAttemptUsage();
         return {messages:[new AIMessage({
           content:modelSafeContent(aggregate.content),
           tool_calls:aggregate.tool_calls??[],
           invalid_tool_calls:aggregate.invalid_tool_calls??[],
           additional_kwargs:aggregate.additional_kwargs??{},
-          response_metadata:aggregate.response_metadata??{}
+          response_metadata:aggregate.response_metadata??{},
+          usage_metadata:aggregate.usage_metadata
         })]};
       }catch(error){
         lastError=error;
+        await recordAttemptUsage();
         if(config.signal?.aborted||index===candidates.length-1||!retryableModelError(error))throw error;
         if(emittedVisibleText){
           if(!resetResponse)throw error;
