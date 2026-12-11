@@ -298,7 +298,7 @@ export async function getTutorUsageTotals(ownerId:string,dayStart:Date,weekStart
     dailyReportedRequests:number;weeklyReportedRequests:number;
     dailyPartialRequests:number;weeklyPartialRequests:number;
     dailyUnreportedRequests:number;weeklyUnreportedRequests:number;
-    dailyRequests:number;weeklyRequests:number;
+      dailyRequests:{$sum:{$cond:[{$and:[{$gte:["$occurredAt",dayStart]},{$or:[{$in:["$source",["chat","code","live"]]},{$and:[{$eq:["$source","image"]},{$in:["$status",["reported","partial"]]}]}]}]},1,0]}},
     dailyImageRequests:number;weeklyImageRequests:number;
     dailyImageNeuronUnits:number;weeklyImageNeuronUnits:number;
     dailyImageNeuronReports:number;weeklyImageNeuronReports:number;
@@ -333,10 +333,10 @@ export async function getTutorUsageTotals(ownerId:string,dayStart:Date,weekStart
       weeklyReportedRequests:{$sum:{$cond:[{$and:[{$eq:["$status","reported"]},{$in:["$source",["chat","code","live","image"]]}]},1,0]}},
       dailyPartialRequests:{$sum:{$cond:[{$gte:["$occurredAt",dayStart]},{$cond:[{$and:[{$eq:["$status","partial"]},{$in:["$source",["chat","code","live","image"]]}]},1,0]},0]}},
       weeklyPartialRequests:{$sum:{$cond:[{$and:[{$eq:["$status","partial"]},{$in:["$source",["chat","code","live","image"]]}]},1,0]}},
-      dailyUnreportedRequests:{$sum:{$cond:[{$gte:["$occurredAt",dayStart]},{$cond:[{$and:[{$eq:["$status","unreported"]},{$in:["$source",["chat","code","live","image"]]}]},1,0]},0]}},
-      weeklyUnreportedRequests:{$sum:{$cond:[{$and:[{$eq:["$status","unreported"]},{$in:["$source",["chat","code","live","image"]]}]},1,0]}},
-      dailyRequests:{$sum:{$cond:[{$gte:["$occurredAt",dayStart]},{$cond:[{$in:["$source",["chat","code","live","image"]]},1,0]},0]}},
-      weeklyRequests:{$sum:{$cond:[{$in:["$source",["chat","code","live","image"]]},1,0]}},
+      dailyUnreportedRequests:{$sum:{$cond:[{$gte:["$occurredAt",dayStart]},{$cond:[{$and:[{$eq:["$status","unreported"]},{$in:["$source",["chat","code","live"]]}]},1,0]},0]}},
+      weeklyUnreportedRequests:{$sum:{$cond:[{$and:[{$eq:["$status","unreported"]},{$in:["$source",["chat","code","live"]]}]},1,0]}},
+      dailyRequests:{$sum:{$cond:[{$and:[{$gte:["$occurredAt",dayStart]},{$or:[{$in:["$source",["chat","code","live"]]},{$and:[{$eq:["$source","image"]},{$in:["$status",["reported","partial"]]}]}]}]},1,0]}},
+      weeklyRequests:{$sum:{$cond:[{$or:[{$in:["$source",["chat","code","live"]]},{$and:[{$eq:["$source","image"]},{$in:["$status",["reported","partial"]]}]}]},1,0]}},
       dailyImageRequests:{$sum:{$cond:[{$gte:["$occurredAt",dayStart]},{$cond:[{$eq:["$source","image"]},1,0]},0]}},
       weeklyImageRequests:{$sum:{$cond:[{$eq:["$source","image"]},1,0]}},
       dailyImageNeuronUnits:{$sum:{$cond:[{$gte:["$occurredAt",dayStart]},{$cond:[{$eq:["$billableUnit","neurons"]},{$ifNull:["$billableUnits",0]},0]},0]}},
