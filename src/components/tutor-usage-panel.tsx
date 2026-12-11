@@ -5,6 +5,7 @@ import {AlertCircle,RefreshCw} from "lucide-react";
 
 type PeriodTotals={
  inputTokens:number;outputTokens:number;otherTokens:number;totalTokens:number;cachedInputTokens:number;
+ inputTokenReports:number;outputTokenReports:number;otherTokenReports:number;totalTokenReports:number;cachedInputTokenReports:number;
  reportedRequests:number;partialRequests:number;unreportedRequests:number;requests:number;
  imageRequests:number;imageNeuronUnits:number;imageNeuronReports:number;transcriptionRequests:number;transcriptionSeconds:number;transcriptionDurationReports:number;
 };
@@ -18,6 +19,7 @@ type UsageResponse={
 const numberFormat=new Intl.NumberFormat(undefined,{maximumFractionDigits:0});
 const unitFormat=new Intl.NumberFormat(undefined,{maximumFractionDigits:2});
 function tokenCount(value:number){return numberFormat.format(value)+" tokens";}
+function reportedMetric(value:number,reports:number){return reports>0?tokenCount(value)+" · "+numberFormat.format(reports)+" report(s)":"Not returned by provider";}
 function percentage(value:number,limit:number){return Math.min(100,Math.max(0,Math.round(value/limit*100)));}
 function level(percent:number){return percent>=90?"red":percent>60?"yellow":"green";}
 function safeShare(value:number,total:number){return total>0?Math.min(100,Math.max(0,value/total*100)):0;}
@@ -27,11 +29,11 @@ function UsageDetails({label,value}:{label:string;value:PeriodTotals}){
  return <div className="tutor-usage-tooltip" role="tooltip">
   <p className="tutor-usage-tooltip-title">{label} breakdown</p>
   <div className="tutor-usage-tooltip-grid">
-   <span>Input tokens</span><strong>{tokenCount(value.inputTokens)}</strong>
-   <span>Output tokens</span><strong>{tokenCount(value.outputTokens)}</strong>
-   <span>Other / reasoning tokens</span><strong>{tokenCount(value.otherTokens)}</strong>
-   <span>Cached input tokens</span><strong>{tokenCount(value.cachedInputTokens)}</strong>
-   <span>Total provider tokens</span><strong>{tokenCount(value.totalTokens)}</strong>
+   <span>Input tokens</span><strong>{reportedMetric(value.inputTokens,value.inputTokenReports)}</strong>
+   <span>Output tokens</span><strong>{reportedMetric(value.outputTokens,value.outputTokenReports)}</strong>
+   <span>Additional provider-counted tokens</span><strong>{reportedMetric(value.otherTokens,value.otherTokenReports)}</strong>
+   <span>Cached input tokens</span><strong>{reportedMetric(value.cachedInputTokens,value.cachedInputTokenReports)}</strong>
+   <span>Total provider tokens</span><strong>{reportedMetric(value.totalTokens,value.totalTokenReports)}</strong>
   </div>
   <p className="tutor-usage-tooltip-section">Provider reports</p>
   <div className="tutor-usage-tooltip-grid">
@@ -53,16 +55,16 @@ function UsageDetails({label,value}:{label:string;value:PeriodTotals}){
 
 function UsageRow({label,value,limit}:{label:string;value:PeriodTotals;limit:number|null}){
  const [detailsOpen,setDetailsOpen]=useState(false);
- const percent=limit&&limit>0?percentage(value.totalTokens,limit):null;
+ const percent=limit&&limit>0&&value.totalTokenReports>0?percentage(value.totalTokens,limit):null;
  const inputShare=safeShare(value.inputTokens,value.totalTokens);
  const outputShare=safeShare(value.outputTokens,value.totalTokens);
  const otherShare=safeShare(value.otherTokens,value.totalTokens);
  return <div className="tutor-usage-row">
   <div className="tutor-usage-row-heading">
    <span>{label}</span>
-   <strong>{tokenCount(value.totalTokens)}</strong>
+   <strong>{value.totalTokenReports>0?tokenCount(value.totalTokens):"Usage not reported"}</strong>
   </div>
-  <div className="tutor-usage-track" role="progressbar" aria-label={label+" token usage"} aria-valuemin={0} aria-valuemax={limit??undefined} aria-valuenow={value.totalTokens} aria-valuetext={percent===null?tokenCount(value.totalTokens)+", server limit not configured":percent+" percent of server limit"}>
+  <div className="tutor-usage-track" role="progressbar" aria-label={label+" token usage"} aria-valuemin={0} aria-valuemax={limit??undefined} aria-valuenow={limit&&limit>0?Math.min(value.totalTokens,limit):value.totalTokens} aria-valuetext={percent===null?(value.totalTokenReports===0?"Provider token usage not reported":tokenCount(value.totalTokens)+", server limit not configured"):percent+" percent of server limit"}>
    <span className="tutor-usage-fill" data-level={percent===null?"unset":level(percent)} style={{width:(percent??0)+"%"}}>
     <span className="tutor-usage-fill-input" style={{width:inputShare+"%"}}/>
     <span className="tutor-usage-fill-output" style={{width:outputShare+"%"}}/>
@@ -70,7 +72,7 @@ function UsageRow({label,value,limit}:{label:string;value:PeriodTotals;limit:num
    </span>
   </div>
   <div className="tutor-usage-row-foot">
-   <span>{percent===null?"Server limit not configured":percent+"% of "+tokenCount(limit!)}</span>
+   <span>{percent===null?(value.totalTokenReports===0?"Provider usage not reported":"Server limit not configured"):percent+"% of "+tokenCount(limit!)}</span>
    <span className="tutor-usage-info-wrap" onMouseEnter={()=>setDetailsOpen(true)} onMouseLeave={()=>setDetailsOpen(false)} onFocus={()=>setDetailsOpen(true)} onBlur={()=>setDetailsOpen(false)}>
     <button type="button" className="tutor-usage-info" aria-label={"Show "+label+" usage breakdown"} aria-expanded={detailsOpen} onClick={()=>setDetailsOpen(value=>!value)}><AlertCircle size={14}/></button>
     {detailsOpen&&<UsageDetails label={label} value={value}/>}
