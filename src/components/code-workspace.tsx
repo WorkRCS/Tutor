@@ -6,7 +6,7 @@ import TutorWorkspaceSidebar from "@/components/tutor-workspace-sidebar";
 import TutorUsagePanel from "@/components/tutor-usage-panel";
 import hljs from "highlight.js/lib/common";
 import Image from "next/image";
-import {ArrowUp,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,CircleAlert,Code2,Copy,Eye,ExternalLink,FlaskConical,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Mic,MicOff,Paperclip,PenLine,Play,RefreshCw,Save,Search,ShieldCheck,SlidersHorizontal,Sparkles,Sun,Moon,TerminalSquare,Trash2,X} from "lucide-react";
+import {ArrowUp,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,CircleAlert,Code2,Copy,Eye,ExternalLink,FlaskConical,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Mic,MicOff,Paperclip,PenLine,PanelLeftOpen,Play,RefreshCw,Save,Search,ShieldCheck,SlidersHorizontal,Sparkles,Sun,Moon,TerminalSquare,Trash2,X} from "lucide-react";
 import type {ChatSource} from "@/lib/types";
 type SpeechRecognitionAlternativeLike={transcript:string};
 type SpeechRecognitionResultLike=ArrayLike<SpeechRecognitionAlternativeLike>&{isFinal:boolean};
@@ -815,7 +815,8 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
    onSettings={()=>setSettingsOpen(true)}
   />
   <div className="code-workspace-content flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-  <header className="code-topbar flex h-14 shrink-0 items-center justify-end gap-2 border-b px-3 sm:px-5">
+  <header className="code-topbar flex h-14 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-5">
+   {!sidebarOpen&&<button type="button" onClick={()=>setSidebarOpen(true)} className="code-mobile-sidebar-trigger lg:hidden" aria-label="Open sidebar" title="Open sidebar"><PanelLeftOpen size={17}/></button>}
    <div className="code-topbar-actions">
     <button type="button" onClick={onLocationClick} disabled={scanning||restoringSession} className="code-location-button" title={folderPermissionRequired?"Restore access to your remembered project folder.":"Project folder and current file, shown relative to the folder you selected. Browsers do not expose the drive letter or absolute device path. Click to choose another folder."} aria-label={folder?"Project folder: "+folder+(activePath?". Selected file: "+activePath:"")+". Click to change folder.":"Choose a device folder"}>
      <FolderGlyph open={Boolean(folder)}/>
