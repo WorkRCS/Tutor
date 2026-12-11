@@ -11,7 +11,7 @@ export type TutorXLocalSession = {
  collapsedFolders: string[];
  sideTab: "files" | "changes" | "history";
  mobileTab: "files" | "editor" | "agent";
- rightTab: "agent" | "browser" | "terminal";
+ rightTab: "editor" | "agent" | "browser" | "terminal";
  autoSave: boolean;
  files: Array<{path:string;content:string;size:number}>;
  operations: unknown[];
