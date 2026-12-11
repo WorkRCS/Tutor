@@ -1,5 +1,5 @@
 "use client";
-import {useCallback,useEffect,useMemo,useRef,useState,type UIEvent} from "react";
+import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties,type PointerEvent as ReactPointerEvent,type KeyboardEvent as ReactKeyboardEvent,type UIEvent} from "react";
 import {isTutorXDirectoryHandle,loadTutorXSession,saveTutorXSession,type TutorXLocalSession} from "@/lib/client/tutorx-session";
 import TutorMarkdown from "@/components/tutor-markdown";
 import TutorWorkspaceSidebar from "@/components/tutor-workspace-sidebar";
@@ -155,6 +155,10 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
  const [rightTab,setRightTab]=useState<"editor"|"browser"|"terminal">("editor"),[runnerConnected,setRunnerConnected]=useState(false),[runnerSession,setRunnerSession]=useState(""),[runnerProjectRoot,setRunnerProjectRoot]=useState(""),[runnerBusy,setRunnerBusy]=useState(false),[previewUrl,setPreviewUrl]=useState(""),[runnerLogs,setRunnerLogs]=useState<string[]>([]),[testResults,setTestResults]=useState<LocalTestResult[]>([]),[runnerNotice,setRunnerNotice]=useState("");
  const [activeTaskId,setActiveTaskId]=useState(""),[historyItems,setHistoryItems]=useState<TaskHistoryItem[]>([]),[historyLoading,setHistoryLoading]=useState(false),[deletingTaskId,setDeletingTaskId]=useState("");
  const [sidebarOpen,setSidebarOpen]=useState(false),[settingsOpen,setSettingsOpen]=useState(false);
+ const [explorerWidth,setExplorerWidth]=useState(220),[agentWidth,setAgentWidth]=useState(400);
+ const layoutRef=useRef<HTMLDivElement|null>(null);
+ const resizingPane=useRef<{pane:"explorer"|"agent";pointerX:number;width:number}|null>(null);
+
  const [collapsedFolders,setCollapsedFolders]=useState<Set<string>>(()=>new Set()),[newFolderOpen,setNewFolderOpen]=useState(false),[newFolderName,setNewFolderName]=useState(""),[confirmDeleteTaskId,setConfirmDeleteTaskId]=useState("");
 
  const refreshTaskHistory=async()=>{setHistoryLoading(true);try{const response=await fetch("/api/code-tasks",{cache:"no-store"});if(response.ok)setHistoryItems(await response.json() as TaskHistoryItem[]);}catch{}finally{setHistoryLoading(false);}};
@@ -224,6 +228,37 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
   });
   return()=>{active=false;};
  },[]);
+ useEffect(()=>{
+  let active=true;
+  queueMicrotask(()=>{
+   if(!active)return;
+   try{
+    const saved=JSON.parse(localStorage.getItem("tutorx:pane-sizes")||"{}") as {explorer?:unknown;agent?:unknown};
+    if(typeof saved.explorer==="number"&&Number.isFinite(saved.explorer))setExplorerWidth(Math.max(176,Math.min(320,saved.explorer)));
+    if(typeof saved.agent==="number"&&Number.isFinite(saved.agent))setAgentWidth(Math.max(320,Math.min(620,saved.agent)));
+   }catch{}
+  });
+  return()=>{active=false;};
+ },[]);
+ useEffect(()=>{try{localStorage.setItem("tutorx:pane-sizes",JSON.stringify({explorer:explorerWidth,agent:agentWidth}));}catch{}},[explorerWidth,agentWidth]);
+ const beginPaneResize=(pane:"explorer"|"agent",event:ReactPointerEvent<HTMLDivElement>)=>{
+  if(!window.matchMedia("(min-width: 1024px)").matches)return;
+  event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);
+  resizingPane.current={pane,pointerX:event.clientX,width:pane==="explorer"?explorerWidth:agentWidth};
+ };
+ const movePaneResize=(event:ReactPointerEvent<HTMLDivElement>)=>{
+  const active=resizingPane.current;if(!active)return;
+  const delta=event.clientX-active.pointerX;
+  if(active.pane==="explorer")setExplorerWidth(Math.max(176,Math.min(320,active.width+delta)));
+  else setAgentWidth(Math.max(320,Math.min(620,active.width-delta)));
+ };
+ const endPaneResize=()=>{resizingPane.current=null;};
+ const onPaneResizeKey=(pane:"explorer"|"agent",event:ReactKeyboardEvent<HTMLDivElement>)=>{
+  const direction=event.key==="ArrowRight"?1:event.key==="ArrowLeft"?-1:0;if(!direction)return;
+  event.preventDefault();
+  if(pane==="explorer")setExplorerWidth(value=>Math.max(176,Math.min(320,value+direction*12)));
+  else setAgentWidth(value=>Math.max(320,Math.min(620,value-direction*12)));
+ };
  const toggleSidebar=useCallback(()=>{
   setSidebarOpen(current=>{
    const next=!current;
@@ -678,7 +713,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
    </div>
   </header>
   <div className="code-mobile-tabs flex shrink-0 items-center gap-1 border-b px-2 py-1.5 lg:hidden">{(["files","editor","agent"] as const).map(item=><button key={item} onClick={()=>setMobileTab(item)} aria-pressed={mobileTab===item} className="code-mobile-tab">{item==="files"?"Files":item==="editor"?"Editor":"Agent"}</button>)}</div>
-  <div className="code-layout grid min-h-0 flex-1">
+  <div ref={layoutRef} className="code-layout grid min-h-0 flex-1" style={{"--code-layout-columns":`${explorerWidth}px 6px minmax(300px,1fr) 6px ${agentWidth}px`} as CSSProperties}>
    <aside className={"code-explorer min-h-0 flex-col border-r "+(mobileTab==="files"?"flex":"hidden lg:flex")}>
     <div className="code-panel-heading flex h-11 items-center justify-between px-3"><span className="flex items-center gap-2"><FolderGlyph open/>Explorer</span><div className="flex gap-1"><button onClick={()=>{setNewFolderName("");setNewFolderOpen(true);}} disabled={!folder} className="code-small-icon" title="New folder"><FolderPlus size={14}/></button><button onClick={()=>void refresh()} disabled={!folder||scanning} className="code-small-icon" title="Refresh"><RefreshCw size={13}/></button></div></div>
     <div className="code-explorer-switch px-2 pb-2"><div className="grid grid-cols-2 rounded-lg bg-[var(--code-panel-soft)] p-1"><button onClick={()=>setSideTab("files")} aria-pressed={sideTab==="files"}>Files</button><button onClick={()=>setSideTab("changes")} aria-pressed={sideTab==="changes"}>Changes {ops.length>0&&<span>{ops.length}</span>}</button></div></div>
@@ -718,15 +753,14 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
       <span>Workspace tools</span>
       <div><button type="button" onClick={()=>setRightTab(rightTab==="browser"?"editor":"browser")} aria-pressed={rightTab==="browser"}>Preview</button><button type="button" onClick={()=>setRightTab(rightTab==="terminal"?"editor":"terminal")} aria-pressed={rightTab==="terminal"}>Terminal</button></div>
      </div>
-     {rightTab==="browser"&&(<div className="code-runner-toolbar"><span className="flex items-center gap-2">{previewUrl?<span className="code-connected-dot"/>:<CircleAlert size={13}/>}<span>{previewUrl?"Live local preview":"No preview running"}</span></span><div className="flex gap-1"><button onClick={()=>void startPreview()} disabled={runnerBusy||!folder} className="code-runner-action">{runnerBusy?<LoaderCircle size={13} className="animate-spin"/>:<Play size={13}/>}Start</button><button onClick={()=>{if(previewFrame.current)previewFrame.current.src=previewUrl+"?t="+Date.now();}} disabled={!previewUrl} className="code-runner-action"><RefreshCw size={13}/>Reload</button></div></div>
+     {rightTab==="browser"&&<div className="code-runner-view"><div className="code-runner-toolbar"><span className="flex items-center gap-2">{previewUrl?<span className="code-connected-dot"/>:<CircleAlert size={13}/>}<span>{previewUrl?"Live local preview":"No preview running"}</span></span><div className="flex gap-1"><button onClick={()=>void startPreview()} disabled={runnerBusy||!folder} className="code-runner-action">{runnerBusy?<LoaderCircle size={13} className="animate-spin"/>:<Play size={13}/>}Start</button><button onClick={()=>{if(previewFrame.current)previewFrame.current.src=previewUrl+"?t="+Date.now();}} disabled={!previewUrl} className="code-runner-action"><RefreshCw size={13}/>Reload</button></div></div>
       {previewUrl?<><iframe ref={previewFrame} title="Tutor X local browser preview" src={previewUrl} referrerPolicy="origin" className="code-preview-frame" sandbox="allow-forms allow-scripts allow-same-origin allow-popups allow-modals"/><div className="code-runner-toolbar"><button onClick={()=>{try{previewFrame.current?.contentWindow?.postMessage({source:"tutorx-parent",type:"autofill"},new URL(previewUrl).origin);setRunnerNotice("Sent synthetic form auto-fill to the preview.");}catch{setRunnerNotice("Could not contact the preview page. Reload it and try again.");}}} className="code-runner-action"><Sparkles size={13}/>Auto-fill forms</button><a href={previewUrl} target="_blank" rel="noreferrer" className="code-runner-action">Open tab <ExternalLink size={12}/></a></div></>:<div className="code-runner-empty"><Globe2 size={24}/><p>Run your project in the real browser</p><span>Start preview to open the current sandbox build here. Browser logs and HTTP errors will appear in Terminal.</span><button onClick={()=>void startPreview()} disabled={runnerBusy||!folder} className="code-primary-button mt-3">Start live preview</button></div>}
-      {runnerNotice&&<p className="code-runner-status">{runnerNotice}</p>})}
-     {rightTab==="terminal"&&(<div className="code-runner-connect"><div><p className="text-xs font-semibold">{runnerConnected?"Device terminal connected":"Device terminal not connected"}</p><p className="mt-1 text-[10px] text-[var(--code-muted)]">{runnerConnected?"Sandbox project root: "+(runnerProjectRoot||".")+" · isolated copy on this device.":"Start npm run dev on this device to connect the local runner."}</p></div><button onClick={()=>void connectRunner()} disabled={runnerBusy} className="code-runner-action">{runnerBusy?<LoaderCircle size={13} className="animate-spin"/>:<TerminalSquare size={13}/>}Connect</button></div>
+      {runnerNotice&&<p className="code-runner-status">{runnerNotice}</p></div>}
+     {rightTab==="terminal"&&<div className="code-runner-view"><div className="code-runner-connect"><div><p className="text-xs font-semibold">{runnerConnected?"Device terminal connected":"Device terminal not connected"}</p><p className="mt-1 text-[10px] text-[var(--code-muted)]">{runnerConnected?"Sandbox project root: "+(runnerProjectRoot||".")+" · isolated copy on this device.":"Start npm run dev on this device to connect the local runner."}</p></div><button onClick={()=>void connectRunner()} disabled={runnerBusy} className="code-runner-action">{runnerBusy?<LoaderCircle size={13} className="animate-spin"/>:<TerminalSquare size={13}/>}Connect</button></div>
       <div className="code-runner-toolbar"><button onClick={()=>void runWorkspaceChecks(virtualChanges(files,ops))} disabled={!runnerConnected||runnerBusy||!folder} className="code-runner-action"><FlaskConical size={13}/>Run checks</button><button onClick={()=>void startPreview()} disabled={runnerBusy||!folder} className="code-runner-action"><Play size={13}/>Preview</button></div>
       {testResults.length>0&&<div className="code-test-results">{testResults.map(result=><div key={result.script} className="flex items-center justify-between gap-2"><span>{result.script}</span><span className={result.ok?"code-test-pass":"code-test-fail"}>{result.ok?"Passed":"Failed"}</span></div>)}</div>}
       {runnerNotice&&<p className="code-runner-status">{runnerNotice}</p>}
-      <pre className="code-terminal-output">{runnerLogs.length?runnerLogs.join("\n"):"Terminal output will appear here after the first test or preview."}</pre>
-     </div>)}
+      <pre className="code-terminal-output">{runnerLogs.length?runnerLogs.join("\n"):"Terminal output will appear here after the first test or preview."}</pre></div>}
     </div>
 </section>
    <aside className={"code-agent-panel min-h-0 flex-col border-l "+(mobileTab==="agent"?"flex":"hidden lg:flex")}>
@@ -758,6 +792,8 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
      </div>
     </div>
    </aside>
+   <div className="code-pane-resizer" data-pane="explorer" role="separator" aria-label="Resize file explorer" aria-orientation="vertical" aria-valuenow={explorerWidth} tabIndex={0} onPointerDown={event=>beginPaneResize("explorer",event)} onPointerMove={movePaneResize} onPointerUp={endPaneResize} onPointerCancel={endPaneResize} onKeyDown={event=>onPaneResizeKey("explorer",event)}><span/></div>
+   <div className="code-pane-resizer" data-pane="agent" role="separator" aria-label="Resize agent chat" aria-orientation="vertical" aria-valuenow={agentWidth} tabIndex={0} onPointerDown={event=>beginPaneResize("agent",event)} onPointerMove={movePaneResize} onPointerUp={endPaneResize} onPointerCancel={endPaneResize} onKeyDown={event=>onPaneResizeKey("agent",event)}><span/></div>
   </div>
 
   {newFolderOpen&&<div className="code-dialog-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)setNewFolderOpen(false);}}>
