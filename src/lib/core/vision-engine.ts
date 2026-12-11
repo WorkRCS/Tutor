@@ -5,8 +5,15 @@ import {extractText} from "unpdf";
 import mammoth from "mammoth";
 import {env,requireEnv} from "@/lib/config/env";
 import type {ChatAttachment} from "@/lib/types";
+import {readModelTokenUsage,type ModelTokenUsage} from "@/lib/core/token-usage";
 
 const MAX_FILE_BYTES=10*1024*1024;
+export type VisionUsageReporter=(usage:ModelTokenUsage&{provider:"Groq"|"Gemini";model:string})=>Promise<void>|void;
+async function reportVisionUsage(onUsage:VisionUsageReporter|undefined,usage:ModelTokenUsage,provider:"Groq"|"Gemini",model:string){
+  if(!onUsage)return;
+  try{await onUsage({...usage,provider,model});}
+  catch(error){console.warn("[Tutor] Vision token usage could not be recorded.",error);}
+}
 const allowedTypes=new Set([
   "image/jpeg","image/png","image/webp","application/pdf",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -75,7 +82,7 @@ async function groqVisionModels(){
     return models;
   }catch{return Array.from(new Set([env.groqVisionModel,...GROQ_VISION_FALLBACKS].filter(Boolean)));}
 }
-async function analyseImageWithGroq(mimeType:string,bytes:Buffer,instruction:string){
+async function analyseImageWithGroq(mimeType:string,bytes:Buffer,instruction:string,onUsage?:VisionUsageReporter){
   let lastError:unknown;
   const models=await groqVisionModels();
   for(const [index,model] of models.entries()){
@@ -87,17 +94,19 @@ async function analyseImageWithGroq(mimeType:string,bytes:Buffer,instruction:str
           {type:"image_url",image_url:{url:"data:"+mimeType+";base64,"+bytes.toString("base64")}}
         ]}]
       });
+      await reportVisionUsage(onUsage,readModelTokenUsage({response_metadata:{usage:response.usage}}),"Groq",model);
       const content=response.choices[0]?.message?.content;
       if(typeof content!=="string"||!content.trim())throw new Error("The vision model returned no analysis text.");
       return content;
     }catch(error){
       lastError=error;
       if(index===models.length-1||!retryable(error))throw error;
+      await reportVisionUsage(onUsage,readModelTokenUsage({}),"Groq",model);
     }
   }
   throw lastError??new Error("No active Groq vision model is available.");
 }
-async function analyseImageWithGemini(bytes:Buffer,mimeType:string,instruction:string){
+async function analyseImageWithGemini(bytes:Buffer,mimeType:string,instruction:string,onUsage?:VisionUsageReporter){
   const apiKey=requireEnv(env.geminiApiKey,"GEMINI_API_KEY");
   const ai=new GoogleGenAI({apiKey,httpOptions:{apiVersion:"v1beta"}});
   const discovered=await geminiGenerateModels();
@@ -113,19 +122,21 @@ async function analyseImageWithGemini(bytes:Buffer,mimeType:string,instruction:s
           {inlineData:{mimeType,data:bytes.toString("base64")}}
         ]}]
       });
+      await reportVisionUsage(onUsage,readModelTokenUsage({usage_metadata:response.usageMetadata}),"Gemini",model);
       if(response.text?.trim())return response.text;
       throw new Error("Gemini returned no vision analysis text.");
     }catch(error){
       lastError=error;
       if(index===models.length-1||!retryable(error))throw error;
+      await reportVisionUsage(onUsage,readModelTokenUsage({}),"Gemini",model);
     }
   }
   throw lastError??new Error("No active Gemini vision model is available.");
 }
-async function analyseImage(mimeType:string,bytes:Buffer,instruction:string){
-  try{return await analyseImageWithGroq(mimeType,bytes,instruction);}
+async function analyseImage(mimeType:string,bytes:Buffer,instruction:string,onUsage?:VisionUsageReporter){
+  try{return await analyseImageWithGroq(mimeType,bytes,instruction,onUsage);}
   catch(groqError){
-    try{return await analyseImageWithGemini(bytes,mimeType,instruction);}
+    try{return await analyseImageWithGemini(bytes,mimeType,instruction,onUsage);}
     catch(geminiError){
       const groqMessage=groqError instanceof Error?groqError.message:"Groq vision is unavailable.";
       const geminiMessage=geminiError instanceof Error?geminiError.message:"Gemini vision is unavailable.";
@@ -133,22 +144,22 @@ async function analyseImage(mimeType:string,bytes:Buffer,instruction:string){
     }
   }
 }
-async function analyseScannedPdf(bytes:Buffer,instruction:string){
-  return analyseImageWithGemini(bytes,"application/pdf",instruction||"Read and analyse this scanned PDF. Describe its structure, details, tables, diagrams and conclusions.");
+async function analyseScannedPdf(bytes:Buffer,instruction:string,onUsage?:VisionUsageReporter){
+  return analyseImageWithGemini(bytes,"application/pdf",instruction||"Read and analyse this scanned PDF. Describe its structure, details, tables, diagrams and conclusions.",onUsage);
 }
-export async function analyseUpload(file:File,instruction:string):Promise<ChatAttachment>{
+export async function analyseUpload(file:File,instruction:string,onUsage?:VisionUsageReporter):Promise<ChatAttachment>{
   if(file.size>MAX_FILE_BYTES)throw new Error(file.name+" is larger than the 10 MB file limit.");
   const mimeType=resolveMimeType(file);
   if(!allowedTypes.has(mimeType))throw new Error(file.name+" has an unsupported file type.");
   const bytes=Buffer.from(await file.arrayBuffer());
   let analysis="";
-  if(mimeType.startsWith("image/"))analysis=await analyseImage(mimeType,bytes,instruction);
+  if(mimeType.startsWith("image/"))analysis=await analyseImage(mimeType,bytes,instruction,onUsage);
   else if(mimeType==="application/pdf"){
     const parsed=await extractText(new Uint8Array(bytes),{mergePages:true});
     const extracted=typeof parsed.text==="string"?parsed.text.trim():"";
     analysis=extracted.length>80
       ?"Extracted PDF text (first 24,000 characters):\n"+extracted.slice(0,24000)
-      :await analyseScannedPdf(bytes,instruction);
+      :await analyseScannedPdf(bytes,instruction,onUsage);
   }else if(mimeType==="application/vnd.openxmlformats-officedocument.wordprocessingml.document"){
     const parsed=await mammoth.extractRawText({buffer:bytes});
     analysis=parsed.value.trim().slice(0,24000);
