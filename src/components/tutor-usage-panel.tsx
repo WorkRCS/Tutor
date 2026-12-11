@@ -9,12 +9,21 @@ type PeriodTotals={
  reportedRequests:number;partialRequests:number;unreportedRequests:number;requests:number;
  imageRequests:number;imageNeuronUnits:number;imageNeuronReports:number;transcriptionRequests:number;transcriptionSeconds:number;transcriptionDurationReports:number;
 };
+type ModelRouteItem={
+ source:"chat"|"code"|"live"|"image"|"transcription";
+ provider:"Groq"|"Gemini"|"Cloudflare Workers AI";
+ latestModel:string;
+ latestAt:string;
+ models:string[];
+ attempts:number;
+};
 type UsageResponse={
  scope:"browser";
  checkedAt:string;
  limits:{dailyTokens:number|null;weeklyTokens:number|null};
  daily:PeriodTotals;
  weekly:PeriodTotals;
+ modelRouting:ModelRouteItem[];
 };
 const numberFormat=new Intl.NumberFormat(undefined,{maximumFractionDigits:0});
 const unitFormat=new Intl.NumberFormat(undefined,{maximumFractionDigits:2});
@@ -84,6 +93,24 @@ function UsageRow({label,value,limit}:{label:string;value:PeriodTotals;limit:num
  </div>;
 }
 
+const MODEL_SOURCE_LABEL:Record<ModelRouteItem["source"],string>={
+ chat:"Tutor chat",code:"Tutor X coding",live:"Live conversation",image:"Image generation",transcription:"Voice transcription"
+};
+function ModelRouting({items}:{items:ModelRouteItem[]}){
+ return <div className="tutor-usage-model-routing">
+  <div className="tutor-usage-model-heading"><span>Models actually used</span><span>Last 7 days</span></div>
+  {!items.length?<p className="tutor-usage-model-empty">No provider model attempts have been recorded in this period.</p>:items.map(item=>{
+   const alternatives=item.models.filter(model=>model!==item.latestModel);
+   return <div key={item.source+"-"+item.provider} className="tutor-usage-model-row">
+    <div className="tutor-usage-model-top"><strong>{MODEL_SOURCE_LABEL[item.source]}</strong><span>{item.provider}</span></div>
+    <div className="tutor-usage-model-latest"><span>Most recently used</span><strong>{item.latestModel}</strong></div>
+    <div className="tutor-usage-model-meta">{numberFormat.format(item.attempts)} actual attempt(s){alternatives.length?" · Other models tried: "+alternatives.join(", "):""}</div>
+   </div>;
+  })}
+  <p className="tutor-usage-model-note">This is recent provider usage, not a promise about the next model. A fallback appears here only after that model has actually been called.</p>
+ </div>;
+}
+
 export default function TutorUsagePanel(){
  const [data,setData]=useState<UsageResponse|null>(null);
  const [loading,setLoading]=useState(true);
@@ -111,6 +138,7 @@ export default function TutorUsagePanel(){
    <button type="button" onClick={()=>void load()} disabled={loading} className="tutor-usage-refresh" aria-label="Refresh usage" title="Refresh usage">{loading?<RefreshCw size={14} className="animate-spin"/>:<RefreshCw size={14}/>}</button>
   </div>
   {loading&&!data?<p className="tutor-usage-state">Loading server usage…</p>:error&&!data?<div className="tutor-usage-error">{error}</div>:data&&<>
+   <ModelRouting items={data.modelRouting??[]}/>
    <UsageRow label="Daily usage" value={data.daily} limit={data.limits.dailyTokens}/>
    <UsageRow label="Weekly usage" value={data.weekly} limit={data.limits.weeklyTokens}/>
    {(data.weekly.partialRequests>0||data.weekly.unreportedRequests>0)&&<p className="tutor-usage-warning"><AlertCircle size={13}/> {data.weekly.partialRequests} model call(s) returned partial counters and {data.weekly.unreportedRequests} returned no counters. Any numeric counters received are included; missing values are not estimated.</p>}
