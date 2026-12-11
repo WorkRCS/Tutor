@@ -523,20 +523,31 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
   }catch(error){if(error instanceof Error&&error.name==="AbortError")return;setNotice(error instanceof Error?error.message:"Folder access was not granted.");}
  },[scan]);
  const restoreFolderAccess=useCallback(async()=>{
-  const handle=root.current as (DirectoryLike&{requestPermission?:(descriptor:{mode:"readwrite"})=>Promise<PermissionState>})|null;
-  if(!handle){void openFolder();return;}
   try{
-   const permission=await handle.requestPermission?.({mode:"readwrite"});
-   if(permission!=="granted"){setFolderPermissionRequired(true);setNotice("Folder access was not granted. Your selected folder remains remembered.");return;}
-   setFolderPermissionRequired(false);
+   let handle=root.current;
+   if(!handle){
+    const picker=(window as unknown as {showDirectoryPicker?:(options:{mode:"readwrite"})=>Promise<DirectoryLike>}).showDirectoryPicker;
+    if(!picker){setNotice("This browser cannot restore folder access. Use Chrome or Edge and select the saved project folder.");return;}
+    const chosen=await picker({mode:"readwrite"});
+    if(folder&&chosen.name.toLowerCase()!==folder.toLowerCase()){
+     setNotice("Choose the saved project folder (“"+folder+"”) to restore this task. The selected folder was not changed.");
+     return;
+    }
+    handle=chosen;root.current=chosen;
+   }
+   let permission:PermissionState="granted";
+   try{permission=await handle.requestPermission?.({mode:"readwrite"})??await handle.queryPermission?.({mode:"readwrite"})??"prompt";}catch{permission="denied";}
+   if(permission!=="granted"){setFolderPermissionRequired(true);setNotice("Folder access was not granted. The task and its saved project location remain available.");return;}
+   setFolderPermissionRequired(false);setFolder(handle.name);
+   if(activeTaskId)await saveProjectHandle(activeTaskId,handle);
    const loaded=await scan(handle);
    const combined=virtualChanges(loaded,ops);
    setFiles(combined);
    const restoredPath=activePath&&combined.some(file=>file.path===activePath)?activePath:ops.find((op):op is Extract<Operation,{type:"write"}>=>op.type==="write")?.path??"";
    setActivePath(restoredPath);setEditor(combined.find(file=>file.path===restoredPath)?.content??"");
-   setNotice("Reconnected to "+folder+". Your previous workspace is restored.");
-  }catch(error){setNotice(error instanceof Error?error.message:"Could not restore access to the selected folder.");}
- },[openFolder,scan,ops,activePath,folder]);
+   setNotice("Reconnected to "+handle.name+". This task's project folder is restored.");
+  }catch(error){if(error instanceof Error&&error.name==="AbortError")return;setNotice(error instanceof Error?error.message:"Could not restore access to the selected folder.");}
+ },[scan,ops,activePath,folder,activeTaskId]);
  const onLocationClick=()=>{if(folderPermissionRequired)void restoreFolderAccess();else void openFolder();};
  useEffect(()=>()=>{try{speechRecognition.current?.abort();recorder.current?.stop();}catch{}media.current?.getTracks().forEach(track=>track.stop());},[]);
  useEffect(()=>{const receive=(event:MessageEvent)=>{const data=event.data as {source?:string;type?:string;detail?:Record<string,unknown>}|null;if(!data||data.source!=="tutorx-local-preview")return;const detail=data.detail??{};const line=data.type==="autofill-result"?"Auto-filled "+String(detail.filled??0)+" field(s); skipped "+String(detail.skipped??0)+".":data.type==="preview-ready"?"Browser preview ready: "+String(detail.title??detail.url??"loaded"):String(data.type??"browser event")+": "+String(detail.message??detail.url??"");if(line)setRunnerLogs(current=>[...current.slice(-80),line]);};window.addEventListener("message",receive);return()=>window.removeEventListener("message",receive);},[]);
@@ -909,7 +920,22 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
  const fileTree=useMemo(()=>previewPaneOpen?buildFileTree(filteredFiles,stagedFolders):[],[filteredFiles,stagedFolders,previewPaneOpen]);
  const toggleFolder=(path:string)=>setCollapsedFolders(current=>{const next=new Set(current);if(next.has(path))next.delete(path);else next.add(path);return next;});
  const openTreeFile=(file:WorkspaceFile)=>{setOpenTabs(current=>current.includes(file.path)?current:[...current,file.path]);setActivePath(file.path);const changed=[...ops].reverse().find(op=>op.type==="write"&&op.path===file.path);setEditor(changed&&changed.type==="write"?changed.content:file.content);setEditingFile(false);setMobileTab("editor");};
- const addAttachments=(list:FileList|null)=>{if(!list)return;const next=[...attachments,...Array.from(list)];if(next.length>3||next.some(file=>file.size>10*1024*1024)){setNotice("Attach up to three files, each no larger than 10 MB.");return;}setAttachments(next);};
+ const addAttachments=(list:FileList|null)=>{
+  if(!list)return;
+  const incoming=Array.from(list);
+  const supported=(file:File)=>{
+   const type=file.type.split(";")[0].toLowerCase(),extension=file.name.split(".").at(-1)?.toLowerCase()??"";
+   return ["image/jpeg","image/png","image/webp","application/pdf","application/vnd.openxmlformats-officedocument.wordprocessingml.document","text/plain","text/markdown","text/csv"].includes(type)
+    ||["jpg","jpeg","png","webp","pdf","docx","txt","md","markdown","csv"].includes(extension);
+  };
+  const unsupported=incoming.find(file=>!supported(file));
+  if(unsupported){setNotice(unsupported.name+" is not supported for vision analysis. Attach a JPEG, PNG, WebP, PDF, DOCX, TXT, Markdown or CSV file.");return;}
+  const next=[...attachments,...incoming];
+  if(next.length>3){setNotice("Attach up to three files per coding task.");return;}
+  const large=next.find(file=>file.size>10*1024*1024);
+  if(large){setNotice(large.name+" exceeds the 10 MB file limit.");return;}
+  setAttachments(next);setNotice("");
+ };
 
  return <main className="code-workspace flex h-[100svh] min-h-0 w-full flex-row overflow-hidden" data-theme={theme}>
   <TutorWorkspaceSidebar
@@ -996,15 +1022,16 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
     </div>
     <div className="code-composer">
      <div className="code-composer-shell">
+      {folder&&<div className={"code-project-location "+(folderPermissionRequired?"is-locked":"")} title={folderPermissionRequired?"Saved project location — restore access to continue":folder}><code>{folder}</code></div>}
       {attachments.length>0&&<div className="code-upload-previews">{attachments.map((file,i)=><WorkspaceAttachment key={file.name+i} file={file} onRemove={()=>setAttachments(current=>current.filter((_,index)=>index!==i))}/>)}</div>}
       {recording&&<div className="code-composer-recording"><span/>Listening — words will appear in the task box. Press the microphone to finish.</div>}
       {transcribing&&<div className="code-composer-recording is-transcribing"><LoaderCircle size={13} className="animate-spin"/>Transcribing voice input…</div>}
       <textarea ref={taskInputRef} value={task} onChange={event=>setTask(event.target.value)} onKeyDown={event=>{if(event.key==="Enter"&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();void send();}}} placeholder={folder?"Ask Tutor X to inspect, build, or change this project…":"Choose a project folder to get started…"} aria-label="Coding task prompt" rows={1} className="code-task-input"/>
       <div className="code-composer-toolbar">
        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-        <input ref={uploadRef} type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf,audio/*,video/*,.docx,.txt,.md,.csv,.json" className="hidden" onChange={e=>{addAttachments(e.target.files);e.target.value="";}}/>
+        <input ref={uploadRef} type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx,.txt,.md,.markdown,.csv" className="hidden" onChange={e=>{addAttachments(e.target.files);e.target.value="";}}/>
         <button type="button" onClick={onLocationClick} disabled={scanning} className="code-composer-tool" title={folderPermissionRequired?"Restore project folder access":"Choose project folder"} aria-label={folderPermissionRequired?"Restore project folder access":"Choose project folder"}><FolderOpen size={15}/></button>
-        <button type="button" onClick={()=>uploadRef.current?.click()} disabled={busy} className="code-composer-tool" title="Attach photos, documents and media" aria-label="Attach files"><Paperclip size={15}/></button>
+        <button type="button" onClick={()=>uploadRef.current?.click()} disabled={busy} className="code-composer-tool code-vision-upload" title="Attach images and documents for AI vision analysis" aria-label="Attach images and documents for AI vision analysis"><Paperclip size={15}/></button>
         <button type="button" onClick={()=>void voiceInput()} disabled={transcribing||busy} className={"code-composer-tool "+(recording?"is-recording":"")} title={recording?"Stop voice input":"Voice input"} aria-label={recording?"Stop voice input":"Voice input"}>{recording?<MicOff size={15}/>:transcribing?<LoaderCircle size={14} className="animate-spin"/>:<Mic size={15}/>}</button>
         <label className="code-composer-effort" title="Reasoning effort"><SlidersHorizontal size={14}/><span>Effort</span><select value={effort} onChange={event=>setEffort(event.target.value as "low"|"medium"|"high")} aria-label="Reasoning effort"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
         <label className="code-composer-effort" title="Project permissions: Full applies file deletions after verification inside the selected folder; Restricted auto-saves writes but stages deletions; Ask waits for your Apply action."><ShieldCheck size={14}/><span>Access</span><select value={permissionMode} onChange={event=>setPermissionMode(event.target.value as "full"|"restricted"|"ask")} aria-label="Project access mode"><option value="restricted">Restricted</option><option value="full">Full</option><option value="ask">Ask</option></select></label>
