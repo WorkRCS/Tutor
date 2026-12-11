@@ -543,8 +543,8 @@ html[data-theme="light"] .tutor-workflow{background:rgba(255,255,255,.82)!import
    -------------------------------------------------------------------------- */
 :root{
   --ui-bg:#0b0e13;
-  --ui-panel:#111720;
-  --ui-panel-raised:#171f2a;
+  --ui-panel:rgba(17,23,32,.78);
+  --ui-panel-raised:rgba(23,31,42,.86);
   --ui-panel-soft:rgba(255,255,255,.035);
   --ui-panel-hover:rgba(255,255,255,.065);
   --ui-border:rgba(190,205,228,.105);
@@ -563,8 +563,8 @@ html[data-theme="light"] .tutor-workflow{background:rgba(255,255,255,.82)!import
 }
 html[data-theme="light"]{
   --ui-bg:#f3f6fb;
-  --ui-panel:#ffffff;
-  --ui-panel-raised:#f8faff;
+  --ui-panel:rgba(255,255,255,.84);
+  --ui-panel-raised:rgba(248,250,255,.9);
   --ui-panel-soft:rgba(34,55,86,.035);
   --ui-panel-hover:rgba(34,55,86,.065);
   --ui-border:rgba(36,57,89,.115);
@@ -3049,16 +3049,14 @@ html[data-theme="light"] .live-voice-surface[data-live-activity="assistant-speak
 }
 .code-workspace .code-topbar,
 .code-workspace .code-composer,
-.code-workspace .workspace-sidebar{
+.code-workspace .workspace-sidebar,
+.code-workspace .code-explorer,
+.code-workspace .code-agent-panel{
   background:var(--ui-panel)!important;
   border-color:var(--ui-border)!important;
   color:var(--ui-text);
-}
-.code-workspace .code-explorer,
-.code-workspace .code-agent-panel{
-  background:var(--ui-bg);
-  border-color:var(--ui-border);
-  color:var(--ui-text);
+  -webkit-backdrop-filter:blur(18px) saturate(140%);
+  backdrop-filter:blur(18px) saturate(140%);
 }
 .code-workspace .code-editor-panel,
 .code-workspace .code-editor-toolbar,
