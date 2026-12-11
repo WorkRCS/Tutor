@@ -2796,8 +2796,8 @@ html[data-theme="light"] .tutor-usage-model-meta,html[data-theme="light"] .tutor
 .tutor-usage-fill[data-level="red"]{background:linear-gradient(90deg,#d64d55,#f07878)}
 .tutor-usage-fill[data-level="unset"]{width:0!important}
 .tutor-usage-row-foot{margin-top:5px;color:#818d9e;font-size:9px;font-variant-numeric:tabular-nums}
-.tutor-usage-info{display:flex;width:23px;height:23px;flex:0 0 23px;align-items:center;justify-content:center;border-radius:50%;color:#9eabc0;cursor:help}
-.tutor-usage-info:hover,.tutor-usage-info:focus-visible{background:rgba(255,255,255,.07);color:#fff}
+.tutor-usage-info{display:inline-flex;min-width:64px;height:25px;flex:0 0 auto;align-items:center;justify-content:center;gap:5px;border:1px solid rgba(165,180,205,.13);border-radius:8px;padding:0 7px;color:#9eabc0;font-size:9px;font-weight:600;cursor:pointer}
+.tutor-usage-info:hover,.tutor-usage-info:focus-visible,.tutor-usage-info[aria-expanded="true"]{background:rgba(255,255,255,.07);color:#fff}
 .tutor-usage-warning{display:flex;align-items:flex-start;gap:7px;margin-top:13px;color:#e3bb70;font-size:10px;line-height:1.5}
 .tutor-usage-warning svg{flex:0 0 auto;margin-top:1px}
 .tutor-usage-footnote{margin-top:13px;color:#778395;font-size:9px;line-height:1.55}
@@ -2807,8 +2807,8 @@ html[data-theme="light"] .tutor-usage-panel{background:rgba(43,64,92,.025);borde
 html[data-theme="light"] .tutor-usage-caption,html[data-theme="light"] .tutor-usage-footnote,html[data-theme="light"] .tutor-usage-row-foot{color:#738197}
 html[data-theme="light"] .tutor-usage-row-heading{color:#26364b}
 html[data-theme="light"] .tutor-usage-track{background:rgba(67,88,118,.11);border-color:rgba(67,88,118,.09)}
-html[data-theme="light"] .tutor-usage-info{color:#64758d}
-html[data-theme="light"] .tutor-usage-info:hover,html[data-theme="light"] .tutor-usage-info:focus-visible{background:rgba(44,62,89,.08);color:#24354b}
+html[data-theme="light"] .tutor-usage-info{border-color:rgba(43,62,88,.13);color:#64758d}
+html[data-theme="light"] .tutor-usage-info:hover,html[data-theme="light"] .tutor-usage-info:focus-visible,html[data-theme="light"] .tutor-usage-info[aria-expanded="true"]{background:rgba(44,62,89,.08);color:#24354b}
 html[data-theme="light"] .tutor-usage-error{background:rgba(239,97,109,.05);color:#b93442}
 @media(prefers-reduced-motion:reduce){.tutor-usage-fill{transition:none}}
 
@@ -2827,14 +2827,14 @@ html[data-theme="light"] .tutor-usage-error{background:rgba(239,97,109,.05);colo
 .tutor-usage-fill-output{background:rgba(255,255,255,.12)}
 .tutor-usage-fill-other{background:rgba(0,0,0,.2)}
 .tutor-usage-fill[data-level="unset"]{width:0!important}
-html[data-theme="light"] .tutor-usage-tooltip{border-color:rgba(43,62,88,.15);background:rgba(255,255,255,.99);color:#26354a;box-shadow:0 18px 54px rgba(24,38,60,.16)}
+html[data-theme="light"] .tutor-usage-details{border-color:rgba(43,62,88,.15);background:rgba(255,255,255,.99);color:#26354a;box-shadow:0 18px 54px rgba(24,38,60,.08)}
 html[data-theme="light"] .tutor-usage-tooltip-title,html[data-theme="light"] .tutor-usage-tooltip-grid strong{color:#26354a}
 html[data-theme="light"] .tutor-usage-tooltip-grid{color:#64748a}
 html[data-theme="light"] .tutor-usage-tooltip-section,html[data-theme="light"] .tutor-usage-tooltip-note{color:#74839a;border-color:rgba(43,62,88,.12)}
 @media(max-width:520px){.tutor-usage-details{max-height:56svh;padding:11px}}
 
 
-/* Tutor X follows the Codex split-pane workflow: Agent | Explorer | Editor + Preview/Terminal dock. */
+/* Tutor X workspace: Explorer | Editor | Agent chat + Preview/Terminal dock. */
 .code-workspace-content{min-width:0;min-height:0;flex:1}
 .code-layout{
   grid-template-columns:var(--code-layout-columns)!important;
