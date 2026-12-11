@@ -5020,3 +5020,17 @@ html[data-theme="light"] .code-workspace .code-agent-panel .code-project-locatio
   .code-workspace .code-agent-panel .code-project-location-state{min-width:70px}
   .code-workspace .code-agent-panel .code-composer-controls{gap:6px}
 }
+
+
+/* Thinking tag remains readable and balanced on the light surface as well. */
+html[data-theme="light"] .tutor-thinking-trigger.is-active{
+  border-color:rgba(112,78,174,.28);
+  background:rgba(126,91,190,.1);
+  color:#60418f;
+}
+html[data-theme="light"] .tutor-thinking-clear{
+  border-color:rgba(112,78,174,.24);
+  background:rgba(126,91,190,.09);
+  color:#60418f;
+}
+html[data-theme="light"] .tutor-thinking-clear:hover{background:rgba(126,91,190,.16)}
