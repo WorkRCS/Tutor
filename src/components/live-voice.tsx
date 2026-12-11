@@ -682,7 +682,7 @@ export default function LiveVoice({conversationId,incognito,onClose,onHistorySav
           if(server?.outputTranscription?.text||server?.modelTurn?.parts?.some(part=>part.inlineData?.mimeType?.startsWith("audio/pcm"))){
             setActivity("Speaking");
           }else if(extendedThinkingActive){
-            setActivity("Thinking");
+            setActivity("Preparing your reply");
           }else if(server?.inputTranscription?.text){
             setActivity("Listening");
           }
