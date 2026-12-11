@@ -20,7 +20,7 @@ let productionClientPromise:Promise<MongoClient>|undefined;
 let imageIndexPromise:Promise<void>|undefined;
 let tutorUsageIndexPromise:Promise<void>|undefined;
 
-export type TutorUsageRecord={
+export interface TutorUsageRecord extends Document {
   id:string;
   ownerId:string;
   source:"chat"|"code"|"live";
@@ -32,7 +32,7 @@ export type TutorUsageRecord={
   otherTokens:number|null;
   totalTokens:number|null;
   occurredAt:Date;
-};
+}
 export type TutorUsageTotals={
   inputTokens:number;
   outputTokens:number;
