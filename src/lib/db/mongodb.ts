@@ -49,8 +49,10 @@ export type TutorUsageTotals={
   requests:number;
   imageRequests:number;
   imageNeuronUnits:number;
+  imageNeuronReports:number;
   transcriptionRequests:number;
   transcriptionSeconds:number;
+  transcriptionDurationReports:number;
 };
 
 function getClientPromise(){
@@ -256,7 +258,7 @@ export async function getTutorUsageTotals(ownerId:string,dayStart:Date,weekStart
     _id:"daily"|"weekly";
     inputTokens:number;outputTokens:number;otherTokens:number;totalTokens:number;cachedInputTokens:number;
     reportedRequests:number;partialRequests:number;unreportedRequests:number;requests:number;
-    imageRequests:number;imageNeuronUnits:number;transcriptionRequests:number;transcriptionSeconds:number;
+    imageRequests:number;imageNeuronUnits:number;imageNeuronReports:number;transcriptionRequests:number;transcriptionSeconds:number;transcriptionDurationReports:number;
   }>([
     {$match:{ownerId,occurredAt:{$gte:weekStart}}},
     {$group:{
@@ -272,17 +274,19 @@ export async function getTutorUsageTotals(ownerId:string,dayStart:Date,weekStart
       requests:{$sum:{$cond:[{$in:["$source",["chat","code","live"]]},1,0]}},
       imageRequests:{$sum:{$cond:[{$eq:["$source","image"]},1,0]}},
       imageNeuronUnits:{$sum:{$cond:[{$eq:["$billableUnit","neurons"]},{$ifNull:["$billableUnits",0]},0]}},
+      imageNeuronReports:{$sum:{$cond:[{$and:[{$eq:["$source","image"]},{$eq:["$billableUnit","neurons"]}]},1,0]}},
       transcriptionRequests:{$sum:{$cond:[{$eq:["$source","transcription"]},1,0]}},
-      transcriptionSeconds:{$sum:{$cond:[{$eq:["$source","transcription"]},{$ifNull:["$durationSeconds",0]},0]}}
+      transcriptionSeconds:{$sum:{$cond:[{$and:[{$eq:["$source","transcription"]},{$ne:["$durationSeconds",null]}]},{$ifNull:["$durationSeconds",0]},0]}},
+      transcriptionDurationReports:{$sum:{$cond:[{$and:[{$eq:["$source","transcription"]},{$ne:["$durationSeconds",null]}]},1,0]}}
     }}
   ]).toArray();
-  const empty=():TutorUsageTotals=>({inputTokens:0,outputTokens:0,otherTokens:0,totalTokens:0,cachedInputTokens:0,reportedRequests:0,partialRequests:0,unreportedRequests:0,requests:0,imageRequests:0,imageNeuronUnits:0,transcriptionRequests:0,transcriptionSeconds:0});
+  const empty=():TutorUsageTotals=>({inputTokens:0,outputTokens:0,otherTokens:0,totalTokens:0,cachedInputTokens:0,reportedRequests:0,partialRequests:0,unreportedRequests:0,requests:0,imageRequests:0,imageNeuronUnits:0,imageNeuronReports:0,transcriptionRequests:0,transcriptionSeconds:0,transcriptionDurationReports:0});
   const daily=empty(),weekly=empty();
   for(const row of rows){
     const target=row._id==="daily"?daily:weekly;
     target.inputTokens=row.inputTokens;target.outputTokens=row.outputTokens;target.otherTokens=row.otherTokens;target.totalTokens=row.totalTokens;target.cachedInputTokens=row.cachedInputTokens;
     target.reportedRequests=row.reportedRequests;target.partialRequests=row.partialRequests;target.unreportedRequests=row.unreportedRequests;target.requests=row.requests;
-    target.imageRequests=row.imageRequests;target.imageNeuronUnits=row.imageNeuronUnits;target.transcriptionRequests=row.transcriptionRequests;target.transcriptionSeconds=row.transcriptionSeconds;
+    target.imageRequests=row.imageRequests;target.imageNeuronUnits=row.imageNeuronUnits;target.imageNeuronReports=row.imageNeuronReports;target.transcriptionRequests=row.transcriptionRequests;target.transcriptionSeconds=row.transcriptionSeconds;target.transcriptionDurationReports=row.transcriptionDurationReports;
   }
   return {daily,weekly};
 }
