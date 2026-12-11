@@ -1,12 +1,12 @@
 "use client";
-import {useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore,type CSSProperties,type PointerEvent as ReactPointerEvent,type KeyboardEvent as ReactKeyboardEvent,type UIEvent} from "react";
+import {useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore,useTransition,type CSSProperties,type PointerEvent as ReactPointerEvent,type KeyboardEvent as ReactKeyboardEvent,type UIEvent} from "react";
 import {isTutorXDirectoryHandle,loadTutorXSession,saveTutorXSession,type TutorXLocalSession} from "@/lib/client/tutorx-session";
 import TutorMarkdown from "@/components/tutor-markdown";
 import TutorWorkspaceSidebar from "@/components/tutor-workspace-sidebar";
 import TutorUsagePanel from "@/components/tutor-usage-panel";
 import hljs from "highlight.js/lib/common";
 import Image from "next/image";
-import {ArrowUp,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,CircleAlert,Code2,Copy,ExternalLink,FlaskConical,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Mic,MicOff,Paperclip,PenLine,Play,RefreshCw,Save,Search,ShieldCheck,SlidersHorizontal,Sparkles,Sun,Moon,PanelLeftOpen,TerminalSquare,Trash2,X} from "lucide-react";
+import {ArrowUp,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,CircleAlert,Code2,Copy,Eye,ExternalLink,FlaskConical,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Mic,MicOff,Paperclip,PenLine,Play,RefreshCw,Save,Search,ShieldCheck,SlidersHorizontal,Sparkles,Sun,Moon,TerminalSquare,Trash2,X} from "lucide-react";
 import type {ChatSource} from "@/lib/types";
 type SpeechRecognitionAlternativeLike={transcript:string};
 type SpeechRecognitionResultLike=ArrayLike<SpeechRecognitionAlternativeLike>&{isFinal:boolean};
@@ -165,7 +165,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
  const [expanded,setExpanded]=useState(true),[reviewOpen,setReviewOpen]=useState(true),[sideTab,setSideTab]=useState<"files"|"changes"|"history">("files"),[mobileTab,setMobileTab]=useState<"files"|"editor"|"agent">("agent");
  const [rightTab,setRightTab]=useState<"editor"|"browser"|"terminal">("browser"),[runnerConnected,setRunnerConnected]=useState(false),[runnerSession,setRunnerSession]=useState(""),[runnerProjectRoot,setRunnerProjectRoot]=useState(""),[runnerBusy,setRunnerBusy]=useState(false),[previewUrl,setPreviewUrl]=useState(""),[runnerLogs,setRunnerLogs]=useState<string[]>([]),[testResults,setTestResults]=useState<LocalTestResult[]>([]),[runnerNotice,setRunnerNotice]=useState("");
  const [activeTaskId,setActiveTaskId]=useState(""),[historyItems,setHistoryItems]=useState<TaskHistoryItem[]>([]),[historyLoading,setHistoryLoading]=useState(false),[deletingTaskId,setDeletingTaskId]=useState("");
- const [sidebarOpen,setSidebarOpen]=useState(false),[settingsOpen,setSettingsOpen]=useState(false);
+ const [sidebarOpen,setSidebarOpen]=useState(false),[settingsOpen,setSettingsOpen]=useState(false),[previewPaneOpen,setPreviewPaneOpen]=useState(false);\n const [,startHistoryTransition]=useTransition();\n const historyRequestIdRef=useRef(0),historyAbortRef=useRef<AbortController|null>(null);
   const permissionMode=useSyncExternalStore(subscribePermissionMode,getPermissionModeSnapshot,()=>"restricted");
   const setPermissionMode=useCallback((value:PermissionMode)=>{
    try{localStorage.setItem("tutorx:permission-mode",value);}catch{}
@@ -219,23 +219,38 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
    if(replace)window.history.replaceState(state,"",relative);else window.history.pushState(state,"",relative);
   };
   const loadTaskHistory=async(id:string)=>{
-  setHistoryLoading(true);
-  try{
-   const response=await fetch("/api/code-tasks/"+encodeURIComponent(id),{cache:"no-store"});const data=await response.json();
-   if(!response.ok)throw new Error(data.error??"Task history could not be loaded.");
-   const snapshot=Array.isArray(data.snapshot)?data.snapshot as WorkspaceFile[]:[];
-   const savedOps=Array.isArray(data.operations)?data.operations as Operation[]:[];
-   setActiveTaskId(String(data.id??id));syncTaskUrl(String(data.id??id));setFolder(String(data.projectRoot??""));root.current=null;
-   setFiles(virtualChanges(snapshot,savedOps));setOps(savedOps);setMessages(Array.isArray(data.messages)?data.messages:[]);
-   changeSteps(Array.isArray(data.steps)?data.steps:[]);setTestResults(Array.isArray(data.testResults)?data.testResults:[]);
-   const writePaths=savedOps.filter((op:Operation)=>op.type==="write").map((op:Operation)=>op.path);setOpenTabs(writePaths);setActivePath(writePaths[0]??snapshot[0]?.path??"");setEditingFile(false);setDirtyPaths(new Set());
-   const first=savedOps.find((op:Operation)=>op.type==="write");const fallback=snapshot.find(file=>file.path===(first?.path??""));
-   setEditor(first?.type==="write"?first.content:fallback?.content??"");
-   setSideTab("files");setMobileTab("editor");setRightTab("browser");setNotice("Loaded saved task. Reopen its project folder before applying changes to disk.");
-   setReviewOpen(true);
-  }catch(error){setNotice(error instanceof Error?error.message:"Task history could not be loaded.");}
-  finally{setHistoryLoading(false);}
- };
+   historyAbortRef.current?.abort();
+   const controller=new AbortController(),requestId=++historyRequestIdRef.current;
+   historyAbortRef.current=controller;
+   setHistoryLoading(true);
+   try{
+    const response=await fetch("/api/code-tasks/"+encodeURIComponent(id),{cache:"no-store",signal:controller.signal});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error??"Task history could not be loaded.");
+    if(requestId!==historyRequestIdRef.current)return;
+    const snapshot=Array.isArray(data.snapshot)?data.snapshot as WorkspaceFile[]:[];
+    const savedOps=Array.isArray(data.operations)?data.operations as Operation[]:[];
+    const writePaths=savedOps.filter((op:Operation)=>op.type==="write").map((op:Operation)=>op.path);
+    const first=savedOps.find((op:Operation)=>op.type==="write");
+    const fallback=snapshot.find(file=>file.path===(first?.path??""));
+    syncTaskUrl(String(data.id??id));root.current=null;
+    startHistoryTransition(()=>{
+     setActiveTaskId(String(data.id??id));setFolder(String(data.projectRoot??""));
+     setFiles(virtualChanges(snapshot,savedOps));setOps(savedOps);
+     setMessages(Array.isArray(data.messages)?data.messages:[]);
+     changeSteps(Array.isArray(data.steps)?data.steps:[]);setTestResults(Array.isArray(data.testResults)?data.testResults:[]);
+     setOpenTabs(writePaths);setActivePath(writePaths[0]??snapshot[0]?.path??"");setEditingFile(false);setDirtyPaths(new Set());
+     setEditor(first?.type==="write"?first.content:fallback?.content??"");
+     setSideTab("files");setMobileTab("agent");setRightTab("browser");setPreviewPaneOpen(false);
+     setNotice("Loaded saved task. Reopen its project folder before applying changes to disk.");
+     setReviewOpen(true);
+    });
+   }catch(error){
+    if(requestId===historyRequestIdRef.current&&!controller.signal.aborted)setNotice(error instanceof Error?error.message:"Task history could not be loaded.");
+   }finally{
+    if(requestId===historyRequestIdRef.current){setHistoryLoading(false);if(historyAbortRef.current===controller)historyAbortRef.current=null;}
+   }
+  };
  useEffect(()=>{
   let active=true;
   queueMicrotask(()=>{
@@ -270,7 +285,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
   const movePaneResize=(event:ReactPointerEvent<HTMLDivElement>)=>{
    const active=resizingPane.current;if(!active)return;
    const delta=event.clientX-active.pointerX;
-   if(active.pane==="agent")setAgentWidth(Math.max(260,Math.min(560,active.width-delta)));
+   if(active.pane==="agent")setAgentWidth(Math.max(260,Math.min(560,active.width+delta)));
    else setExplorerWidth(Math.max(176,Math.min(320,active.width+delta)));
   };
   const endPaneResize=()=>{resizingPane.current=null;persistPaneSizes();};
@@ -278,7 +293,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
    const direction=event.key==="ArrowRight"?1:event.key==="ArrowLeft"?-1:0;if(!direction)return;
    event.preventDefault();
    if(pane==="agent"){
-    const next=Math.max(260,Math.min(560,agentWidth-direction*12));
+    const next=Math.max(260,Math.min(560,agentWidth+direction*12));
     setAgentWidth(next);persistPaneSizes(next,explorerWidth);
    }else{
     const next=Math.max(176,Math.min(320,explorerWidth+direction*12));
@@ -312,9 +327,9 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
   });
  },[]);
  const startNewTask=()=>{
-  syncTaskUrl(null);setMessages([]);changeSteps([]);setSources([]);setTask("");setActiveTaskId("");setTestResults([]);
+  historyRequestIdRef.current+=1;historyAbortRef.current?.abort();setHistoryLoading(false);syncTaskUrl(null);setMessages([]);changeSteps([]);setSources([]);setTask("");setActiveTaskId("");setTestResults([]);
   setNotice("New task started. Your selected folder, files and editor tabs are unchanged.");
-  setSideTab("files");setRightTab("browser");setMobileTab("agent");
+  setSideTab("files");setRightTab("browser");setMobileTab("agent");setPreviewPaneOpen(false);
  };
  useEffect(()=>{
    let active=true;
@@ -779,7 +794,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
  };
  const filteredFiles=filter.trim()?files.filter(file=>file.path.toLowerCase().includes(filter.trim().toLowerCase())):files;
  const stagedFolders=useMemo(()=>ops.filter((op):op is Extract<Operation,{type:"mkdir"}>=>op.type==="mkdir").map(op=>op.path),[ops]);
- const fileTree=useMemo(()=>buildFileTree(filteredFiles,stagedFolders),[filteredFiles,stagedFolders]);
+ const fileTree=useMemo(()=>previewPaneOpen?buildFileTree(filteredFiles,stagedFolders):[],[filteredFiles,stagedFolders,previewPaneOpen]);
  const toggleFolder=(path:string)=>setCollapsedFolders(current=>{const next=new Set(current);if(next.has(path))next.delete(path);else next.add(path);return next;});
  const openTreeFile=(file:WorkspaceFile)=>{setOpenTabs(current=>current.includes(file.path)?current:[...current,file.path]);setActivePath(file.path);const changed=[...ops].reverse().find(op=>op.type==="write"&&op.path===file.path);setEditor(changed&&changed.type==="write"?changed.content:file.content);setEditingFile(false);setMobileTab("editor");};
  const addAttachments=(list:FileList|null)=>{if(!list)return;const next=[...attachments,...Array.from(list)];if(next.length>3||next.some(file=>file.size>10*1024*1024)){setNotice("Attach up to three files, each no larger than 10 MB.");return;}setAttachments(next);};
@@ -798,22 +813,20 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
    onSettings={()=>setSettingsOpen(true)}
   />
   <div className="code-workspace-content flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-  <header className="code-topbar flex h-14 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-5">
-   <div className="code-topbar-brand flex min-w-0 items-center gap-2">
-    <button type="button" onClick={()=>setSidebarOpen(true)} className="code-icon-button lg:hidden" aria-label="Open sidebar" title="Open sidebar"><PanelLeftOpen size={17}/></button>
-   </div>
+  <header className="code-topbar flex h-14 shrink-0 items-center justify-end gap-2 border-b px-3 sm:px-5">
    <div className="code-topbar-actions">
     <button type="button" onClick={onLocationClick} disabled={scanning||restoringSession} className="code-location-button" title={folderPermissionRequired?"Restore access to your remembered project folder.":"Project folder and current file, shown relative to the folder you selected. Browsers do not expose the drive letter or absolute device path. Click to choose another folder."} aria-label={folder?"Project folder: "+folder+(activePath?". Selected file: "+activePath:"")+". Click to change folder.":"Choose a device folder"}>
      <FolderGlyph open={Boolean(folder)}/>
      <span className="code-location-copy"><span className="code-location-label">{folderPermissionRequired?"Access needed":activePath?"Project folder · Selected file":"Project folder"}</span><span className="code-location-path">{folder?[folder,activePath].filter(Boolean).join(" / "):restoringSession?"Restoring saved folder…":"Choose a device folder"}</span></span>
      <ChevronDown size={14}/>
     </button>
+    <button type="button" onClick={()=>{const next=!previewPaneOpen;setPreviewPaneOpen(next);if(next){setRightTab("browser");setMobileTab("editor");}else setMobileTab("agent");}} className="code-preview-trigger" title={previewPaneOpen?"Hide the Explorer, Editor and Preview workspace":"Show the Explorer, Editor and Preview workspace"} aria-label={previewPaneOpen?"Hide Preview workspace":"Open Preview workspace"} aria-pressed={previewPaneOpen}><Eye size={15}/><span>Preview</span></button>
     <button type="button" onClick={onToggleTheme} className="code-theme-toggle" title={theme==="dark"?"Switch to light appearance":"Switch to dark appearance"} aria-label="Toggle appearance" aria-pressed={theme==="dark"}>{theme==="dark"?<Sun size={16}/>:<Moon size={16}/>}</button>
    </div>
   </header>
-  <div className="code-mobile-tabs flex shrink-0 items-center gap-1 border-b px-2 py-1.5 lg:hidden">{(["files","editor","agent"] as const).map(item=><button key={item} onClick={()=>setMobileTab(item)} aria-pressed={mobileTab===item} className="code-mobile-tab">{item==="files"?"Files":item==="editor"?"Editor":"Agent"}</button>)}</div>
-  <div ref={layoutRef} className="code-layout grid min-h-0 flex-1" style={{"--code-layout-columns":`${explorerWidth}px 6px minmax(300px,1fr) 6px ${agentWidth}px`,"--code-agent-width":`${agentWidth}px`,"--code-explorer-width":`${explorerWidth}px`} as CSSProperties}>
-   <aside className={"code-explorer min-h-0 flex-col border-r "+(mobileTab==="files"?"flex":"hidden lg:flex")}>
+  {previewPaneOpen&&<div className="code-mobile-tabs flex shrink-0 items-center gap-1 border-b px-2 py-1.5 lg:hidden">{(["files","editor","agent"] as const).map(item=><button key={item} onClick={()=>setMobileTab(item)} aria-pressed={mobileTab===item} className="code-mobile-tab">{item==="files"?"Files":item==="editor"?"Editor":"Agent"}</button>)}</div>}
+  <div ref={layoutRef} data-preview-open={previewPaneOpen} className="code-layout grid min-h-0 flex-1" style={{"--code-layout-columns":`${agentWidth}px 6px ${explorerWidth}px 6px minmax(300px,1fr)`,"--code-agent-width":`${agentWidth}px`,"--code-explorer-width":`${explorerWidth}px`} as CSSProperties}>
+  <aside className={"code-explorer min-h-0 flex-col border-r "+(mobileTab==="files"?"flex":"hidden lg:flex")}>
     <div className="code-panel-heading flex h-11 items-center justify-between px-3"><span className="flex items-center gap-2"><FolderGlyph open/>Explorer</span><button type="button" onClick={()=>void refresh()} disabled={!folder||scanning} className="code-small-icon" title="Refresh" aria-label="Refresh files">{scanning?<LoaderCircle size={13} className="animate-spin"/>:<RefreshCw size={13}/>}</button></div>
     <div className="code-explorer-switch px-2 pb-2"><div className="grid grid-cols-2 rounded-lg bg-[var(--code-panel-soft)] p-1"><button onClick={()=>setSideTab("files")} aria-pressed={sideTab==="files"}>Files</button><button onClick={()=>setSideTab("changes")} aria-pressed={sideTab==="changes"}>Changes {ops.length>0&&<span>{ops.length}</span>}</button></div></div>
     {sideTab==="files"?<>
