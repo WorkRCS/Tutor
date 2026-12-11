@@ -1,6 +1,6 @@
 import "server-only";
 
-export type TokenUsageStatus="reported"|"unreported";
+export type TokenUsageStatus="reported"|"partial"|"unreported";
 export type TutorUsageSource="chat"|"code"|"live";
 export type ModelTokenUsage={
  status:TokenUsageStatus;
@@ -25,7 +25,7 @@ function firstCount(sources:UnknownRecord[],keys:string[]):number|null{
  return null;
 }
 
-/** Read only counts returned by the model provider; never estimate tokens from text. */
+/** Use provider-reported counters only. Keep partial counters instead of dropping known token totals. */
 export function readModelTokenUsage(message:{
  usage_metadata?:unknown;
  response_metadata?:unknown;
@@ -38,10 +38,11 @@ export function readModelTokenUsage(message:{
  const toolPromptTokens=firstCount(sources,["toolUsePromptTokenCount","tool_use_prompt_tokens"]);
  if(inputTokens!==null&&toolPromptTokens!==null)inputTokens+=toolPromptTokens;
  const outputTokens=firstCount(sources,["output_tokens","outputTokens","completion_tokens","completionTokens","candidatesTokenCount","responseTokenCount"]);
- const totalTokens=firstCount(sources,["total_tokens","totalTokens","totalTokenCount"]);
- if(inputTokens!==null&&outputTokens!==null){
-  const total=totalTokens??(inputTokens+outputTokens);
-  return {status:"reported",inputTokens,outputTokens,otherTokens:Math.max(0,total-inputTokens-outputTokens),totalTokens:total};
- }
- return {status:"unreported",inputTokens,outputTokens,otherTokens:null,totalTokens};
+ const providerOtherTokens=firstCount(sources,["thoughtsTokenCount","thought_tokens","reasoning_tokens"]);
+ const providerTotal=firstCount(sources,["total_tokens","totalTokens","totalTokenCount"]);
+ const totalTokens=providerTotal??(inputTokens!==null&&outputTokens!==null?inputTokens+outputTokens+(providerOtherTokens??0):null);
+ const otherTokens=providerOtherTokens??(totalTokens!==null&&inputTokens!==null&&outputTokens!==null?Math.max(0,totalTokens-inputTokens-outputTokens):null);
+ const any= inputTokens!==null||outputTokens!==null||otherTokens!==null||totalTokens!==null;
+ const complete=inputTokens!==null&&outputTokens!==null&&totalTokens!==null;
+ return {status:complete?"reported":any?"partial":"unreported",inputTokens,outputTokens,otherTokens,totalTokens};
 }
