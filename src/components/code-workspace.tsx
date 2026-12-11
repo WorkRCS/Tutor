@@ -617,12 +617,22 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
   const response=await fetch("/api/code-agent",{method:"POST",body:form});
   if(!response.ok||!response.body){const data=await response.json().catch(()=>({}));throw new Error(String(data.error??"The coding agent could not start."));}
   const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="",taskOperations:Operation[]=[],streamedContent="",streamError="";
+  let pendingRenderText="",renderFrame:number|null=null;
+  const flushRenderedText=()=>{
+   if(renderFrame!==null){cancelAnimationFrame(renderFrame);renderFrame=null;}
+   const delta=pendingRenderText;pendingRenderText="";
+   if(delta)setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:item.content+delta}:item));
+  };
+  const queueRenderedText=(delta:string)=>{
+   pendingRenderText+=delta;
+   if(renderFrame===null)renderFrame=requestAnimationFrame(()=>{renderFrame=null;flushRenderedText();});
+  };
   const process=(raw:string)=>{
    const line=raw.split(/\r?\n/).find(value=>value.startsWith("data:"));if(!line)return;
    let event:Record<string,unknown>;try{event=JSON.parse(line.slice(5).trim()) as Record<string,unknown>;}catch{return;}
    if(event.type==="status"){const failed=String(event.kind??"")==="error";const step:AgentStep={id:crypto.randomUUID(),label:String(event.label??"Working"),detail:typeof event.detail==="string"?event.detail:undefined,kind:String(event.kind??"tool"),status:failed?"error":"active"};changeSteps(current=>[...current.map(item=>item.status==="active"?{...item,status:failed?"error" as const:"complete" as const}:item),step]);}
-   else if(event.type==="token"){const token=String(event.token??"");streamedContent+=token;setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:item.content+token}:item));}
-   else if(event.type==="reset"){streamedContent="";setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:""}:item));}
+   else if(event.type==="token"){const token=String(event.token??"");streamedContent+=token;queueRenderedText(token);}
+   else if(event.type==="reset"){if(renderFrame!==null)cancelAnimationFrame(renderFrame);renderFrame=null;pendingRenderText="";streamedContent="";setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:""}:item));}
    else if(event.type==="sources")setSources(Array.isArray(event.sources)?event.sources as ChatSource[]:[]);
     else if(event.type==="heartbeat"){/* Keep the streaming connection active during long tool/model calls. */}
    else if(event.type==="changes"){
@@ -643,13 +653,14 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
    }
    else if(event.type==="error")streamError=String(event.message??"The coding agent failed.");
    else if(event.type==="done"){
-    if(event.summaryFallback===true){streamedContent="";setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:""}:item));}
+    if(event.summaryFallback===true){if(renderFrame!==null)cancelAnimationFrame(renderFrame);renderFrame=null;pendingRenderText="";streamedContent="";setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:""}:item));}
     changeSteps(current=>current.map(item=>item.status==="active"?{...item,status:"complete"}:item));
    }
    onProgress?.(taskOperations,streamedContent,streamError||undefined);
   };
   while(true){const {done,value}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});const frames=buffer.split(/\r?\n\r?\n/);buffer=frames.pop()??"";for(const frame of frames)process(frame);}
   if(buffer.trim())process(buffer);
+  flushRenderedText();
   return {operations:taskOperations,content:streamedContent,error:streamError||undefined};
  };
  const send=async()=>{
