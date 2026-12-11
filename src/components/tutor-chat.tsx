@@ -1,7 +1,7 @@
 "use client";
 import {memo,useCallback,useEffect,useRef,useState,useSyncExternalStore,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import Image from "next/image";
-import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,ChevronUp,FileSearch,FileText,Globe2,Menu,MessageSquarePlus,PenLine,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,PanelLeftClose,PanelLeftOpen,VenetianMask,AppWindow,Monitor,Sun,Moon,AlignJustify,Accessibility,Code2} from "lucide-react";
+import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,ChevronUp,FileSearch,FileText,Globe2,Menu,MessageSquarePlus,PenLine,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,VenetianMask,AppWindow,Monitor,Sun,Moon,AlignJustify,Accessibility,Code2} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import CodeWorkspace from "@/components/code-workspace";
 import TutorWorkspaceSidebar from "@/components/tutor-workspace-sidebar";
@@ -197,7 +197,6 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     try{localStorage.setItem(WORKSPACE_MODE_KEY,mode);}catch{}
     window.dispatchEvent(new Event(WORKSPACE_MODE_EVENT));
   },[]);
-  const [modeMenuOpen,setModeMenuOpen]=useState(false);
   const [sidebarOpen,setSidebarOpen]=useState(false);
   const [liveOpen,setLiveOpen]=useState(false);
   const [historyOpen,setHistoryOpen]=useState(true);
@@ -373,7 +372,6 @@ export default function TutorChat({initialConversationId}:{initialConversationId
         setDeleteTarget(null);
         setInstallHelpOpen(false);
         setSettingsOpen(false);
-        setModeMenuOpen(false);
       }
     };
     window.addEventListener("keydown",handler);
