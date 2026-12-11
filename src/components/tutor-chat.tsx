@@ -2,7 +2,7 @@
 import {memo,useCallback,useEffect,useRef,useState,useSyncExternalStore,useTransition,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import Image from "next/image";
 import dynamic from "next/dynamic";
-import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronUp,FileSearch,FileText,Globe2,Menu,PenLine,RefreshCw,Save,Search,Settings2,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,VenetianMask,AppWindow} from "lucide-react";
+import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronUp,FileSearch,FileText,Globe2,Menu,PenLine,RefreshCw,Save,Search,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,VenetianMask,AppWindow} from "lucide-react";
 import LiveVoice from "@/components/live-voice";
 import TutorWorkspaceSidebar from "@/components/tutor-workspace-sidebar";
 import TutorSettingsDialog from "@/components/tutor-settings-dialog";
