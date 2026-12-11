@@ -60,7 +60,7 @@ export async function POST(request:Request){
   const otherTokens=safeCount(body.otherTokens),totalTokens=safeCount(body.totalTokens);
   const cachedInputTokens=safeCount(body.cachedInputTokens);
   if(inputTokens===null&&outputTokens===null&&otherTokens===null&&totalTokens===null&&cachedInputTokens===null)return NextResponse.json({error:"No provider usage counts were supplied."},{status:400});
-  const exactTotal=totalTokens??((inputTokens!==null||outputTokens!==null||otherTokens!==null)?(inputTokens??0)+(outputTokens??0)+(otherTokens??0):null);
+  const exactTotal=totalTokens??(inputTokens!==null&&outputTokens!==null?inputTokens+outputTokens+(otherTokens??0):null);
   const status=inputTokens!==null&&outputTokens!==null&&exactTotal!==null?"reported":"partial";
   const ownerId=await getTutorBrowserScope();
   await recordTutorUsageEvent({
