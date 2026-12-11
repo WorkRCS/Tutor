@@ -175,7 +175,7 @@ function mergeOps(old:Operation[],next:Operation[]){const map=new Map(old.map(it
 function virtualChanges(files:WorkspaceFile[],ops:Operation[]){const map=new Map(files.map(file=>[file.path,file]));for(const op of ops){if(op.type==="delete")map.delete(op.path);if(op.type==="write")map.set(op.path,{path:op.path,content:op.content,size:new Blob([op.content]).size});}return [...map.values()].sort((a,b)=>a.path.localeCompare(b.path));}
 function sizeText(size:number){return size<1024?size+" B":size<1048576?(size/1024).toFixed(1)+" KB":(size/1048576).toFixed(1)+" MB";}
 
-export default function CodeWorkspace({onExit,theme,onToggleTheme,onChangeTheme}:Props){
+export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
  const root=useRef<DirectoryLike|null>(null),recorder=useRef<MediaRecorder|null>(null),media=useRef<MediaStream|null>(null),chunks=useRef<Blob[]>([]),uploadRef=useRef<HTMLInputElement>(null),taskInputRef=useRef<HTMLTextAreaElement>(null),previewFrame=useRef<HTMLIFrameElement|null>(null),speechRecognition=useRef<SpeechRecognitionLike|null>(null),dictationBase=useRef("");
  const [folder,setFolder]=useState(""),[files,setFiles]=useState<WorkspaceFile[]>([]),[activePath,setActivePath]=useState(""),[editor,setEditor]=useState(""),[ops,setOps]=useState<Operation[]>([]),[openTabs,setOpenTabs]=useState<string[]>([]),[editingFile,setEditingFile]=useState(false),[autoSave,setAutoSave]=useState(false),[dirtyPaths,setDirtyPaths]=useState<Set<string>>(()=>new Set()),[fileSaving,setFileSaving]=useState(false),[folderPermissionRequired,setFolderPermissionRequired]=useState(false);
  const [filter,setFilter]=useState(""),[task,setTask]=useState(""),[effort,setEffort]=useState<"low"|"medium"|"high">("medium");
@@ -806,17 +806,12 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onChangeTheme}
    onSettings={()=>setSettingsOpen(true)}
   />
   <div className="code-workspace-content flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-  <header className="code-topbar flex h-14 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-5">
+  <header className="code-topbar code-topbar-task flex h-12 shrink-0 items-center gap-3 border-b px-3 sm:px-5">
    {!sidebarOpen&&<button type="button" onClick={()=>setSidebarOpen(true)} className="code-mobile-sidebar-trigger lg:hidden" aria-label="Open sidebar" title="Open sidebar"><PanelLeftOpen size={17}/></button>}
-   <div className="code-topbar-actions">
-    <button type="button" onClick={onLocationClick} disabled={scanning} className="code-location-button" title={folderPermissionRequired?"Restore access to your remembered project folder.":"Project folder and current file, shown relative to the folder you selected. Browsers do not expose the drive letter or absolute device path. Click to choose another folder."} aria-label={folder?"Project folder: "+folder+(activePath?". Selected file: "+activePath:"")+". Click to change folder.":"Choose a device folder"}>
-     <FolderGlyph open={Boolean(folder)}/>
-     <span className="code-location-copy"><span className="code-location-label">{folderPermissionRequired?"Access needed":activePath?"Project folder · Selected file":"Project folder"}</span><span className="code-location-path">{folder?[folder,activePath].filter(Boolean).join(" / "):"Choose a device folder"}</span></span>
-     <ChevronDown size={14}/>
-    </button>
-    <button type="button" onClick={()=>{const next=!previewPaneOpen;setPreviewPaneOpen(next);if(next){setRightTab("browser");setMobileTab("editor");}else setMobileTab("agent");}} className="code-preview-trigger" title={previewPaneOpen?"Hide the right-side workspace":"Open the right-side workspace"} aria-label={previewPaneOpen?"Hide right-side view":"Open right-side view"} aria-pressed={previewPaneOpen}><Eye size={15}/><span>View</span></button>
-    <button type="button" onClick={onToggleTheme} className="code-theme-toggle" title={theme==="dark"?"Switch to light appearance":"Switch to dark appearance"} aria-label="Toggle appearance" aria-pressed={theme==="dark"}>{theme==="dark"?<Sun size={16}/>:<Moon size={16}/>}</button>
-   </div>
+   {activeTaskId&&<div className="code-task-identity min-w-0 flex-1">
+    <span className="code-task-identity-title">{activeTaskTitle||"Coding task"}</span>
+    <span className="code-task-identity-id" title={activeTaskId}>#{activeTaskId.slice(0,8)}</span>
+   </div>}
   </header>
   {previewPaneOpen&&<div className="code-mobile-tabs flex shrink-0 items-center gap-1 border-b px-2 py-1.5 lg:hidden">{(["files","editor","agent"] as const).map(item=><button key={item} onClick={()=>setMobileTab(item)} aria-pressed={mobileTab===item} className="code-mobile-tab">{item==="files"?"Files":item==="editor"?"Editor":"Agent"}</button>)}</div>}
   <div ref={layoutRef} data-preview-open={previewPaneOpen} className="code-layout grid min-h-0 flex-1" style={{"--code-layout-columns":`${agentWidth}px 6px ${explorerWidth}px 6px minmax(300px,1fr)`,"--code-agent-width":`${agentWidth}px`,"--code-explorer-width":`${explorerWidth}px`} as CSSProperties}>
@@ -871,7 +866,6 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onChangeTheme}
     </div>
 </section>
    <aside className={"code-agent-panel min-h-0 flex-col border-l "+(mobileTab==="agent"?"flex":"hidden lg:flex")}>
-    <div className="code-panel-heading flex h-11 shrink-0 items-center justify-between border-b px-3"><span className="flex items-center gap-2 text-xs font-semibold"><Sparkles size={14} className="text-violet-300"/>Agent</span><div className="flex items-center gap-1"><button onClick={()=>setMessages([])} disabled={busy} className="code-small-icon" title="Clear agent chat"><RefreshCw size={13}/></button></div></div>
         <div className="code-agent-feed min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
      
      {!messages.length&&<div className="code-agent-welcome"><div className="mb-3 flex h-10 w-10 items-center justify-center rounded-2xl bg-violet-400/10 text-violet-200"><BrainCircuit size={20}/></div><h2 className="text-base font-semibold">What should we build?</h2><p className="mt-2 text-xs leading-5 text-[var(--code-muted)]">Tutor X can inspect your selected project, plan work, create and edit files, and stage deletions. Review changes, preview every supported file, and verify your work before applying it to your folder.</p><div className="mt-4 space-y-2">{["Inspect this project and explain its architecture.","Find and fix a bug in this codebase.","Build a responsive settings page with accessible controls."].map(example=><button key={example} onClick={()=>setTask(example)} className="code-prompt-suggestion">{example}</button>)}</div></div>}
@@ -889,12 +883,14 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onChangeTheme}
       <textarea ref={taskInputRef} value={task} onChange={event=>setTask(event.target.value)} onKeyDown={event=>{if(event.key==="Enter"&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();void send();}}} placeholder={folder?"Ask Tutor X to inspect, build, or change this project…":"Choose a project folder to get started…"} aria-label="Coding task prompt" rows={1} className="code-task-input"/>
       <div className="code-composer-toolbar">
        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-        <input ref={uploadRef} type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf,audio/*,.docx,.txt,.md,.csv,.json" className="hidden" onChange={e=>{addAttachments(e.target.files);e.target.value="";}}/>
-        <button type="button" onClick={()=>uploadRef.current?.click()} disabled={busy} className="code-composer-tool" title="Attach photos and documents" aria-label="Attach files"><Paperclip size={15}/></button>
+        <input ref={uploadRef} type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf,audio/*,video/*,.docx,.txt,.md,.csv,.json" className="hidden" onChange={e=>{addAttachments(e.target.files);e.target.value="";}}/>
+        <button type="button" onClick={onLocationClick} disabled={scanning} className="code-composer-tool" title={folderPermissionRequired?"Restore project folder access":"Choose project folder"} aria-label={folderPermissionRequired?"Restore project folder access":"Choose project folder"}><FolderOpen size={15}/></button>
+        <button type="button" onClick={()=>uploadRef.current?.click()} disabled={busy} className="code-composer-tool" title="Attach photos, documents and media" aria-label="Attach files"><Paperclip size={15}/></button>
         <button type="button" onClick={()=>void voiceInput()} disabled={transcribing||busy} className={"code-composer-tool "+(recording?"is-recording":"")} title={recording?"Stop voice input":"Voice input"} aria-label={recording?"Stop voice input":"Voice input"}>{recording?<MicOff size={15}/>:transcribing?<LoaderCircle size={14} className="animate-spin"/>:<Mic size={15}/>}</button>
         <label className="code-composer-effort" title="Reasoning effort"><SlidersHorizontal size={14}/><span>Effort</span><select value={effort} onChange={event=>setEffort(event.target.value as "low"|"medium"|"high")} aria-label="Reasoning effort"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
         <label className="code-composer-effort" title="Project permissions: Full applies file deletions after verification inside the selected folder; Restricted auto-saves writes but stages deletions; Ask waits for your Apply action."><ShieldCheck size={14}/><span>Access</span><select value={permissionMode} onChange={event=>setPermissionMode(event.target.value as "full"|"restricted"|"ask")} aria-label="Project access mode"><option value="restricted">Restricted</option><option value="full">Full</option><option value="ask">Ask</option></select></label>
        </div>
+       <button type="button" onClick={()=>{const next=!previewPaneOpen;setPreviewPaneOpen(next);if(next){setRightTab("browser");setMobileTab("editor");}else setMobileTab("agent");}} className="code-view-toggle" title={previewPaneOpen?"Hide workspace preview":"Open workspace preview"} aria-label={previewPaneOpen?"Hide workspace preview":"Open workspace preview"} aria-pressed={previewPaneOpen}><Eye size={17}/></button>
        <button disabled={!task.trim()||busy||!folder||folderPermissionRequired} onClick={()=>void send()} className="code-send-button" aria-label="Send coding task">{busy?<LoaderCircle size={16} className="animate-spin"/>:<ArrowUp size={17}/>}</button>
       </div>
      </div>
