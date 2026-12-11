@@ -3389,3 +3389,8 @@ html[data-theme="light"] .live-voice-surface[data-live-activity="assistant-speak
   .live-voice-surface[data-live-activity="user-speaking"]::after,
   .live-voice-surface[data-live-activity="assistant-speaking"]::after{opacity:.85}
 }
+
+/* Keep the animated spectrum outline visible in the light theme too. */
+html[data-theme="light"] .live-voice-surface::after{opacity:.38}
+html[data-theme="light"] .live-voice-surface[data-live-activity="user-speaking"]::after{opacity:.9;animation-duration:7s;animation-direction:normal}
+html[data-theme="light"] .live-voice-surface[data-live-activity="assistant-speaking"]::after{opacity:.95;animation-duration:8s;animation-direction:reverse}
