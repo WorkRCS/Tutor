@@ -6,6 +6,7 @@ import type {StructuredTool} from "@langchain/core/tools";
 import type {RunnableConfig} from "@langchain/core/runnables";
 import type {TutorModelCandidate} from "@/lib/core/ai-engine";
 import {readModelTokenUsage,type ModelTokenUsage} from "@/lib/core/token-usage";
+import {TUTOR_IDENTITY_POLICY} from "@/lib/core/identity";
 
 
 function modelSafeContent(content:unknown):string{
@@ -122,7 +123,11 @@ export function createTutorAgent(
         const runnable=tools.length?groqModel.bindTools?.(tools,toolOptions):candidate.model;
         if(!runnable)throw new Error(candidate.provider+" model "+candidate.modelId+" cannot attach the requested Tutor tools.");
         attemptStarted=true;
-        for await(const chunk of await runnable.stream(sanitizeModelHistory(state.messages),{signal:config.signal})){
+        const modelMessages=sanitizeModelHistory(state.messages,candidate.provider==="Gemini");
+        const systemIndex=modelMessages.findIndex(message=>message instanceof SystemMessage);
+        if(systemIndex<0)modelMessages.unshift(new SystemMessage(TUTOR_IDENTITY_POLICY));
+        else modelMessages[systemIndex]=new SystemMessage(modelSafeContent(modelMessages[systemIndex].content)+"\\n\\n"+TUTOR_IDENTITY_POLICY);
+        for await(const chunk of await runnable.stream(modelMessages,{signal:config.signal})){
           aggregate=aggregate?aggregate.concat(chunk):chunk;
           const delta=textDelta(chunk.content);
           if(delta){emittedVisibleText=true;emitToken(delta);}
