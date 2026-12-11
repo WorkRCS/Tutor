@@ -2916,6 +2916,8 @@ html[data-theme="light"] .tutor-usage-tooltip-section,html[data-theme="light"] .
 
 /* Match Tutor's persistent navigation rail and keep Tutor X chat at the far right. */
 .code-workspace .code-topbar{background:var(--ui-panel)!important;border-color:var(--ui-border)!important}
+.code-workspace .code-theme-toggle{background:var(--ui-panel)!important;border-color:var(--ui-border)!important}
+.code-workspace .code-theme-toggle:hover{background:var(--ui-panel-soft)!important}
 .code-workspace .workspace-sidebar{background:var(--ui-panel)!important;border-color:var(--ui-border)!important;color:var(--ui-text)!important}
 .code-workspace[data-theme="light"] .workspace-sidebar{background:var(--ui-panel)!important;border-color:var(--ui-border)!important;color:var(--ui-text)!important}
 html[data-theme="light"] .tutor-usage-details{background:rgba(255,255,255,.92);border-color:rgba(43,62,88,.14);color:#26354a}
