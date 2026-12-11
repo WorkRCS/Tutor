@@ -377,3 +377,33 @@ export async function getTutorUsageTotals(ownerId:string,dayStart:Date,weekStart
   }
   return {daily,weekly};
 }
+
+export type TutorUsageModelRoute={
+  source:TutorUsageRecord["source"];
+  provider:TutorUsageRecord["provider"];
+  latestModel:string;
+  latestAt:Date;
+  models:string[];
+  attempts:number;
+};
+
+/** Return only provider/model values actually recorded for this browser in the selected period. */
+export async function getTutorUsageModelSummary(ownerId:string,weekStart:Date):Promise<TutorUsageModelRoute[]>{
+  const collection=await tutorUsageCollection();
+  const rows=await collection.aggregate<TutorUsageModelRoute>([
+    {$match:{ownerId,occurredAt:{$gte:weekStart}}},
+    {$sort:{occurredAt:-1}},
+    {$group:{
+      _id:{source:"$source",provider:"$provider"},
+      source:{$first:"$source"},
+      provider:{$first:"$provider"},
+      latestModel:{$first:"$model"},
+      latestAt:{$first:"$occurredAt"},
+      models:{$addToSet:"$model"},
+      attempts:{$sum:1}
+    }},
+    {$project:{_id:0,source:1,provider:1,latestModel:1,latestAt:1,models:1,attempts:1}},
+    {$sort:{source:1,provider:1}}
+  ]).toArray();
+  return rows.map(row=>({...row,models:[...row.models].sort()}));
+}
