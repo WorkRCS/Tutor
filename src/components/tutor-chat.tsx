@@ -283,8 +283,6 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     queueMicrotask(()=>{
       if(!active)return;
       try{
-        setCompactMode(localStorage.getItem("tutor:compact")==="true");
-        setReduceMotion(localStorage.getItem("tutor:reduce-motion")==="true");
         const savedTheme=localStorage.getItem("tutor:theme");
         if(savedTheme==="system"||savedTheme==="light"||savedTheme==="dark")setTheme(savedTheme);
       }catch{}
