@@ -168,6 +168,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
  const [sidebarOpen,setSidebarOpen]=useState(false),[settingsOpen,setSettingsOpen]=useState(false),[previewPaneOpen,setPreviewPaneOpen]=useState(false);
  const [,startHistoryTransition]=useTransition();
  const historyRequestIdRef=useRef(0),historyAbortRef=useRef<AbortController|null>(null);
+ useEffect(()=>()=>{historyRequestIdRef.current+=1;historyAbortRef.current?.abort();},[]);
   const permissionMode=useSyncExternalStore(subscribePermissionMode,getPermissionModeSnapshot,()=>"restricted");
   const setPermissionMode=useCallback((value:PermissionMode)=>{
    try{localStorage.setItem("tutorx:permission-mode",value);}catch{}
