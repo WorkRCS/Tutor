@@ -44,10 +44,11 @@ export async function POST(request:Request){
     let lastError:unknown;
     for(const model of candidates){
       let usageRecorded=false;
+      const usageEventId=crypto.randomUUID();
       const recordAttempt=async(durationSeconds:number|null)=>{
         if(usageRecorded)return true;
         try{
-          await recordTutorUsageEvent({ownerId:usageOwnerId,source:"transcription",provider:"Groq",model,status:"unreported",inputTokens:null,outputTokens:null,otherTokens:null,totalTokens:null,cachedInputTokens:null,billableUnits:null,billableUnit:null,durationSeconds});
+          await recordTutorUsageEvent({id:usageEventId,ownerId:usageOwnerId,source:"transcription",provider:"Groq",model,status:"unreported",inputTokens:null,outputTokens:null,otherTokens:null,totalTokens:null,cachedInputTokens:null,billableUnits:null,billableUnit:null,durationSeconds});
           usageRecorded=true;return true;
         }catch(error){logTutorError(diagnosticId,"record transcription provider usage",error);return false;}
       };
