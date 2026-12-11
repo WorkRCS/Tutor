@@ -502,9 +502,9 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,thinkingEnable
    try{
     const workspace=await syncRunnerWorkspace(snapshot),sessionId=workspace.sessionId;
     setRunnerNotice("Installing dependencies in local sandbox"+(workspace.projectRoot?" · "+workspace.projectRoot:"")+"…");
-    const install=await localRunnerRequest("/install",{sessionId});
+    const install=await localRunnerRequest("/install",{sessionId,permissionMode});
     const installOutput=String(install.output??"");
-    setRunnerLogs(current=>[...current,"$ npm install --ignore-scripts",installOutput||"Dependency install finished."]);
+    setRunnerLogs(current=>[...current,"$ npm install · "+(permissionMode==="full"?"Full lifecycle scripts":"Restricted · --ignore-scripts"),installOutput||"Dependency install finished."]);
     if(install.ok!==true){setRunnerNotice("Dependency installation failed. See terminal output.");return [{script:"install",ok:false,exitCode:Number(install.exitCode??1),output:installOutput}];}
     if(install.skipped===true){setRunnerNotice(String(install.output??"No package.json was found."));return [];}
     const preferred=["typecheck","type-check","check","lint","test","test:unit","test:integration","test:e2e","build","validate"];
@@ -543,7 +543,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,thinkingEnable
      sessionId=workspace.sessionId;
      if(!workspace.hasPackageJson)throw new Error("No package.json found in this folder. Select the project directory containing the app package.json to start Browser preview.");
      setRunnerNotice("Installing dependencies in local sandbox"+(workspace.projectRoot?" · "+workspace.projectRoot:"")+"…");
-     const install=await localRunnerRequest("/install",{sessionId});
+     const install=await localRunnerRequest("/install",{sessionId,permissionMode});
      setRunnerLogs(current=>[...current,String(install.output??"")]);
      if(install.ok!==true)throw new Error("Dependency installation failed. See Terminal tab.");
     }
