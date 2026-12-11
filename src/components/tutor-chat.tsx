@@ -76,23 +76,26 @@ const WorkFeed=memo(function WorkFeed({activity,steps,open,onToggle,compact=fals
   const current=activity??steps.at(-1)??null;
   if(!current)return null;
   const completed=steps.filter(step=>step.status==="complete").length;
-  const hasError=steps.some(step=>step.status==="error")||current.status==="error";
-  const isComplete=current.status==="complete"&&!hasError;
+  const failed=steps.filter(step=>step.status==="error").length;
+  const active=steps.filter(step=>step.status==="active").length;
+  const hasError=failed>0||current.status==="error";
+  const isComplete=steps.length>0&&completed===steps.length&&!hasError&&current.status==="complete";
   const progress=steps.length?Math.round(completed/steps.length*100):0;
   const stateLabel=hasError?"Needs attention":isComplete?"Complete":"Working";
-  if(compact)return <div className="tutor-workfeed-compact my-2 flex items-center gap-2 text-[11px] text-neutral-500" role="status" aria-live="polite"><span className={"tutor-workfeed-indicator "+(hasError?"is-error":isComplete?"is-complete":"")}>{hasError?<X size={11}/>:isComplete?<Check size={11}/>:<LoaderCircle size={11} className="animate-spin"/>}</span><span className="min-w-0 truncate">{current.label||"Writing response"}</span></div>;
+  if(compact)return <div className="tutor-workfeed-compact my-2 flex items-center gap-2 text-[11px] text-neutral-500" role="status" aria-live="polite"><span className={"tutor-workfeed-indicator "+(hasError?"is-error":isComplete?"is-complete":"")}>{hasError?<X size={11}/>:isComplete?<Check size={11}/>:<LoaderCircle size={11} className="animate-spin"/>}</span><span className="min-w-0 truncate">{current.label||"Writing response"}</span><span className={"tutor-workfeed-compact-state "+(hasError?"is-error":isComplete?"is-complete":"")}>{stateLabel}</span></div>;
   return <div className={"tutor-workflow my-2 w-full max-w-lg overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.025] "+(hasError?"has-error":isComplete?"is-complete":"")} role="status" aria-live="polite" data-state={hasError?"error":isComplete?"complete":"active"}>
     <button onClick={onToggle} className="tutor-workfeed-header flex w-full items-center gap-3 px-3 py-3 text-left" aria-expanded={open}>
       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-300/10"><ActivityGlyph kind={current.kind} complete={isComplete}/></span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-xs font-medium text-neutral-200">{current.label||"Working on your request"}</span>
         <span className="mt-0.5 block truncate text-[10px] text-neutral-500">{current.detail||"Working through the task"}</span>
+        <span className="tutor-workfeed-summary">{completed} done · {active} active · {failed} failed</span>
       </span>
       <span className={"tutor-workfeed-state "+(hasError?"is-error":isComplete?"is-complete":"")}>{stateLabel}</span>
-      <span className="shrink-0 text-[10px] tabular-nums text-neutral-500">{completed}/{steps.length}</span>
+      <span className="tutor-workfeed-percent tabular-nums">{progress}%</span>
       {open?<ChevronUp size={14} className="shrink-0 text-neutral-500"/>:<ChevronDown size={14} className="shrink-0 text-neutral-500"/>}
     </button>
-    <div className="tutor-workfeed-progress" role="progressbar" aria-label="Task progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><span style={{width:progress+"%"}}/></div>
+    <div className="tutor-workfeed-progress" role="progressbar" aria-label="Completed task steps" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><span style={{width:progress+"%"}}/></div>
     {open&&<ol className="space-y-0 border-t border-white/[0.07] px-3 py-2.5">
       {steps.map((step,index)=><li key={step.id??step.label+"-"+index} className={"tutor-workfeed-step flex min-w-0 items-start gap-3 py-2 "+(step.status==="active"?"is-active":step.status==="error"?"is-error":"")}>
         <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-white/[0.045]">{step.status==="complete"?<ActivityGlyph kind={step.kind} complete/>:step.status==="error"?<X size={14} className="text-rose-400"/>:<ActivityGlyph kind={step.kind}/>}</span>
@@ -100,7 +103,7 @@ const WorkFeed=memo(function WorkFeed({activity,steps,open,onToggle,compact=fals
           <span className={"block text-xs "+(step.status==="active"?"font-medium text-neutral-200":"text-neutral-500")}>{step.label}</span>
           {step.detail&&<span className="mt-0.5 block break-words text-[10px] leading-4 text-neutral-500">{step.detail}</span>}
         </span>
-        {step.status==="active"&&<LoaderCircle size={13} className="mt-1 shrink-0 animate-spin text-sky-300"/>}
+        <span className={"tutor-workfeed-step-status "+(step.status==="complete"?"is-complete":step.status==="error"?"is-error":"is-active")}>{step.status==="complete"?"Done":step.status==="error"?"Failed":"In progress"}</span>
       </li>)}
     </ol>}
   </div>;
@@ -162,7 +165,8 @@ const MessageItem=memo(function MessageItem({
 }:MessageItemProps){
   return <article className={"tutor-message group "+(item.role==="user"?"tutor-message-user flex justify-end":"tutor-message-assistant flex justify-start")}>
     <div className={"min-w-0 "+(item.role==="user"?"flex max-w-[88%] flex-col items-end sm:max-w-[82%]":"w-full max-w-full")}>
-      {item.role==="assistant"?<div id={"message-export-"+item.id} className="tutor-export-surface">
+      {item.role==="assistant"?<div id={"message-export-"+item.id} className="tutor-export-surface tutor-assistant-card">
+        <div className="tutor-assistant-heading"><span className="tutor-assistant-mark"><Sparkles size={14}/></span><span className="tutor-assistant-heading-name">Tutor</span><span className="tutor-assistant-heading-tag">{item.pending?"Preparing response":"AI response"}</span></div>
         {item.pending&&imageGenerating&&<div className="tutor-image-skeleton my-4 overflow-hidden rounded-2xl border border-white/10" style={{aspectRatio:imageAspect}} role="status" aria-label="Creating your image"><div className="tutor-image-skeleton-shimmer absolute inset-0"/><span className="absolute right-3 top-3 rounded-lg border border-white/15 bg-black/50 px-2 py-1 text-xs font-semibold tabular-nums text-white">{imageProgress}%</span><div className="tutor-image-skeleton-meta absolute inset-x-0 bottom-0 flex flex-col gap-3 px-3 pb-3 pt-10 text-xs text-neutral-200"><span className="inline-flex items-center gap-2"><LoaderCircle size={14} className="animate-spin"/> {activity?.label||"Creating your image…"}</span><span className="block h-1.5 overflow-hidden rounded-full bg-white/15"><span className="block h-full rounded-full bg-sky-300 transition-[width] duration-300" style={{width:imageProgress+"%"}}/></span></div></div>}
         {item.pending&&!imageGenerating&&<WorkFeed activity={activity} steps={activitySteps} open={activityOpen} onToggle={onToggleActivity} compact={!!item.content}/>}
         {item.content&&<div className={"tutor-assistant-response message-content text-sm leading-7 "+(item.pending?"is-streaming":"")}><TutorMarkdown content={item.content} isStreaming={!!item.pending}/></div>}
