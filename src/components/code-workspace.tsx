@@ -447,7 +447,7 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
   root.current=null;setFolder("");setFolderPermissionRequired(false);setFiles([]);setOps([]);setActivePath("");setEditor("");setOpenTabs([]);setAttachments([]);setDirtyPaths(new Set());setEditingFile(false);
   setMessages([]);changeSteps([]);setSources([]);setTask("");setActiveTaskId("");setActiveTaskTitle("");setTestResults([]);setPreviewUrl("");setRunnerSession("");setRunnerLogs([]);setRunnerNotice("");
   setNotice("New task started. Select a project folder to begin; previous folders remain linked to their saved task history.");
-  setSideTab("files");setRightTab("browser");setMobileTab("agent");setPreviewPaneOpen(false);
+  setSideTab("files");setWorkspaceView("code");setMobileTab("agent");setPreviewPaneOpen(false);
  };
  useEffect(()=>{
    let active=true;
