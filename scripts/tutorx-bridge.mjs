@@ -39,10 +39,12 @@ async function createWorkspace(files,requestedProjectRoot=""){
    const depth=a.split("/").length-b.split("/").length;
    return depth||a.localeCompare(b);
   });
+  const htmlEntries=[...written].filter(file=>file.split("/").at(-1)?.toLowerCase()==="index.html").sort((a,b)=>a.split("/").length-b.split("/").length||a.localeCompare(b));
   const requested=String(requestedProjectRoot??"").replaceAll("\\","/").replace(/^\/+|\/+$/g,"");
   const requestedManifest=requested?requested+"/package.json":"package.json";
   const manifestPath=written.has(requestedManifest)?requestedManifest:(packageFiles[0]??"");
-  const projectRoot=manifestPath?(path.posix.dirname(manifestPath)==="."?"":path.posix.dirname(manifestPath)):"";
+  const htmlEntry=htmlEntries[0]??"";
+  const projectRoot=manifestPath?(path.posix.dirname(manifestPath)==="."?"":path.posix.dirname(manifestPath)):(htmlEntry&&path.posix.dirname(htmlEntry)!=="."?path.posix.dirname(htmlEntry):"");
   let manifest=null,manifestError="";
   if(manifestPath){
    try{
@@ -53,7 +55,7 @@ async function createWorkspace(files,requestedProjectRoot=""){
     manifest=null;
    }
   }
-  const session={id:randomUUID(),root,files:count,total,projectRoot,manifestPath,manifest,manifestError,devProcess:null,devPort:null,previewStarted:false,logs:[]};
+  const session={id:randomUUID(),root,files:count,total,projectRoot,manifestPath,manifest,manifestError,devProcess:null,staticServer:null,devPort:null,previewStarted:false,logs:[]};
   sessions.set(session.id,session);
   return session;
  }catch(error){
@@ -63,6 +65,51 @@ async function createWorkspace(files,requestedProjectRoot=""){
 }
 
 async function freePort(start){for(let p=start;p<start+30;p++){const ok=await new Promise(resolve=>{const server=createServer();server.once("error",()=>resolve(false));server.listen(p,HOST,()=>server.close(()=>resolve(true)));});if(ok)return p;}throw new Error("No free preview port available.");}
+const STATIC_MIME={
+ ".html":"text/html; charset=utf-8",".htm":"text/html; charset=utf-8",".css":"text/css; charset=utf-8",
+ ".js":"text/javascript; charset=utf-8",".mjs":"text/javascript; charset=utf-8",".json":"application/json; charset=utf-8",
+ ".svg":"image/svg+xml",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".gif":"image/gif",".webp":"image/webp",".ico":"image/x-icon",
+ ".pdf":"application/pdf",".txt":"text/plain; charset=utf-8",".xml":"application/xml; charset=utf-8",
+ ".woff":"font/woff",".woff2":"font/woff2",".ttf":"font/ttf",".otf":"font/otf",
+ ".mp3":"audio/mpeg",".wav":"audio/wav",".m4a":"audio/mp4",".mp4":"video/mp4",".webm":"video/webm",".wasm":"application/wasm"
+};
+async function createStaticPreview(session){
+ const root=path.resolve(session.root,session.projectRoot||"");
+ const indexFile=path.join(root,"index.html");
+ try{const info=await stat(indexFile);if(!info.isFile())throw new Error("not a file");}
+ catch{throw new Error("No package.json or index.html was found. Select a web app folder with a package.json or static index.html entry point.");}
+ const port=await freePort(43181);
+ const server=createServer(async(req,res)=>{
+  if(req.method!=="GET"&&req.method!=="HEAD"){res.writeHead(405,{"Allow":"GET, HEAD"});res.end();return;}
+  try{
+   let pathname;
+   try{pathname=decodeURIComponent(new URL(req.url??"/","http://localhost").pathname);}
+   catch{res.writeHead(400);res.end("Invalid URL path.");return;}
+   const relative=pathname.replace(/^\\/+|\\/+$/g,"")||"index.html";
+   const safe=safePath(relative);
+   if(!safe){res.writeHead(403);res.end("Path is not available.");return;}
+   let target=path.resolve(root,safe);
+   if(target!==root&&!target.startsWith(root+path.sep)){res.writeHead(403);res.end("Path is not available.");return;}
+   let info;
+   try{info=await stat(target);}
+   catch{
+    if(!path.extname(relative)){target=indexFile;info=await stat(target);}
+    else{res.writeHead(404);res.end("File not found.");return;}
+   }
+   if(info.isDirectory()){target=path.join(target,"index.html");info=await stat(target);}
+   if(!info.isFile()){res.writeHead(404);res.end("File not found.");return;}
+   const bytes=await readFile(target);
+   const type=STATIC_MIME[path.extname(target).toLowerCase()]??"application/octet-stream";
+   res.writeHead(200,{"Content-Type":type,"Content-Length":String(bytes.length),"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});
+   if(req.method==="HEAD")res.end();else res.end(bytes);
+  }catch(error){
+   if(!res.headersSent)res.writeHead(500,{"Content-Type":"text/plain; charset=utf-8"});
+   res.end(error instanceof Error?error.message:"Static preview failed.");
+  }
+ });
+ await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(port,HOST,resolve);});
+ return {server,port};
+}
 const clientFunction=function(allowed){const parentOrigin=(()=>{try{return new URL(document.referrer).origin}catch{return ""}})();if(!allowed.includes(parentOrigin)||window.parent===window)return;const emit=(type,detail)=>window.parent.postMessage({source:"tutorx-local-preview",type,detail,at:new Date().toISOString()},"*");const safe=v=>String(v??"").slice(0,600);const valueFor=el=>{const type=(el.type||"").toLowerCase();const hint=[el.name,el.id,el.placeholder,el.getAttribute("aria-label"),el.labels?.[0]?.innerText].join(" ").toLowerCase();if(["password","file","hidden","submit","button","reset"].includes(type))return null;if(type==="email"||/email|e-mail/.test(hint))return "tutorx.test@example.com";if(type==="tel"||/phone|mobile|tel/.test(hint))return "+15555550123";if(type==="url"||/website|url/.test(hint))return "https://example.com";if(type==="number"||/age|amount|price|count|quantity/.test(hint))return el.min||"2";if(type==="date")return new Date().toISOString().slice(0,10);if(type==="time")return "10:30";if(/first.?name|given.?name/.test(hint))return "Alex";if(/last.?name|family.?name|surname/.test(hint))return "Morgan";if(/name/.test(hint))return "Alex Morgan";if(/address/.test(hint))return "123 Example Street";if(/city/.test(hint))return "Sample City";if(/zip|postal/.test(hint))return "10001";if(/message|comment|description|bio/.test(hint))return "Automated Tutor X preview test.";return "Tutor X test";};const fill=()=>{let filled=0,skipped=0;const fields=[...document.querySelectorAll("input,textarea,select")].filter(el=>!el.disabled&&!el.readOnly&&el.getAttribute("aria-hidden")!=="true");const groups=new Set();for(const el of fields){const type=(el.type||"").toLowerCase();if(type==="radio"){if(groups.has(el.name))continue;groups.add(el.name);const choice=fields.find(v=>v.type==="radio"&&v.name===el.name&&!v.disabled);if(choice){choice.checked=true;choice.dispatchEvent(new Event("input",{bubbles:true}));choice.dispatchEvent(new Event("change",{bubbles:true}));filled++;}continue;}if(type==="checkbox"){el.checked=true;el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));filled++;continue;}if(el.tagName==="SELECT"){const choice=[...el.options].find(v=>!v.disabled&&v.value!=="");if(choice){el.value=choice.value;el.dispatchEvent(new Event("change",{bubbles:true}));filled++;}else skipped++;continue;}if(el.value){skipped++;continue;}const value=valueFor(el);if(value===null){skipped++;continue;}el.focus();const setter=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),"value")?.set;if(setter)setter.call(el,value);else el.value=value;el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));el.dispatchEvent(new Event("blur",{bubbles:true}));filled++;}emit("autofill-result",{filled,skipped,total:fields.length,message:"Synthetic test values filled. Password and file fields were skipped; forms were not submitted."});};window.addEventListener("message",event=>{if(event.source!==window.parent||event.origin!==parentOrigin||!event.data||event.data.source!=="tutorx-parent")return;if(event.data.type==="autofill")fill();if(event.data.type==="ping")emit("preview-ready",{title:document.title,url:location.href});});window.addEventListener("error",event=>emit("browser-error",{message:safe(event.message),file:safe(event.filename),line:event.lineno||0}));window.addEventListener("unhandledrejection",event=>emit("browser-error",{message:safe(event.reason?.message||event.reason)}));const oldError=console.error.bind(console);console.error=(...args)=>{emit("console-error",{message:safe(args.map(v=>typeof v==="string"?v:v?.message||JSON.stringify(v)).join(" "))});oldError(...args);};const oldFetch=window.fetch.bind(window);window.fetch=(...args)=>oldFetch(...args).then(response=>{if(!response.ok)emit("http-error",{status:response.status,url:safe(response.url)});return response;}).catch(error=>{emit("browser-error",{message:safe(error.message)});throw error;});document.addEventListener("submit",event=>emit("form-submit",{form:safe(event.target?.getAttribute("name")||event.target?.id||"form"),action:safe(event.target?.action||location.href)}),true);emit("preview-ready",{title:document.title,url:location.href});};
 const clientScript="("+clientFunction.toString()+")("+JSON.stringify([...allowedOrigins])+");";
 const previewProxy=createServer((incoming,outgoing)=>{const s=[...sessions.values()].find(v=>v.previewStarted);if(incoming.url==="/__tutorx_client.js"){outgoing.writeHead(200,{"Content-Type":"application/javascript; charset=utf-8","Cache-Control":"no-store"});outgoing.end(clientScript);return;}if(!s?.devPort){outgoing.writeHead(503,{"Content-Type":"text/plain"});outgoing.end("Start the Tutor X preview first.");return;}const headers={...incoming.headers,host:HOST+":"+s.devPort};delete headers["accept-encoding"];const upstream=httpRequest({hostname:HOST,port:s.devPort,path:incoming.url,method:incoming.method,headers},response=>{const chunks=[];response.on("data",v=>chunks.push(v));response.on("end",()=>{let data=Buffer.concat(chunks);const h={...response.headers};delete h["content-length"];delete h["content-encoding"];if(String(response.headers["content-type"]??"").includes("text/html")){data=Buffer.from(data.toString("utf8").replace(/<\/body>/i,'<script src="/__tutorx_client.js"></script></body>'));h["content-length"]=String(data.length);}outgoing.writeHead(response.statusCode??502,h);outgoing.end(data);});});upstream.on("error",error=>{if(!outgoing.headersSent)outgoing.writeHead(502);outgoing.end("Preview proxy error: "+error.message);});incoming.pipe(upstream);});
@@ -72,7 +119,7 @@ const server=createServer(async(req,res)=>{if(req.method==="OPTIONS"){if(!cors(r
 if(req.method==="GET"&&req.url==="/health"){send(res,200,{ok:true,service:"Tutor X local runner",version:1,host:HOST,port:PORT,previewPort:PREVIEW_PORT,platform:process.platform});return;}
 if(req.method==="POST"&&req.url==="/workspace"){
  const data=await bodyJson(req),previousId=String(data.previousSessionId??"");
- if(previousId&&sessions.has(previousId)){const previous=sessions.get(previousId);previous.devProcess?.kill("SIGTERM");sessions.delete(previousId);await rm(previous.root,{recursive:true,force:true});}
+ if(previousId&&sessions.has(previousId)){const previous=sessions.get(previousId);previous.devProcess?.kill("SIGTERM");previous.staticServer?.close();sessions.delete(previousId);await rm(previous.root,{recursive:true,force:true});}
  const s=await createWorkspace(data.files,data.projectRoot);
  send(res,200,{ok:true,sessionId:s.id,fileCount:s.files,totalBytes:s.total,rootLabel:String(data.rootLabel??"Selected folder").slice(0,100),projectRoot:s.projectRoot,hasPackageJson:!!s.manifest,manifestError:s.manifestError,scripts:s.manifest?.scripts??{},packageManager:s.manifest?.packageManager??"npm"});
  return;
@@ -110,8 +157,16 @@ if(req.method==="POST"&&req.url==="/run"){
 
 if(req.method==="POST"&&req.url==="/preview/start"){
  const data=await bodyJson(req),s=getSession(data.sessionId);
- if(s.devProcess&&!s.devProcess.killed){send(res,200,{ok:true,url:"http://"+HOST+":"+PREVIEW_PORT,port:s.devPort,alreadyRunning:true,projectRoot:s.projectRoot});return;}
- if(!s.manifest){send(res,200,{ok:false,error:s.manifestError||"No package.json was found. Select the folder that contains the app package.json before starting Browser preview."});return;}
+ if(s.previewStarted&&s.devPort){send(res,200,{ok:true,url:"http://"+HOST+":"+PREVIEW_PORT,port:s.devPort,alreadyRunning:true,projectRoot:s.projectRoot,static:!!s.staticServer});return;}
+ if(!s.manifest){
+  try{
+   const preview=await createStaticPreview(s);
+   s.staticServer=preview.server;s.devPort=preview.port;s.previewStarted=true;
+   addLog(s,"success","Static HTML preview started from "+(s.projectRoot||".")+"/index.html");
+   send(res,200,{ok:true,url:"http://"+HOST+":"+PREVIEW_PORT,port:s.devPort,projectRoot:s.projectRoot,static:true});
+  }catch(error){send(res,200,{ok:false,error:error instanceof Error?error.message:"Static preview could not be started."});}
+  return;
+ }
  const cwd=path.join(s.root,s.projectRoot),manifest=s.manifest;
  if(typeof manifest.scripts?.dev!=="string"){send(res,200,{ok:false,error:"The selected project does not define a dev script in package.json."});return;}
  const port=await freePort(43181),vite=/\bvite\b/i.test(manifest.scripts.dev),args=["run","dev","--",...(vite?["--host",HOST,"--port",String(port)]:["--hostname",HOST,"--port",String(port)])],command=process.platform==="win32"?"npm.cmd":"npm";
@@ -125,9 +180,9 @@ if(req.method==="POST"&&req.url==="/preview/start"){
 }
 
 if(req.method==="GET"&&req.url?.startsWith("/logs?")){const p=new URL(req.url,"http://localhost").searchParams,s=getSession(p.get("sessionId"));send(res,200,{logs:s.logs.slice(-120)});return;}
-if(req.method==="POST"&&req.url==="/session/close"){const data=await bodyJson(req),s=getSession(data.sessionId);s.devProcess?.kill("SIGTERM");sessions.delete(s.id);await rm(s.root,{recursive:true,force:true});send(res,200,{ok:true});return;}
+if(req.method==="POST"&&req.url==="/session/close"){const data=await bodyJson(req),s=getSession(data.sessionId);s.devProcess?.kill("SIGTERM");s.staticServer?.close();sessions.delete(s.id);await rm(s.root,{recursive:true,force:true});send(res,200,{ok:true});return;}
 send(res,404,{error:"Unknown local runner endpoint."});
 }catch(error){send(res,400,{error:error instanceof Error?error.message:"Local runner failed."});}});
 server.listen(PORT,HOST,()=>{console.log("Tutor X local runner listening on http://"+HOST+":"+PORT);console.log("Allowed Tutor origins: "+[...allowedOrigins].join(", "));console.log("Commands run in temporary workspace copies, not your selected folder.");});
-function shutdown(){for(const s of sessions.values()){s.devProcess?.kill("SIGTERM");void rm(s.root,{recursive:true,force:true});}previewProxy.close();server.close(()=>process.exit(0));}
+function shutdown(){for(const s of sessions.values()){s.devProcess?.kill("SIGTERM");s.staticServer?.close();void rm(s.root,{recursive:true,force:true});}previewProxy.close();server.close(()=>process.exit(0));}
 process.on("SIGINT",shutdown);process.on("SIGTERM",shutdown);
