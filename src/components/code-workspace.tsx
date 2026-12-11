@@ -265,6 +265,7 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
 
  const refreshTaskHistory=async()=>{setHistoryLoading(true);try{const response=await fetch("/api/code-tasks",{cache:"no-store"});if(response.ok)setHistoryItems(await response.json() as TaskHistoryItem[]);}catch{}finally{setHistoryLoading(false);}};
  const persistTask=async(input:{id:string;title:string;status:"running"|"complete"|"error"|"applied";messages:AgentMessage[];steps:AgentStep[];snapshot:WorkspaceFile[];operations:Operation[];testResults:LocalTestResult[]},refresh=true)=>{
+  if(root.current)await saveProjectHandle(input.id,root.current);
   const body={...input,projectRoot:folder};
   const response=await fetch("/api/code-tasks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   const result=await response.json().catch(()=>({}));
@@ -278,6 +279,7 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
    const result=await response.json().catch(()=>({}));
    if(!response.ok)throw new Error(String(result.error??"This task history could not be deleted."));
    setHistoryItems(current=>current.filter(item=>item.id!==id));
+   await removeProjectHandle(id);
    if(activeTaskId===id){setActiveTaskId("");setActiveTaskTitle("");syncTaskUrl(null,true);setMessages([]);changeSteps([]);setSources([]);setTestResults([]);}
    setNotice("Deleted the saved Tutor X task history.");
   }catch(error){setNotice(error instanceof Error?error.message:"Task history could not be deleted.");}
@@ -320,16 +322,25 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
     const writePaths=savedOps.filter((op:Operation)=>op.type==="write").map((op:Operation)=>op.path);
     const first=savedOps.find((op:Operation)=>op.type==="write");
     const fallback=snapshot.find(file=>file.path===(first?.path??""));
-    syncTaskUrl(String(data.id??id),true);root.current=null;if(runnerSession)void localRunnerRequest("/session/close",{sessionId:runnerSession}).catch(()=>{});setPreviewUrl("");setRunnerSession("");setRunnerLogs([]);setRunnerNotice("");
+    const taskId=String(data.id??id),savedFolder=String(data.projectRoot??"");
+    const storedHandle=await loadProjectHandle(taskId);
+    let permission:PermissionState="denied";
+    if(storedHandle){
+     try{permission=await storedHandle.queryPermission?.({mode:"readwrite"})??"prompt";}catch{permission="prompt";}
+    }
+    syncTaskUrl(taskId,true);root.current=storedHandle;
+    if(runnerSession)void localRunnerRequest("/session/close",{sessionId:runnerSession}).catch(()=>{});
+    setPreviewUrl("");setRunnerSession("");setRunnerLogs([]);setRunnerNotice("");
     startHistoryTransition(()=>{
-     setActiveTaskId(String(data.id??id));setActiveTaskTitle(String(data.title??"Saved task"));setFolder("");
+     setActiveTaskId(taskId);setActiveTaskTitle(String(data.title??"Saved task"));setFolder(storedHandle?.name||savedFolder);
+     setFolderPermissionRequired(!storedHandle||permission!=="granted");
      setFiles(virtualChanges(snapshot,savedOps));setOps(savedOps);
      setMessages(Array.isArray(data.messages)?data.messages:[]);
      changeSteps(Array.isArray(data.steps)?data.steps:[]);setTestResults(Array.isArray(data.testResults)?data.testResults:[]);
      setOpenTabs(writePaths);setActivePath(writePaths[0]??snapshot[0]?.path??"");setEditingFile(false);setDirtyPaths(new Set());
      setEditor(first?.type==="write"?first.content:fallback?.content??"");
      setSideTab("files");setMobileTab("agent");setRightTab("browser");setPreviewPaneOpen(false);
-     setNotice("Loaded saved task. Reopen its project folder before applying changes to disk.");
+     setNotice(storedHandle&&permission==="granted"?"Restored this task's saved project folder and access.":savedFolder?"This task remembers its project folder. Select it again to restore local access.":"Loaded saved task history.");
      setReviewOpen(true);
     });
    }catch(error){
@@ -414,8 +425,13 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
   });
  },[]);
  const startNewTask=()=>{
-  historyRequestIdRef.current+=1;historyAbortRef.current?.abort();setHistoryLoading(false);syncTaskUrl(null);setMessages([]);changeSteps([]);setSources([]);setTask("");setActiveTaskId("");setActiveTaskTitle("");setTestResults([]);
-  setNotice("New task started. Your selected folder, files and editor tabs are unchanged.");
+  if(busy)return;
+  if(activeTaskId&&root.current)void saveProjectHandle(activeTaskId,root.current);
+  if(runnerSession)void localRunnerRequest("/session/close",{sessionId:runnerSession}).catch(()=>{});
+  historyRequestIdRef.current+=1;historyAbortRef.current?.abort();setHistoryLoading(false);syncTaskUrl(null);
+  root.current=null;setFolder("");setFolderPermissionRequired(false);setFiles([]);setOps([]);setActivePath("");setEditor("");setOpenTabs([]);setAttachments([]);setDirtyPaths(new Set());setEditingFile(false);
+  setMessages([]);changeSteps([]);setSources([]);setTask("");setActiveTaskId("");setActiveTaskTitle("");setTestResults([]);setPreviewUrl("");setRunnerSession("");setRunnerLogs([]);setRunnerNotice("");
+  setNotice("New task started. Select a project folder to begin; previous folders remain linked to their saved task history.");
   setSideTab("files");setRightTab("browser");setMobileTab("agent");setPreviewPaneOpen(false);
  };
  useEffect(()=>{
