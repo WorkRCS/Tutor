@@ -32,11 +32,13 @@ const CodeBlock=memo(function CodeBlock({language,code,isStreaming=false}:{langu
     }catch{}
   };
   const highlighted=useMemo(()=>{
+    // Highlighting an ever-growing code block on every streamed token is
+    // expensive. Render plain code while streaming, then highlight once complete.
+    if(isStreaming)return null;
     const normalized=language.toLowerCase();
     if(normalized&&hljs.getLanguage(normalized)){
       return hljs.highlight(code,{language:normalized,ignoreIllegals:true}).value;
     }
-    if(isStreaming)return null;
     return hljs.highlightAuto(code).value;
   },[language,code,isStreaming]);
   const lineCount=useMemo(()=>Math.max(1,code.split("\n").length),[code]);
