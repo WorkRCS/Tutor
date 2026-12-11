@@ -21,6 +21,13 @@ type LiveServerMessage={
   goAway?:{timeLeft?:string};
   sessionResumptionUpdate?:{newHandle?:string;resumable?:boolean;lastConsumedClientMessageIndex?:string};
   toolCall?:{functionCalls?:LiveToolCall[]};
+  usageMetadata?:{
+    promptTokenCount?:number;
+    toolUsePromptTokenCount?:number;
+    responseTokenCount?:number;
+    totalTokenCount?:number;
+    thoughtsTokenCount?:number;
+  };
 };
 type LiveSession={
   sendClientContent:(params:{turns?:Array<{role:string;parts:Array<{text:string}>}>;turnComplete?:boolean})=>void;
@@ -230,6 +237,7 @@ export default function LiveVoice({incognito,webSearchEnabled=false,thinkingEnab
   const socketClosedRef=useRef(false);
   const resumptionHandleRef=useRef<string|null>(null);
   const currentLiveModelRef=useRef("");
+  const lastLiveUsageRef=useRef({inputTokens:0,outputTokens:0,totalTokens:0});
   const failedLiveModelsRef=useRef<string[]>([]);
   const reconnectTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
   const transcriptFlushTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
@@ -604,6 +612,36 @@ export default function LiveVoice({incognito,webSearchEnabled=false,thinkingEnab
         onmessage:(message)=>{
           if(connectionId!==connectionGenerationRef.current||intentionalCloseRef.current)return;
           if(socketId!==activeSocketIdRef.current&&socketId!==pendingSocketIdRef.current)return;
+
+          const usage=message.usageMetadata;
+          if(usage){
+            const inputBase=Number.isSafeInteger(usage.promptTokenCount)&&Number(usage.promptTokenCount)>=0?Number(usage.promptTokenCount):null;
+            const toolPrompt=Number.isSafeInteger(usage.toolUsePromptTokenCount)&&Number(usage.toolUsePromptTokenCount)>=0?Number(usage.toolUsePromptTokenCount):0;
+            const outputBase=Number.isSafeInteger(usage.responseTokenCount)&&Number(usage.responseTokenCount)>=0?Number(usage.responseTokenCount):null;
+            const totalBase=Number.isSafeInteger(usage.totalTokenCount)&&Number(usage.totalTokenCount)>=0?Number(usage.totalTokenCount):null;
+            if(inputBase!==null||outputBase!==null||totalBase!==null){
+              const inputTokens=inputBase===null?null:inputBase+toolPrompt;
+              const outputTokens=outputBase;
+              const totalTokens=totalBase??(inputTokens!==null&&outputTokens!==null?inputTokens+outputTokens:null);
+              if(totalTokens!==null){
+                const previous=lastLiveUsageRef.current;
+                const restarted=totalTokens<previous.totalTokens
+                  ||(inputTokens!==null&&inputTokens<previous.inputTokens)
+                  ||(outputTokens!==null&&outputTokens<previous.outputTokens);
+                const deltaInput=inputTokens===null?null:restarted?inputTokens:Math.max(0,inputTokens-previous.inputTokens);
+                const deltaOutput=outputTokens===null?null:restarted?outputTokens:Math.max(0,outputTokens-previous.outputTokens);
+                const deltaTotal=restarted?totalTokens:Math.max(0,totalTokens-previous.totalTokens);
+                const deltaOther=deltaInput!==null&&deltaOutput!==null?Math.max(0,deltaTotal-deltaInput-deltaOutput):null;
+                lastLiveUsageRef.current={inputTokens:inputTokens??previous.inputTokens,outputTokens:outputTokens??previous.outputTokens,totalTokens};
+                if(deltaTotal>0){
+                  void fetch("/api/usage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+                    id:crypto.randomUUID(),source:"live",provider:"Gemini",model:currentLiveModelRef.current||tokenData.model,
+                    inputTokens:deltaInput,outputTokens:deltaOutput,otherTokens:deltaOther,totalTokens:deltaTotal
+                  }),keepalive:true}).catch(()=>{});
+                }
+              }
+            }
+          }
 
           const resumptionUpdate=message.sessionResumptionUpdate;
           if(resumptionUpdate){
