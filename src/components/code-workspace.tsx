@@ -84,15 +84,17 @@ function WorkspaceAttachment({file,onRemove}:{file:File;onRemove:()=>void}){
  useEffect(()=>{
   const visual=file.type.startsWith("image/")||file.type==="application/pdf"||file.type.startsWith("video/")||file.type.startsWith("audio/");
   if(visual){
-   const url=URL.createObjectURL(file);setPreview(url);
-   return()=>URL.revokeObjectURL(url);
+   const url=URL.createObjectURL(file);
+   const frame=requestAnimationFrame(()=>{setPreview(url);setTextSample("");});
+   return()=>{cancelAnimationFrame(frame);URL.revokeObjectURL(url);};
   }
+  const clearFrame=requestAnimationFrame(()=>{setPreview("");setTextSample("");});
   if(file.type.startsWith("text/")||/\.(?:md|mdx|json|csv|xml|html|css|js|jsx|ts|tsx|py|log)$/i.test(file.name)){
    let active=true;
    void file.text().then(value=>{if(active)setTextSample(value.slice(0,180));}).catch(()=>{if(active)setTextSample("Text preview unavailable.");});
-   return()=>{active=false;};
+   return()=>{active=false;cancelAnimationFrame(clearFrame);};
   }
-  return;
+  return()=>cancelAnimationFrame(clearFrame);
  },[file]);
  const previewNode=file.type.startsWith("image/")&&preview
   ?<Image src={preview} alt={file.name} width={58} height={48} unoptimized className="code-upload-thumb"/>
