@@ -45,7 +45,7 @@ export default function TutorWorkspaceSidebar({mode,expanded,items,selectedId,on
    </div>
    <div className="workspace-sidebar-new-wrap">
     <button type="button" onClick={onNew} className="workspace-sidebar-new" aria-label={newLabel} title={newLabel}>
-     <MessageSquarePlus size={17}/>{expanded&&<><span>{newLabel}</span><span className="workspace-sidebar-shortcut">{mode==="chat"?"⌘ K":"New"}</span></>}
+     <MessageSquarePlus size={17}/>{expanded&&<span>{newLabel}</span>}
     </button>
    </div>
    <div className="workspace-sidebar-history">
