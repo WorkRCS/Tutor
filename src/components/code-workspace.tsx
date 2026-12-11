@@ -280,7 +280,11 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
    if(!response.ok)throw new Error(String(result.error??"This task history could not be deleted."));
    setHistoryItems(current=>current.filter(item=>item.id!==id));
    await removeProjectHandle(id);
-   if(activeTaskId===id){setActiveTaskId("");setActiveTaskTitle("");syncTaskUrl(null,true);setMessages([]);changeSteps([]);setSources([]);setTestResults([]);}
+   if(activeTaskId===id){
+    if(runnerSession)void localRunnerRequest("/session/close",{sessionId:runnerSession}).catch(()=>{});
+    root.current=null;setFolder("");setFolderPermissionRequired(false);setFiles([]);setOps([]);setActivePath("");setEditor("");setOpenTabs([]);setAttachments([]);setDirtyPaths(new Set());
+    setActiveTaskId("");setActiveTaskTitle("");syncTaskUrl(null,true);setMessages([]);changeSteps([]);setSources([]);setTestResults([]);setPreviewUrl("");setRunnerSession("");setRunnerLogs([]);
+   }
    setNotice("Deleted the saved Tutor X task history.");
   }catch(error){setNotice(error instanceof Error?error.message:"Task history could not be deleted.");}
   finally{setDeletingTaskId("");setConfirmDeleteTaskId("");}
@@ -452,8 +456,10 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
    const id=new URLSearchParams(window.location.search).get("task");
    if(id){if(id!==activeTaskId)void loadTaskHistory(id);return;}
    if(activeTaskId){
+    if(runnerSession)void localRunnerRequest("/session/close",{sessionId:runnerSession}).catch(()=>{});
     historyRequestIdRef.current+=1;historyAbortRef.current?.abort();
-    setActiveTaskId("");setActiveTaskTitle("");setMessages([]);changeSteps([]);setSources([]);setTestResults([]);
+    root.current=null;setFolder("");setFolderPermissionRequired(false);setFiles([]);setOps([]);setActivePath("");setEditor("");setOpenTabs([]);setAttachments([]);setDirtyPaths(new Set());
+    setActiveTaskId("");setActiveTaskTitle("");setMessages([]);changeSteps([]);setSources([]);setTestResults([]);setPreviewUrl("");setRunnerSession("");setRunnerLogs([]);setRunnerNotice("");
    }
   };
   window.addEventListener("popstate",handlePopState);
@@ -756,6 +762,7 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
   agentFeedPinned.current=true;
   setBusy(true);setNotice("");setSources([]);
   const userId=crypto.randomUUID(),assistantId=crypto.randomUUID(),taskId=crypto.randomUUID(),initialSnapshot=virtualChanges(files,ops);
+  void saveProjectHandle(taskId,root.current);
   const userMessage:AgentMessage={id:userId,role:"user",content:prompt};
   setActiveTaskId(taskId);setActiveTaskTitle(prompt.slice(0,120));syncTaskUrl(taskId);
   setMessages(current=>[...current,userMessage,{id:assistantId,role:"assistant",content:""}]);
@@ -1030,7 +1037,7 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
       <div className="code-composer-toolbar">
        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
         <input ref={uploadRef} type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx,.txt,.md,.markdown,.csv" className="hidden" onChange={e=>{addAttachments(e.target.files);e.target.value="";}}/>
-        <button type="button" onClick={onLocationClick} disabled={scanning} className="code-composer-tool" title={folderPermissionRequired?"Restore project folder access":"Choose project folder"} aria-label={folderPermissionRequired?"Restore project folder access":"Choose project folder"}><FolderOpen size={15}/></button>
+        <button type="button" onClick={onLocationClick} disabled={scanning||busy} className={"code-composer-tool "+(folder?"is-active":"")} title={folderPermissionRequired?"Restore saved project folder access":folder?"Change selected project folder":"Choose project folder"} aria-label={folderPermissionRequired?"Restore saved project folder access":folder?"Change selected project folder":"Choose project folder"}><FolderOpen size={15}/></button>
         <button type="button" onClick={()=>uploadRef.current?.click()} disabled={busy} className="code-composer-tool code-vision-upload" title="Attach images and documents for AI vision analysis" aria-label="Attach images and documents for AI vision analysis"><Paperclip size={15}/></button>
         <button type="button" onClick={()=>void voiceInput()} disabled={transcribing||busy} className={"code-composer-tool "+(recording?"is-recording":"")} title={recording?"Stop voice input":"Voice input"} aria-label={recording?"Stop voice input":"Voice input"}>{recording?<MicOff size={15}/>:transcribing?<LoaderCircle size={14} className="animate-spin"/>:<Mic size={15}/>}</button>
         <label className="code-composer-effort" title="Reasoning effort"><SlidersHorizontal size={14}/><span>Effort</span><select value={effort} onChange={event=>setEffort(event.target.value as "low"|"medium"|"high")} aria-label="Reasoning effort"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
