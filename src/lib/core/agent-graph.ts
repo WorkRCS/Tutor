@@ -75,7 +75,7 @@ function retryableModelError(error:unknown){
   const status=Number((error as {status?:number;statusCode?:number}|null)?.status
     ??(error as {statusCode?:number}|null)?.statusCode??0);
   const message=error instanceof Error?error.message.toLowerCase():"";
-  const toolCompatibilityFailure=/((tool|function call|function declaration).{0,90}(not supported|unsupported|not implemented|unavailable|invalid|malformed|could not be parsed))|((does not support|doesn't support).{0,50}(tool|function calling))/i.test(message);
+  const toolCompatibilityFailure=/((tool|function call|function declaration).{0,90}(not supported|unsupported|not implemented|unavailable|invalid|malformed|could not be parsed))|((does not support|doesn't support).{0,50}(tool|function calling))|(malformed.{0,60}(tool|function call|function declaration))|(invalid.{0,60}(tool|function call|function declaration))/i.test(message);
   const contentBlockCompatibility=/messages\.\d+.*content\.\d+\.type|content\.\d+\.type.*(allowed values|one of)/i.test(message);
   const providerContextCompatibility=/thought[\s_-]*signature/i.test(message);
   const transientTransportFailure=error instanceof TypeError||/fetch failed|socket hang up|econnreset|econnrefused|etimedout|eai_again|network error|connection reset|stream.*(closed|interrupted)|premature close|request aborted/i.test(message);
