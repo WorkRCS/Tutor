@@ -3035,3 +3035,15 @@ html[data-theme="light"] .live-voice-surface[data-live-activity="assistant-speak
  .live-voice-surface[data-live-activity="user-speaking"]::after{opacity:.55}
  .live-voice-surface[data-live-activity="assistant-speaking"]::after{opacity:.65}
 }
+
+.code-mobile-sidebar-trigger{
+ display:inline-flex;flex:0 0 36px;width:36px;height:36px;align-items:center;justify-content:center;
+ border:1px solid var(--code-border);border-radius:10px;background:var(--code-panel);color:var(--code-text);
+}
+.code-mobile-sidebar-trigger:focus-visible{outline:2px solid var(--code-focus-ring);outline-offset:2px}
+@media(max-width:1023px){
+ .code-topbar-actions{flex:1 1 auto;width:auto;min-width:0}
+}
+@media(min-width:1024px){
+ .code-mobile-sidebar-trigger{display:none!important}
+}
