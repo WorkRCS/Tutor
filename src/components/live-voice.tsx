@@ -222,6 +222,7 @@ export default function LiveVoice({conversationId,incognito,onClose,onHistorySav
   const liveActivityRef=useRef<"idle"|"user-speaking"|"assistant-speaking">("idle");
   const liveSurfaceRef=useRef<HTMLElement|null>(null);
   const audioFlowRef=useRef<HTMLDivElement|null>(null);
+  const inputLevelValueRef=useRef<HTMLSpanElement|null>(null),outputLevelValueRef=useRef<HTMLSpanElement|null>(null);
 
   const incognitoRef=useRef(incognito);
   const onCloseRef=useRef(onClose);
@@ -375,6 +376,8 @@ export default function LiveVoice({conversationId,incognito,onClose,onHistorySav
     inputAnalyserRef.current=null;outputAnalyserRef.current=null;
     liveActivityRef.current="idle";setLiveActivity("idle");
     audioFlowRef.current?.querySelectorAll<HTMLElement>(".live-audio-flow-bar").forEach(bar=>{bar.style.height="4px";bar.style.opacity="0.16";});
+    if(inputLevelValueRef.current)inputLevelValueRef.current.textContent="0%";
+    if(outputLevelValueRef.current)outputLevelValueRef.current.textContent="0%";
     setConnected(false);setConnecting(false);setActivity("Conversation ended");
   },[flushPendingTranscripts,stopScreenShare]);
 
@@ -992,6 +995,8 @@ export default function LiveVoice({conversationId,incognito,onClose,onHistorySav
           const micLevel=Math.min(1,mic),speakerLevel=Math.min(1,speaker);
           const inputBars=audioFlowRef.current?.querySelectorAll<HTMLElement>(".live-audio-flow-input");
           const outputBars=audioFlowRef.current?.querySelectorAll<HTMLElement>(".live-audio-flow-output");
+          if(inputLevelValueRef.current)inputLevelValueRef.current.textContent=Math.round(micLevel*100)+"%";
+          if(outputLevelValueRef.current)outputLevelValueRef.current.textContent=Math.round(speakerLevel*100)+"%";
           inputBars?.forEach((bar,index)=>{const shape=0.24+Math.abs(Math.sin(index*0.71))*0.76;bar.style.height=Math.round(4+micLevel*(9+shape*22))+"px";bar.style.opacity=String(0.28+micLevel*0.72);});
           outputBars?.forEach((bar,index)=>{const shape=0.24+Math.abs(Math.sin(index*0.71))*0.76;bar.style.height=Math.round(4+speakerLevel*(9+shape*22))+"px";bar.style.opacity=String(0.28+speakerLevel*0.72);});
           const nextActivity=micLevel>0.08?"user-speaking":speakerLevel>0.055?"assistant-speaking":"idle";
@@ -1099,7 +1104,7 @@ export default function LiveVoice({conversationId,incognito,onClose,onHistorySav
   },[flushPendingTranscripts,stop]);
 
   const stateLabel=liveActivity==="user-speaking"?"You're speaking":liveActivity==="assistant-speaking"?"Tutor is speaking":analysing?"Analysing your file":sharingScreen?"Watching your screen":activity;
-  const flowShapes=Array.from({length:28},(_,index)=>0.24+Math.abs(Math.sin(index*0.71))*0.76);
+  const flowShapes=Array.from({length:28},(_,index)=>index);
 
   return <div className="tutor-dialog-backdrop tutor-modal-backdrop live-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto p-2 sm:p-4">
     <section ref={liveSurfaceRef} data-live-activity={liveActivity} role="dialog" aria-modal="true" aria-labelledby="tutor-live-title" className="live-voice-surface tutor-live-dialog relative my-auto flex max-h-[min(94svh,900px)] w-full max-w-2xl flex-col overflow-visible rounded-[30px] border border-white/15 shadow-[0_35px_120px_rgba(0,0,0,.65)]">
@@ -1125,14 +1130,14 @@ export default function LiveVoice({conversationId,incognito,onClose,onHistorySav
               <div className="live-audio-flow-bars" aria-hidden="true">
                 {flowShapes.map((_,index)=><span key={index} className="live-audio-flow-bar live-audio-flow-input" style={{height:4,opacity:0.16}}/>)}
               </div>
-              <span className="live-audio-flow-value">{Math.round(inputLevel*100)}%</span>
+              <span ref={inputLevelValueRef} className="live-audio-flow-value">0%</span>
             </div>
             <div className="live-audio-flow-row">
               <span className="live-audio-flow-label text-violet-200"><AudioLines size={13}/> Tutor</span>
               <div className="live-audio-flow-bars" aria-hidden="true">
                 {flowShapes.map((_,index)=><span key={index} className="live-audio-flow-bar live-audio-flow-output" style={{height:4,opacity:0.16}}/>)}
               </div>
-              <span className="live-audio-flow-value">{Math.round(outputLevel*100)}%</span>
+              <span ref={outputLevelValueRef} className="live-audio-flow-value">0%</span>
             </div>
           </div>
         </div>
