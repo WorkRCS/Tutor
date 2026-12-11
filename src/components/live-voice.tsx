@@ -629,7 +629,7 @@ export default function LiveVoice({incognito,webSearchEnabled=false,thinkingEnab
             const knownSubtotal=(inputTokens??0)+(outputTokens??0)+(otherTokens??0);
             const hasKnownCount=inputTokens!==null||outputTokens!==null||otherTokens!==null;
             const totalTokens=providerTotal===null
-              ?(hasKnownCount?knownSubtotal:null)
+              ?(inputTokens!==null&&outputTokens!==null?knownSubtotal:null)
               :providerTotal+(isGemini38Live?(otherTokens??0):0);
             if(inputTokens!==null||outputTokens!==null||otherTokens!==null||totalTokens!==null){
               void fetch("/api/usage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
