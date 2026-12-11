@@ -21,7 +21,6 @@ type ThemePreference="system"|"light"|"dark";
 type WorkspaceMode="chat"|"code";
 const WORKSPACE_MODE_KEY="tutor:workspace-mode";
 const WORKSPACE_MODE_EVENT="tutor:workspace-mode-change";
-let runtimeWorkspaceMode:WorkspaceMode="chat";
 function getWorkspaceModeSnapshot():WorkspaceMode{
  if(typeof window==="undefined")return "chat";
  return new URLSearchParams(window.location.search).get("mode")==="code"?"code":"chat";
@@ -208,7 +207,6 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const [,startHistoryTransition]=useTransition();
   const appMode=useSyncExternalStore(subscribeWorkspaceMode,getWorkspaceModeSnapshot,()=> "chat");
   const setAppMode=useCallback((mode:WorkspaceMode)=>{
-    runtimeWorkspaceMode=mode;
     try{localStorage.removeItem(WORKSPACE_MODE_KEY);}catch{}
     const url=new URL(window.location.href);
     if(mode==="code"){
