@@ -31,7 +31,7 @@ function UsageDetails({label,value}:{label:string;value:PeriodTotals}){
   <div className="tutor-usage-tooltip-grid">
    <span>Input tokens</span><strong>{reportedMetric(value.inputTokens,value.inputTokenReports)}</strong>
    <span>Output tokens</span><strong>{reportedMetric(value.outputTokens,value.outputTokenReports)}</strong>
-   <span>Additional provider-counted tokens</span><strong>{reportedMetric(value.otherTokens,value.otherTokenReports)}</strong>
+   <span>Reasoning / thinking tokens</span><strong>{reportedMetric(value.otherTokens,value.otherTokenReports)}</strong>
    <span>Cached input tokens</span><strong>{reportedMetric(value.cachedInputTokens,value.cachedInputTokenReports)}</strong>
    <span>Total provider tokens</span><strong>{reportedMetric(value.totalTokens,value.totalTokenReports)}</strong>
   </div>
