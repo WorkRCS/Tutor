@@ -4,6 +4,7 @@ import sharp from "sharp";
 import {env} from "@/lib/config/env";
 import {appendConversationMessage,loadConversation,loadGeneratedImage,recordTutorUsageEvent,storeGeneratedImage} from "@/lib/db/mongodb";
 import {getTutorBrowserScope} from "@/lib/server/user-scope";
+import {readModelTokenUsage,type ModelTokenUsage} from "@/lib/core/token-usage";
 import {logTutorError,safeTutorError} from "@/lib/core/error-handler";
 import {getRedisClient} from "@/lib/core/cache-engine";
 import type {ChatAttachment,ChatMessage,GeneratedImage} from "@/lib/types";
@@ -96,7 +97,7 @@ function reportedNeurons(headerValue:string|null,bodyValue:unknown):number|null{
    if(header!==null&&Number.isFinite(header)&&header>=0)return header;
    return typeof bodyValue==="number"&&Number.isFinite(bodyValue)&&bodyValue>=0?bodyValue:null;
  }
- async function imageFromCloudflareResponse(response:Response,signal:AbortSignal):Promise<{buffer:Buffer;mimeType:string;neurons:number|null}>{
+ async function imageFromCloudflareResponse(response:Response,signal:AbortSignal):Promise<{buffer:Buffer;mimeType:string;neurons:number|null;tokenUsage:ModelTokenUsage}>{
    const responseNeurons=reportedNeurons(response.headers.get("cf-ai-neurons"),null);
   if(!response.ok){
     const text=await response.text().catch(()=>"");
@@ -107,7 +108,7 @@ function reportedNeurons(headerValue:string|null,bodyValue:unknown):number|null{
   }
   const contentType=response.headers.get("content-type")??"";
   if(contentType.startsWith("image/")){
-    return {buffer:Buffer.from(await response.arrayBuffer()),mimeType:contentType.split(";")[0],neurons:responseNeurons};
+    return {buffer:Buffer.from(await response.arrayBuffer()),mimeType:contentType.split(";")[0],neurons:responseNeurons,tokenUsage:readModelTokenUsage({})};
   }
   const text=await response.text();
   let payload:unknown;
@@ -121,19 +122,20 @@ function reportedNeurons(headerValue:string|null,bodyValue:unknown):number|null{
   const result=body.result??body;
   const image=(result.image??result.output??result.url);
   const neurons=responseNeurons??reportedNeurons(null,result.usage?.neurons??body.usage?.neurons);
+  const tokenUsage=readModelTokenUsage({response_metadata:{usage:result.usage??body.usage}});
   if(typeof image!=="string")throw new Error("Cloudflare did not return an image.");
   const inline=readBase64Image(image);
-  if(inline)return {...inline,neurons};
+  if(inline)return {...inline,neurons,tokenUsage};
   if(/^https:\/\//i.test(image)){
     const imageResponse=await fetch(image,{signal,redirect:"error"});
     if(!imageResponse.ok)throw new Error("The generated image could not be downloaded from Cloudflare.");
     const mimeType=(imageResponse.headers.get("content-type")??"image/png").split(";")[0];
     if(!mimeType.startsWith("image/"))throw new Error("Cloudflare returned a non-image file.");
-    return {buffer:Buffer.from(await imageResponse.arrayBuffer()),mimeType,neurons};
+    return {buffer:Buffer.from(await imageResponse.arrayBuffer()),mimeType,neurons,tokenUsage};
   }
   const base64=image.replace(/^data:image\/[^;]+;base64,/,"");
   if(!/^[A-Za-z0-9+/=]+$/.test(base64))throw new Error("Cloudflare returned invalid image data.");
-  return {buffer:Buffer.from(base64,"base64"),mimeType:"image/png",neurons};
+  return {buffer:Buffer.from(base64,"base64"),mimeType:"image/png",neurons,tokenUsage};
 }
 
 async function runCloudflareModel(
@@ -302,7 +304,7 @@ export async function POST(request:Request){
           const models=compatible.filter(model=>!isModelCooledDown(model.id));
           if(!models.length)throw new Error("All supported image models are cooling down. Please retry shortly.");
           const seed=randomInt(1,2_147_483_647);
-          let generated:{buffer:Buffer;mimeType:string;neurons:number|null}|null=null;
+          let generated:{buffer:Buffer;mimeType:string;neurons:number|null;tokenUsage:ModelTokenUsage}|null=null;
           let selectedModel="";
           let lastFailure:unknown=null;
           let providerRateLimited=false;
@@ -319,8 +321,10 @@ export async function POST(request:Request){
               generated=await runCloudflareModel(model,prompt,size,references,seed,env.cloudflareAccountId,env.cloudflareApiToken,request.signal);
               try{
                 await recordTutorUsageEvent({
-                  ownerId:usageOwnerId,source:"image",provider:"Cloudflare Workers AI",model:model.id,status:"unreported",
-                  inputTokens:null,outputTokens:null,otherTokens:null,totalTokens:null,cachedInputTokens:null,
+                  ownerId:usageOwnerId,source:"image",provider:"Cloudflare Workers AI",model:model.id,status:generated.tokenUsage.status,
+                  inputTokens:generated.tokenUsage.inputTokens,outputTokens:generated.tokenUsage.outputTokens,
+                  otherTokens:generated.tokenUsage.otherTokens,totalTokens:generated.tokenUsage.totalTokens,
+                  cachedInputTokens:generated.tokenUsage.cachedInputTokens,
                   billableUnits:generated.neurons,billableUnit:generated.neurons!==null?"neurons":null,durationSeconds:null
                 });
               }catch(error){
