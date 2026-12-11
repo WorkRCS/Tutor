@@ -672,10 +672,10 @@ export default function LiveVoice({conversationId,incognito,webSearchEnabled=fal
 
           const server=message.serverContent;
           const extendedThinkingActive=server?.interactionStatus==="IN_PROGRESS";
-          if(extendedThinkingActive){
-            setActivity("Thinking");
-          }else if(server?.outputTranscription?.text||server?.modelTurn?.parts?.some(part=>part.inlineData?.mimeType?.startsWith("audio/pcm"))){
+          if(server?.outputTranscription?.text||server?.modelTurn?.parts?.some(part=>part.inlineData?.mimeType?.startsWith("audio/pcm"))){
             setActivity("Speaking");
+          }else if(extendedThinkingActive){
+            setActivity("Thinking");
           }else if(server?.inputTranscription?.text){
             setActivity("Listening");
           }
@@ -714,6 +714,7 @@ export default function LiveVoice({conversationId,incognito,webSearchEnabled=fal
           }
           if(server?.interactionStatus==="IDLE"){
             modelTurnActiveRef.current=false;
+            setActivity("Listening");
             if(goAwayPendingRef.current)scheduleReconnectAfterPlayback();
           }
           if(server?.interrupted){
