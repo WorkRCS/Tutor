@@ -2921,3 +2921,61 @@ html[data-theme="light"] .tutor-usage-tooltip-section,html[data-theme="light"] .
 .code-workspace .workspace-sidebar{background:var(--ui-panel)!important;border-color:var(--ui-border)!important;color:var(--ui-text)!important}
 .code-workspace[data-theme="light"] .workspace-sidebar{background:var(--ui-panel)!important;border-color:var(--ui-border)!important;color:var(--ui-text)!important}
 html[data-theme="light"] .tutor-usage-details{background:rgba(255,255,255,.92);border-color:rgba(43,62,88,.14);color:#26354a}
+
+
+/* Focused Tutor X arrangement: Agent first, optional project preview workspace to its right. */
+.code-topbar-actions{max-width:100%;gap:8px}
+.code-preview-trigger{
+ display:inline-flex;min-height:40px;align-items:center;justify-content:center;gap:7px;
+ border:1px solid var(--code-border);border-radius:11px;padding:0 13px;
+ background:var(--code-panel);color:var(--code-text);font-size:11px;font-weight:650;
+ white-space:nowrap;transition:background-color .16s ease,border-color .16s ease,color .16s ease;
+}
+.code-preview-trigger:hover{background:var(--code-panel-soft);border-color:color-mix(in srgb,var(--code-accent) 48%,var(--code-border))}
+.code-preview-trigger[aria-pressed="true"]{background:color-mix(in srgb,var(--code-accent) 16%,var(--code-panel));border-color:color-mix(in srgb,var(--code-accent) 46%,var(--code-border));color:var(--code-text)}
+.code-preview-trigger:focus-visible{outline:2px solid var(--code-focus-ring);outline-offset:2px}
+.code-layout[data-preview-open="false"]{grid-template-columns:minmax(0,1fr)!important}
+.code-layout[data-preview-open="false"]>.code-agent-panel{grid-column:1!important;grid-row:1}
+.code-layout[data-preview-open="false"]>.code-explorer,
+.code-layout[data-preview-open="false"]>.code-editor-panel,
+.code-layout[data-preview-open="false"]>.code-pane-resizer{display:none!important}
+@media(min-width:1024px){
+ .code-layout[data-preview-open="true"]{
+  grid-template-columns:minmax(260px,min(var(--code-agent-width,360px),30vw)) 6px minmax(170px,min(var(--code-explorer-width,220px),19vw)) 6px minmax(300px,1fr)!important;
+ }
+ .code-layout[data-preview-open="true"]>.code-agent-panel{grid-column:1;grid-row:1}
+ .code-layout[data-preview-open="true"]>.code-explorer{grid-column:3;grid-row:1}
+ .code-layout[data-preview-open="true"]>.code-editor-panel{grid-column:5;grid-row:1}
+ .code-layout[data-preview-open="true"]>.code-pane-resizer[data-pane="agent"]{grid-column:2;grid-row:1}
+ .code-layout[data-preview-open="true"]>.code-pane-resizer[data-pane="explorer"]{grid-column:4;grid-row:1}
+}
+@media(min-width:1024px) and (max-width:1279px){
+ .code-layout[data-preview-open="true"]{
+  grid-template-columns:minmax(250px,min(var(--code-agent-width,340px),29vw)) 6px minmax(164px,min(var(--code-explorer-width,205px),18vw)) 6px minmax(260px,1fr)!important;
+ }
+}
+@media(min-width:1280px){
+ .code-layout[data-preview-open="true"]{
+  grid-template-columns:minmax(280px,min(var(--code-agent-width,360px),30vw)) 6px minmax(180px,min(var(--code-explorer-width,220px),18vw)) 6px minmax(320px,1fr)!important;
+ }
+}
+@media(max-width:1023px){
+ .code-layout[data-preview-open="true"]{grid-template-columns:minmax(0,1fr)!important}
+ .code-layout[data-preview-open="true"]>.code-agent-panel,
+ .code-layout[data-preview-open="true"]>.code-explorer,
+ .code-layout[data-preview-open="true"]>.code-editor-panel{grid-column:1;grid-row:1}
+ .code-layout[data-preview-open="false"]>.code-agent-panel{display:flex!important}
+ .code-topbar-actions{min-width:0;width:100%;max-width:100%;gap:5px}
+ .code-location-button{max-width:none;flex:1 1 0;min-width:0}
+ .code-location-copy{max-width:none}
+ .code-preview-trigger{flex:0 0 auto;min-height:38px;padding-inline:10px}
+ .code-theme-toggle{flex:0 0 36px}
+}
+@media(max-width:520px){
+ .code-preview-trigger{gap:5px;padding-inline:8px;font-size:10px}
+ .code-topbar{padding-inline:7px}
+ .code-location-path{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+@media(prefers-reduced-motion:reduce){
+ .code-preview-trigger{transition:none}
+}
