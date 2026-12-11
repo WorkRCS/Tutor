@@ -4,8 +4,9 @@ import {useCallback,useEffect,useState} from "react";
 import {AlertCircle,RefreshCw} from "lucide-react";
 
 type PeriodTotals={
- inputTokens:number;outputTokens:number;otherTokens:number;totalTokens:number;
+ inputTokens:number;outputTokens:number;otherTokens:number;totalTokens:number;cachedInputTokens:number;
  reportedRequests:number;partialRequests:number;unreportedRequests:number;requests:number;
+ imageRequests:number;imageNeuronUnits:number;transcriptionRequests:number;transcriptionSeconds:number;
 };
 type UsageResponse={
  scope:"browser";
@@ -15,36 +16,64 @@ type UsageResponse={
  weekly:PeriodTotals;
 };
 const numberFormat=new Intl.NumberFormat(undefined,{maximumFractionDigits:0});
+const unitFormat=new Intl.NumberFormat(undefined,{maximumFractionDigits:2});
 function tokenCount(value:number){return numberFormat.format(value)+" tokens";}
 function percentage(value:number,limit:number){return Math.min(100,Math.max(0,Math.round(value/limit*100)));}
 function level(percent:number){return percent>=90?"red":percent>60?"yellow":"green";}
-function detailText(label:string,value:PeriodTotals){
- return label+" usage details\nKnown input counters: "+tokenCount(value.inputTokens)
-  +"\nKnown output counters: "+tokenCount(value.outputTokens)
-  +"\nKnown other provider counters (for example reasoning/tool tokens): "+tokenCount(value.otherTokens)
-  +"\nKnown total counters: "+tokenCount(value.totalTokens)
-  +"\nComplete usage reports: "+value.reportedRequests
-  +"\nPartial usage reports: "+value.partialRequests
-  +"\nRequests with no token counters: "+value.unreportedRequests
-  +"\nTotal model attempts: "+value.requests
-  +"\nOnly provider-returned numeric counters are summed; missing values are not estimated.";
+function safeShare(value:number,total:number){return total>0?Math.min(100,Math.max(0,value/total*100)):0;}
+function minutes(value:number){return unitFormat.format(value/60)+" min";}
+
+function UsageDetails({label,value}:{label:string;value:PeriodTotals}){
+ return <div className="tutor-usage-tooltip" role="tooltip">
+  <p className="tutor-usage-tooltip-title">{label} breakdown</p>
+  <div className="tutor-usage-tooltip-grid">
+   <span>Input tokens</span><strong>{tokenCount(value.inputTokens)}</strong>
+   <span>Output tokens</span><strong>{tokenCount(value.outputTokens)}</strong>
+   <span>Other / reasoning tokens</span><strong>{tokenCount(value.otherTokens)}</strong>
+   <span>Cached input tokens</span><strong>{tokenCount(value.cachedInputTokens)}</strong>
+   <span>Total provider tokens</span><strong>{tokenCount(value.totalTokens)}</strong>
+  </div>
+  <p className="tutor-usage-tooltip-section">Provider reports</p>
+  <div className="tutor-usage-tooltip-grid">
+   <span>Complete</span><strong>{numberFormat.format(value.reportedRequests)}</strong>
+   <span>Partial</span><strong>{numberFormat.format(value.partialRequests)}</strong>
+   <span>Without token counters</span><strong>{numberFormat.format(value.unreportedRequests)}</strong>
+   <span>Total model attempts</span><strong>{numberFormat.format(value.requests)}</strong>
+  </div>
+  <p className="tutor-usage-tooltip-section">Non-token services</p>
+  <div className="tutor-usage-tooltip-grid">
+   <span>Image generations</span><strong>{numberFormat.format(value.imageRequests)}</strong>
+   <span>Cloudflare Workers AI neurons</span><strong>{unitFormat.format(value.imageNeuronUnits)}</strong>
+   <span>Audio transcription requests</span><strong>{numberFormat.format(value.transcriptionRequests)}</strong>
+   <span>Transcribed audio duration</span><strong>{minutes(value.transcriptionSeconds)}</strong>
+  </div>
+  <p className="tutor-usage-tooltip-note">Only provider-returned usage values are shown. Missing token counts are never estimated. Images use Cloudflare neurons, and transcription is duration-based rather than token-based.</p>
+ </div>;
 }
 
 function UsageRow({label,value,limit}:{label:string;value:PeriodTotals;limit:number|null}){
+ const [detailsOpen,setDetailsOpen]=useState(false);
  const percent=limit&&limit>0?percentage(value.totalTokens,limit):null;
- const fill=percent===null?0:percent;
+ const inputShare=safeShare(value.inputTokens,value.totalTokens);
+ const outputShare=safeShare(value.outputTokens,value.totalTokens);
+ const otherShare=safeShare(value.otherTokens,value.totalTokens);
  return <div className="tutor-usage-row">
   <div className="tutor-usage-row-heading">
    <span>{label}</span>
    <strong>{tokenCount(value.totalTokens)}</strong>
   </div>
   <div className="tutor-usage-track" role="progressbar" aria-label={label+" token usage"} aria-valuemin={0} aria-valuemax={limit??undefined} aria-valuenow={value.totalTokens} aria-valuetext={percent===null?tokenCount(value.totalTokens)+", server limit not configured":percent+" percent of server limit"}>
-   <span className="tutor-usage-fill" data-level={percent===null?"unset":level(percent)} style={{width:fill+"%"}}/>
+   <span className="tutor-usage-fill" data-level={percent===null?"unset":level(percent)} style={{width:(percent??0)+"%"}}>
+    <span className="tutor-usage-fill-input" style={{width:inputShare+"%"}}/>
+    <span className="tutor-usage-fill-output" style={{width:outputShare+"%"}}/>
+    <span className="tutor-usage-fill-other" style={{width:otherShare+"%"}}/>
+   </span>
   </div>
   <div className="tutor-usage-row-foot">
    <span>{percent===null?"Server limit not configured":percent+"% of "+tokenCount(limit!)}</span>
-   <span className="tutor-usage-info" tabIndex={0} role="img" aria-label={detailText(label,value)} title={detailText(label,value)}>
-    <AlertCircle size={14}/>
+   <span className="tutor-usage-info-wrap" onMouseEnter={()=>setDetailsOpen(true)} onMouseLeave={()=>setDetailsOpen(false)} onFocus={()=>setDetailsOpen(true)} onBlur={()=>setDetailsOpen(false)}>
+    <button type="button" className="tutor-usage-info" aria-label={"Show "+label+" usage breakdown"} aria-expanded={detailsOpen} onClick={()=>setDetailsOpen(value=>!value)}><AlertCircle size={14}/></button>
+    {detailsOpen&&<UsageDetails label={label} value={value}/>}
    </span>
   </div>
  </div>;
@@ -73,14 +102,14 @@ export default function TutorUsagePanel(){
  },[load]);
  return <section className="tutor-usage-panel" aria-label="Token usage">
   <div className="tutor-usage-header">
-   <div><p className="tutor-settings-label">Token usage</p><p className="tutor-usage-caption">Actual provider-reported usage for this browser profile.</p></div>
-   <button type="button" onClick={()=>void load()} disabled={loading} className="tutor-usage-refresh" aria-label="Refresh token usage" title="Refresh usage">{loading?<RefreshCw size={14} className="animate-spin"/>:<RefreshCw size={14}/>}</button>
+   <div><p className="tutor-settings-label">Usage</p><p className="tutor-usage-caption">Provider-reported usage across Tutor and Tutor X on this browser profile.</p></div>
+   <button type="button" onClick={()=>void load()} disabled={loading} className="tutor-usage-refresh" aria-label="Refresh usage" title="Refresh usage">{loading?<RefreshCw size={14} className="animate-spin"/>:<RefreshCw size={14}/>}</button>
   </div>
   {loading&&!data?<p className="tutor-usage-state">Loading server usage…</p>:error&&!data?<div className="tutor-usage-error">{error}</div>:data&&<>
    <UsageRow label="Daily usage" value={data.daily} limit={data.limits.dailyTokens}/>
    <UsageRow label="Weekly usage" value={data.weekly} limit={data.limits.weeklyTokens}/>
-   {(data.weekly.partialRequests>0||data.weekly.unreportedRequests>0)&&<p className="tutor-usage-warning"><AlertCircle size={13}/> {data.weekly.partialRequests} request(s) returned partial counters and {data.weekly.unreportedRequests} returned no counters. Every numeric counter the provider supplied is included; missing values are not estimated. Open the information icon for the breakdown.</p>}
-   <p className="tutor-usage-footnote">Daily totals reset at local midnight; weekly totals start on Monday. Input, output and total are based on provider usage reports. Daily and weekly percentage bars require server limits to be configured.</p>
+   {(data.weekly.partialRequests>0||data.weekly.unreportedRequests>0)&&<p className="tutor-usage-warning"><AlertCircle size={13}/> {data.weekly.partialRequests} model call(s) returned partial counters and {data.weekly.unreportedRequests} returned no counters. Any numeric counters received are included; missing values are not estimated.</p>}
+   <p className="tutor-usage-footnote">Daily totals reset at local midnight; weekly totals start on Monday. Image generation is reported separately in Cloudflare neurons and audio transcription by provider-reported duration. Usage percentages appear only when server token limits are configured.</p>
    {error&&<p className="tutor-usage-error mt-2">{error}</p>}
   </>}
  </section>;
