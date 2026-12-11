@@ -86,6 +86,7 @@ async function analyseImageWithGroq(mimeType:string,bytes:Buffer,instruction:str
   let lastError:unknown;
   const models=await groqVisionModels();
   for(const [index,model] of models.entries()){
+    let usageRecorded=false;
     try{
       const response=await getGroq().chat.completions.create({
         model,temperature:0.2,max_completion_tokens:1600,
@@ -94,14 +95,14 @@ async function analyseImageWithGroq(mimeType:string,bytes:Buffer,instruction:str
           {type:"image_url",image_url:{url:"data:"+mimeType+";base64,"+bytes.toString("base64")}}
         ]}]
       });
-      await reportVisionUsage(onUsage,readModelTokenUsage({response_metadata:{usage:response.usage}}),"Groq",model);
+      await reportVisionUsage(onUsage,readModelTokenUsage({response_metadata:{usage:response.usage}}),"Groq",model);usageRecorded=true;
       const content=response.choices[0]?.message?.content;
       if(typeof content!=="string"||!content.trim())throw new Error("The vision model returned no analysis text.");
       return content;
     }catch(error){
       lastError=error;
+      if(!usageRecorded)await reportVisionUsage(onUsage,readModelTokenUsage({}),"Groq",model);
       if(index===models.length-1||!retryable(error))throw error;
-      await reportVisionUsage(onUsage,readModelTokenUsage({}),"Groq",model);
     }
   }
   throw lastError??new Error("No active Groq vision model is available.");
@@ -114,6 +115,7 @@ async function analyseImageWithGemini(bytes:Buffer,mimeType:string,instruction:s
   const models=Array.from(new Set([...preferred.filter(model=>!discovered.length||discovered.includes(model)),...discovered]));
   let lastError:unknown;
   for(const [index,model] of models.entries()){
+    let usageRecorded=false;
     try{
       const response=await ai.models.generateContent({
         model,
@@ -122,13 +124,13 @@ async function analyseImageWithGemini(bytes:Buffer,mimeType:string,instruction:s
           {inlineData:{mimeType,data:bytes.toString("base64")}}
         ]}]
       });
-      await reportVisionUsage(onUsage,readModelTokenUsage({usage_metadata:response.usageMetadata}),"Gemini",model);
+      await reportVisionUsage(onUsage,readModelTokenUsage({usage_metadata:response.usageMetadata}),"Gemini",model);usageRecorded=true;
       if(response.text?.trim())return response.text;
       throw new Error("Gemini returned no vision analysis text.");
     }catch(error){
       lastError=error;
+      if(!usageRecorded)await reportVisionUsage(onUsage,readModelTokenUsage({}),"Gemini",model);
       if(index===models.length-1||!retryable(error))throw error;
-      await reportVisionUsage(onUsage,readModelTokenUsage({}),"Gemini",model);
     }
   }
   throw lastError??new Error("No active Gemini vision model is available.");
