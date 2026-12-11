@@ -43,24 +43,22 @@ export async function POST(request:Request){
     const bytes=Buffer.from(await audio.arrayBuffer());
     let lastError:unknown;
     for(const model of candidates){
+      let usageRecorded=false;
+      const recordAttempt=async(durationSeconds:number|null)=>{
+        if(usageRecorded)return true;
+        try{
+          await recordTutorUsageEvent({ownerId:usageOwnerId,source:"transcription",provider:"Groq",model,status:"unreported",inputTokens:null,outputTokens:null,otherTokens:null,totalTokens:null,cachedInputTokens:null,billableUnits:null,billableUnit:null,durationSeconds});
+          usageRecorded=true;return true;
+        }catch(error){logTutorError(diagnosticId,"record transcription provider usage",error);return false;}
+      };
       try{
         const file=new File([bytes],audio.name||"voice-note.webm",{type:audio.type});
         const result=await client.audio.transcriptions.create({file,model,response_format:"verbose_json"});
-        const text=result.text?.trim()??"";
-        if(!text)return NextResponse.json({error:"Tutor could not detect speech in that recording."},{status:422});
         const durationValue=(result as typeof result&{duration?:unknown}).duration;
         const durationSeconds=typeof durationValue==="number"&&Number.isFinite(durationValue)&&durationValue>=0?durationValue:null;
-        let usageRecorded=true;
-        try{
-          await recordTutorUsageEvent({
-            ownerId:usageOwnerId,source:"transcription",provider:"Groq",model,status:"unreported",
-            inputTokens:null,outputTokens:null,otherTokens:null,totalTokens:null,cachedInputTokens:null,
-            billableUnits:null,billableUnit:null,durationSeconds
-          });
-        }catch(error){
-          usageRecorded=false;
-          logTutorError(diagnosticId,"record transcription provider usage",error);
-        }
+        const usageRecorded=await recordAttempt(durationSeconds);
+        const text=result.text?.trim()??"";
+        if(!text)return NextResponse.json({error:"Tutor could not detect speech in that recording."},{status:422});
         return NextResponse.json({
           text,
           language:"language" in result?String(result.language??"auto"):"auto",
@@ -68,6 +66,7 @@ export async function POST(request:Request){
         },{headers:{"Cache-Control":"no-store"}});
       }catch(error){
         lastError=error;
+        await recordAttempt(null);
         const status=Number((error as {status?:number}|null)?.status??0);
         if(![400,404,408,409,429,500,502,503,504].includes(status))throw error;
       }
