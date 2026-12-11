@@ -497,49 +497,67 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,thinkingEnable
   return {sessionId,projectRoot,scripts:(result.scripts&&typeof result.scripts==="object"?result.scripts:{}) as Record<string,string>,hasPackageJson:result.hasPackageJson===true};
  };
  const runWorkspaceChecks=async(snapshot:WorkspaceFile[]):Promise<LocalTestResult[]>=>{
-  setRunnerBusy(true);setRunnerNotice("Syncing selected project to the local test sandbox…");setRightTab("terminal");setMobileTab("agent");
-  setRunnerLogs(current=>[...current,"--- Syncing workspace snapshot ---"]);
-  try{
-   const workspace=await syncRunnerWorkspace(snapshot),sessionId=workspace.sessionId;
-   setRunnerNotice("Installing dependencies in local sandbox"+(workspace.projectRoot?" · "+workspace.projectRoot:"")+"…");
-   const install=await localRunnerRequest("/install",{sessionId});
-   const installOutput=String(install.output??"");
-   setRunnerLogs(current=>[...current,"$ npm install --ignore-scripts",installOutput||"Dependency install finished."]);
-   if(install.ok!==true){setRunnerNotice("Dependency installation failed. See terminal output.");return [{script:"install",ok:false,exitCode:Number(install.exitCode??1),output:installOutput}];}
-   
-   if(install.skipped===true){setRunnerNotice(String(install.output??"No package.json was found."));return [];}
-   const preferred=["typecheck","lint","test","test:e2e","build"];
-   const scripts=preferred.filter(name=>typeof workspace.scripts[name]==="string");
-   if(!scripts.length){setRunnerNotice("Dependencies installed. No standard typecheck, lint, test or build scripts were declared in package.json.");return [];}
-   const results:LocalTestResult[]=[];
-   for(const script of scripts){
-    setRunnerNotice("Running npm run "+script+" …");
-    setRunnerLogs(current=>[...current,"","$ npm run "+script]);
-    const result=await localRunnerRequest("/run",{sessionId,script});
-    const item:LocalTestResult={script,ok:result.ok===true,exitCode:Number(result.exitCode??1),output:String(result.output??"")};
-    results.push(item);setRunnerLogs(current=>[...current,item.output||("Exit code "+item.exitCode)]);
-   }
-   setTestResults(results);
-   const passed=results.filter(item=>item.ok).length,failed=results.length-passed;
-   setRunnerNotice(failed?passed+" check(s) passed; "+failed+" failed. Tutor X will send the failure output into an automatic repair pass.":passed+" project check(s) passed.");
-   return results;
-  }catch(error){const message=error instanceof Error?error.message:"Local terminal checks failed.";setRunnerNotice(message);setRunnerLogs(current=>[...current,message]);return [{script:"local runner",ok:false,exitCode:1,output:message}];}
-  finally{setRunnerBusy(false);}
- };
- const startPreview=async()=>{
-  if(runnerBusy)return;setRunnerBusy(true);setRunnerNotice("Preparing a local preview from the selected project…");
-  try{
-   await localRunnerRequest("/health");setRunnerConnected(true);
-   const workspace=await syncRunnerWorkspace(virtualChanges(files,ops)),sessionId=workspace.sessionId;
-   if(!workspace.hasPackageJson)throw new Error("No package.json found in this folder. Select the project directory containing the app package.json to start Browser preview.");
-   setRunnerNotice("Installing dependencies in local sandbox"+(workspace.projectRoot?" · "+workspace.projectRoot:"")+"…");const install=await localRunnerRequest("/install",{sessionId});setRunnerLogs(current=>[...current,String(install.output??"")]);if(install.ok!==true)throw new Error("Dependency installation failed. See Terminal tab.");
-   const result=await localRunnerRequest("/preview/start",{sessionId});
-   if(result.ok!==true)throw new Error(String(result.error??"The preview server did not start."));
-   const url=String(result.url??"");setPreviewUrl(url);setRightTab("browser");setRunnerNotice("Preview is running from the isolated local test copy.");setRunnerConnected(true);
-  }catch(error){setRunnerNotice(error instanceof Error?error.message:"Could not start local preview.");setRunnerLogs(current=>[...current,error instanceof Error?error.message:"Preview failed."]);}
-  finally{setRunnerBusy(false);}
- };
- const connectRunner=async()=>{
+   setRunnerBusy(true);setRunnerNotice("Syncing selected project to the local test sandbox…");setRightTab("terminal");setMobileTab("agent");
+   setRunnerLogs(current=>[...current,"--- Syncing workspace snapshot ---"]);
+   try{
+    const workspace=await syncRunnerWorkspace(snapshot),sessionId=workspace.sessionId;
+    setRunnerNotice("Installing dependencies in local sandbox"+(workspace.projectRoot?" · "+workspace.projectRoot:"")+"…");
+    const install=await localRunnerRequest("/install",{sessionId});
+    const installOutput=String(install.output??"");
+    setRunnerLogs(current=>[...current,"$ npm install --ignore-scripts",installOutput||"Dependency install finished."]);
+    if(install.ok!==true){setRunnerNotice("Dependency installation failed. See terminal output.");return [{script:"install",ok:false,exitCode:Number(install.exitCode??1),output:installOutput}];}
+    if(install.skipped===true){setRunnerNotice(String(install.output??"No package.json was found."));return [];}
+    const preferred=["typecheck","type-check","check","lint","test","test:unit","test:integration","test:e2e","build","validate"];
+    const scripts=preferred.filter(name=>typeof workspace.scripts[name]==="string");
+    const results:LocalTestResult[]=[];
+    if(!scripts.length)setRunnerNotice("Dependencies installed. No standard check scripts were declared; Tutor X will verify that the project preview starts.");
+    for(const script of scripts){
+     setRunnerNotice("Running npm run "+script+" …");
+     setRunnerLogs(current=>[...current,"","$ npm run "+script]);
+     const result=await localRunnerRequest("/run",{sessionId,script});
+     const item:LocalTestResult={script,ok:result.ok===true,exitCode:Number(result.exitCode??1),output:String(result.output??"")};
+     results.push(item);setRunnerLogs(current=>[...current,item.output||("Exit code "+item.exitCode)]);
+    }
+    if(results.every(item=>item.ok)){
+     setRunnerNotice("Checks passed. Starting the project preview in the same sandbox…");
+     const preview=await startPreview(snapshot,sessionId);
+     results.push({script:"preview",ok:preview.ok,exitCode:preview.ok?0:1,output:preview.output});
+    }
+    setTestResults(results);
+    const passed=results.filter(item=>item.ok).length,failed=results.length-passed;
+    setRunnerNotice(failed?passed+" check(s) passed; "+failed+" failed. Tutor X will send the failure output into an automatic repair pass.":passed+" verification step(s), including preview startup, passed.");
+    return results;
+   }catch(error){const message=error instanceof Error?error.message:"Local terminal checks failed.";setRunnerNotice(message);setRunnerLogs(current=>[...current,message]);return [{script:"local runner",ok:false,exitCode:1,output:message}];}
+   finally{setRunnerBusy(false);}
+  };
+  const startPreview=async(snapshotOverride?:WorkspaceFile[],existingSessionId?:string):Promise<{ok:boolean;output:string}>=>{
+   const usingCheckSession=Boolean(existingSessionId);
+   if(runnerBusy&&!usingCheckSession)return {ok:false,output:"The local runner is already executing another task."};
+   if(!usingCheckSession)setRunnerBusy(true);
+   setRunnerNotice("Preparing a local preview from the selected project…");
+   try{
+    await localRunnerRequest("/health");setRunnerConnected(true);
+    let sessionId=existingSessionId??"";
+    if(!sessionId){
+     const workspace=await syncRunnerWorkspace(snapshotOverride??virtualChanges(files,ops));
+     sessionId=workspace.sessionId;
+     if(!workspace.hasPackageJson)throw new Error("No package.json found in this folder. Select the project directory containing the app package.json to start Browser preview.");
+     setRunnerNotice("Installing dependencies in local sandbox"+(workspace.projectRoot?" · "+workspace.projectRoot:"")+"…");
+     const install=await localRunnerRequest("/install",{sessionId});
+     setRunnerLogs(current=>[...current,String(install.output??"")]);
+     if(install.ok!==true)throw new Error("Dependency installation failed. See Terminal tab.");
+    }
+    const result=await localRunnerRequest("/preview/start",{sessionId});
+    if(result.ok!==true)throw new Error(String(result.error??"The preview server did not start."));
+    const url=String(result.url??"");setPreviewUrl(url);setRightTab("browser");setRunnerNotice("Preview is running from the verified isolated project copy.");setRunnerConnected(true);
+    return {ok:true,output:"Preview server started successfully at "+url+"."};
+   }catch(error){
+    const message=error instanceof Error?error.message:"Could not start local preview.";
+    setRunnerNotice(message);setRunnerLogs(current=>[...current,message]);
+    return {ok:false,output:message};
+   }finally{if(!usingCheckSession)setRunnerBusy(false);}
+  };
+  const connectRunner=async()=>{
   setRunnerBusy(true);setRunnerNotice("Connecting to the local device runner…");
   try{const result=await localRunnerRequest("/health");if(result.ok!==true)throw new Error("Local runner health check failed.");setRunnerConnected(true);setRunnerNotice("Connected to the local runner. Test and preview jobs use an isolated copy of the selected folder.");setRightTab("terminal");}
   catch(error){const message=error instanceof Error?error.message:"Could not connect to the local runner.";setRunnerConnected(false);setRunnerNotice(message+" Start npm run dev on this device; for a hosted Tutor page, allow its exact origin in TUTORX_ALLOWED_ORIGIN.");}
