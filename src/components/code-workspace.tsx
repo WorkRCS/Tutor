@@ -259,7 +259,7 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
     const writePaths=savedOps.filter((op:Operation)=>op.type==="write").map((op:Operation)=>op.path);
     const first=savedOps.find((op:Operation)=>op.type==="write");
     const fallback=snapshot.find(file=>file.path===(first?.path??""));
-    syncTaskUrl(String(data.id??id),true);root.current=null;setPreviewUrl("");setRunnerSession("");setRunnerLogs([]);setRunnerNotice("");
+    syncTaskUrl(String(data.id??id),true);root.current=null;if(runnerSession)void localRunnerRequest("/session/close",{sessionId:runnerSession}).catch(()=>{});setPreviewUrl("");setRunnerSession("");setRunnerLogs([]);setRunnerNotice("");
     startHistoryTransition(()=>{
      setActiveTaskId(String(data.id??id));setActiveTaskTitle(String(data.title??"Saved task"));setFolder("");
      setFiles(virtualChanges(snapshot,savedOps));setOps(savedOps);
@@ -438,7 +438,7 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
   try{
    const picker=(window as unknown as {showDirectoryPicker?:(options:{mode:"readwrite"})=>Promise<DirectoryLike>}).showDirectoryPicker;
    if(!picker){setNotice("Folder read/write needs Chrome or Edge with File System Access support. Individual files can still be attached.");return;}
-   const handle=await picker({mode:"readwrite"});root.current=handle;syncTaskUrl(null,true);setActiveTaskId("");setActiveTaskTitle("");changeSteps([]);setSources([]);setTask("");setTestResults([]);setPreviewUrl("");setRunnerSession("");setRunnerLogs([]);setRunnerNotice("");setPreviewPaneOpen(false);setFolderPermissionRequired(false);setFolder(handle.name);setCollapsedFolders(new Set());setOps([]);setFiles([]);setMessages([]);setActivePath("");setEditor("");setOpenTabs([]);setEditingFile(false);setDirtyPaths(new Set());await scan(handle);
+   const handle=await picker({mode:"readwrite"});root.current=handle;if(runnerSession)void localRunnerRequest("/session/close",{sessionId:runnerSession}).catch(()=>{});syncTaskUrl(null,true);setActiveTaskId("");setActiveTaskTitle("");changeSteps([]);setSources([]);setTask("");setTestResults([]);setPreviewUrl("");setRunnerSession("");setRunnerLogs([]);setRunnerNotice("");setPreviewPaneOpen(false);setFolderPermissionRequired(false);setFolder(handle.name);setCollapsedFolders(new Set());setOps([]);setFiles([]);setMessages([]);setActivePath("");setEditor("");setOpenTabs([]);setEditingFile(false);setDirtyPaths(new Set());await scan(handle);
   }catch(error){if(error instanceof Error&&error.name==="AbortError")return;setNotice(error instanceof Error?error.message:"Folder access was not granted.");}
  },[scan]);
  const restoreFolderAccess=useCallback(async()=>{
