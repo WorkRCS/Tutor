@@ -130,7 +130,7 @@ export default function TutorUsagePanel(){
  },[]);
  useEffect(()=>{
   const controller=new AbortController();
-  void load(controller.signal);
+  queueMicrotask(()=>{if(!controller.signal.aborted)void load(controller.signal);});
   return()=>controller.abort();
  },[load]);
  return <section className="tutor-usage-panel" aria-label="Token usage">
