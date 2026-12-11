@@ -1,12 +1,11 @@
 "use client";
 import {useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore,useTransition,type CSSProperties,type PointerEvent as ReactPointerEvent,type KeyboardEvent as ReactKeyboardEvent,type UIEvent} from "react";
-import {isTutorXDirectoryHandle,loadTutorXSession,saveTutorXSession,type TutorXLocalSession} from "@/lib/client/tutorx-session";
 import TutorMarkdown from "@/components/tutor-markdown";
 import TutorWorkspaceSidebar from "@/components/tutor-workspace-sidebar";
 import TutorUsagePanel from "@/components/tutor-usage-panel";
 import hljs from "highlight.js/lib/common";
 import Image from "next/image";
-import {ArrowUp,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,CircleAlert,Code2,Copy,Eye,ExternalLink,FlaskConical,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Mic,MicOff,Paperclip,PenLine,PanelLeftOpen,Play,RefreshCw,Save,Search,ShieldCheck,SlidersHorizontal,Sparkles,Sun,Moon,TerminalSquare,Trash2,X} from "lucide-react";
+import {ArrowUp,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,CircleAlert,Code2,Copy,Eye,ExternalLink,FlaskConical,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Mic,MicOff,Monitor,Paperclip,PenLine,PanelLeftOpen,Play,RefreshCw,Save,Search,ShieldCheck,SlidersHorizontal,Sparkles,Sun,Moon,TerminalSquare,Trash2,X} from "lucide-react";
 import type {ChatSource} from "@/lib/types";
 type SpeechRecognitionAlternativeLike={transcript:string};
 type SpeechRecognitionResultLike=ArrayLike<SpeechRecognitionAlternativeLike>&{isFinal:boolean};
@@ -25,7 +24,7 @@ type AgentMessage={id:string;role:"user"|"assistant";content:string};
 type AgentStep={id:string;label:string;detail?:string;kind:string;status:"active"|"complete"|"error"};
 type FileLike={kind:"file";name:string;getFile:()=>Promise<File>;createWritable:()=>Promise<{write:(value:string)=>Promise<void>;close:()=>Promise<void>}>};
 type DirectoryLike={kind:"directory";name:string;entries:()=>AsyncIterable<[string,DirectoryLike|FileLike]>;getDirectoryHandle:(name:string,options?:{create?:boolean})=>Promise<DirectoryLike>;getFileHandle:(name:string,options?:{create?:boolean})=>Promise<FileLike>;removeEntry:(name:string,options?:{recursive?:boolean})=>Promise<void>};
-type Props={onExit:()=>void;theme:"system"|"light"|"dark";onToggleTheme:()=>void};
+type Props={onExit:()=>void;theme:"system"|"light"|"dark";onToggleTheme:()=>void;onChangeTheme:(theme:"system"|"light"|"dark")=>void};
 type LocalTestResult={script:string;ok:boolean;exitCode:number;output:string};
 
 
@@ -154,9 +153,9 @@ function mergeOps(old:Operation[],next:Operation[]){const map=new Map(old.map(it
 function virtualChanges(files:WorkspaceFile[],ops:Operation[]){const map=new Map(files.map(file=>[file.path,file]));for(const op of ops){if(op.type==="delete")map.delete(op.path);if(op.type==="write")map.set(op.path,{path:op.path,content:op.content,size:new Blob([op.content]).size});}return [...map.values()].sort((a,b)=>a.path.localeCompare(b.path));}
 function sizeText(size:number){return size<1024?size+" B":size<1048576?(size/1024).toFixed(1)+" KB":(size/1048576).toFixed(1)+" MB";}
 
-export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
- const root=useRef<DirectoryLike|null>(null),sessionHydrated=useRef(false),sessionSnapshot=useRef<TutorXLocalSession|null>(null),recorder=useRef<MediaRecorder|null>(null),media=useRef<MediaStream|null>(null),chunks=useRef<Blob[]>([]),uploadRef=useRef<HTMLInputElement>(null),taskInputRef=useRef<HTMLTextAreaElement>(null),previewFrame=useRef<HTMLIFrameElement|null>(null),speechRecognition=useRef<SpeechRecognitionLike|null>(null),dictationBase=useRef("");
- const [folder,setFolder]=useState(""),[files,setFiles]=useState<WorkspaceFile[]>([]),[activePath,setActivePath]=useState(""),[editor,setEditor]=useState(""),[ops,setOps]=useState<Operation[]>([]),[openTabs,setOpenTabs]=useState<string[]>([]),[editingFile,setEditingFile]=useState(false),[autoSave,setAutoSave]=useState(false),[dirtyPaths,setDirtyPaths]=useState<Set<string>>(()=>new Set()),[fileSaving,setFileSaving]=useState(false),[folderPermissionRequired,setFolderPermissionRequired]=useState(false),[restoringSession,setRestoringSession]=useState(true);
+export default function CodeWorkspace({onExit,theme,onToggleTheme,onChangeTheme}:Props){
+ const root=useRef<DirectoryLike|null>(null),recorder=useRef<MediaRecorder|null>(null),media=useRef<MediaStream|null>(null),chunks=useRef<Blob[]>([]),uploadRef=useRef<HTMLInputElement>(null),taskInputRef=useRef<HTMLTextAreaElement>(null),previewFrame=useRef<HTMLIFrameElement|null>(null),speechRecognition=useRef<SpeechRecognitionLike|null>(null),dictationBase=useRef("");
+ const [folder,setFolder]=useState(""),[files,setFiles]=useState<WorkspaceFile[]>([]),[activePath,setActivePath]=useState(""),[editor,setEditor]=useState(""),[ops,setOps]=useState<Operation[]>([]),[openTabs,setOpenTabs]=useState<string[]>([]),[editingFile,setEditingFile]=useState(false),[autoSave,setAutoSave]=useState(false),[dirtyPaths,setDirtyPaths]=useState<Set<string>>(()=>new Set()),[fileSaving,setFileSaving]=useState(false),[folderPermissionRequired,setFolderPermissionRequired]=useState(false);
  const [filter,setFilter]=useState(""),[task,setTask]=useState(""),[effort,setEffort]=useState<"low"|"medium"|"high">("medium");
  const [messages,setMessages]=useState<AgentMessage[]>([]),[steps,setSteps]=useState<AgentStep[]>([]),[sources,setSources]=useState<ChatSource[]>([]),[attachments,setAttachments]=useState<File[]>([]);
  const stepsRef=useRef<AgentStep[]>([]);
@@ -238,7 +237,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
     const fallback=snapshot.find(file=>file.path===(first?.path??""));
     syncTaskUrl(String(data.id??id));root.current=null;
     startHistoryTransition(()=>{
-     setActiveTaskId(String(data.id??id));setFolder(String(data.projectRoot??""));
+     setActiveTaskId(String(data.id??id));setFolder("");
      setFiles(virtualChanges(snapshot,savedOps));setOps(savedOps);
      setMessages(Array.isArray(data.messages)?data.messages:[]);
      changeSteps(Array.isArray(data.steps)?data.steps:[]);setTestResults(Array.isArray(data.testResults)?data.testResults:[]);
@@ -349,11 +348,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
  const changedPaths=useMemo(()=>new Set(ops.map(op=>op.path)),[ops]);
  const summary=useMemo(()=>ops.reduce((acc,op)=>{acc[op.type]=(acc[op.type]??0)+1;return acc;},{} as Record<string,number>),[ops]);
  const hasPendingApply=ops.some(op=>op.type==="delete"||(op.type==="write"&&!op.saved)||(op.type==="mkdir"&&!op.saved));
- useEffect(()=>{
-   const sessionHandle=root.current as (DirectoryLike&{queryPermission?:(descriptor:{mode:"readwrite"})=>Promise<PermissionState>;requestPermission?:(descriptor:{mode:"readwrite"})=>Promise<PermissionState>})|null;
-   sessionSnapshot.current=sessionHandle&&folder?{handle:sessionHandle,folder,activePath,openTabs,collapsedFolders:[...collapsedFolders],sideTab,mobileTab,rightTab,autoSave,files,operations:ops,messages,steps,sources,task,activeTaskId,testResults,updatedAt:Date.now()}:null;
-  },[folder,activePath,openTabs,collapsedFolders,sideTab,mobileTab,rightTab,autoSave,files,ops,messages,steps,sources,task,activeTaskId,testResults]);
-   const scan=useCallback(async(handle:DirectoryLike):Promise<WorkspaceFile[]>=>{
+  const scan=useCallback(async(handle:DirectoryLike):Promise<WorkspaceFile[]>=>{
   setScanning(true);
   try{
    const loaded:WorkspaceFile[]=[],candidates:Array<{path:string;handle:FileLike}>=[];
@@ -426,45 +421,6 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
   }catch(error){setNotice(error instanceof Error?error.message:"Could not restore access to the selected folder.");}
  },[openFolder,scan,ops,activePath,folder]);
  const onLocationClick=()=>{if(folderPermissionRequired)void restoreFolderAccess();else void openFolder();};
- useEffect(()=>{
-  let active=true;
-  void loadTutorXSession().then(async saved=>{
-   if(!active)return;
-   if(!saved||!isTutorXDirectoryHandle(saved.handle)){sessionHydrated.current=true;setRestoringSession(false);return;}
-   const handle=saved.handle as DirectoryLike&{queryPermission?:(descriptor:{mode:"readwrite"})=>Promise<PermissionState>;requestPermission?:(descriptor:{mode:"readwrite"})=>Promise<PermissionState>};
-   root.current=handle;setFolder(saved.folder||handle.name);setFolderPermissionRequired(true);
-   setActivePath(saved.activePath||"");setOpenTabs(Array.isArray(saved.openTabs)?saved.openTabs:[]);
-   setCollapsedFolders(new Set(Array.isArray(saved.collapsedFolders)?saved.collapsedFolders:[]));
-   setSideTab(saved.sideTab==="changes"?"changes":"files");
-   setMobileTab(saved.mobileTab==="files"||saved.mobileTab==="agent"?saved.mobileTab:"editor");
-   setRightTab(saved.rightTab==="browser"||saved.rightTab==="terminal"?saved.rightTab:"editor");setAutoSave(saved.autoSave===true);
-   const restoredFiles=Array.isArray(saved.files)?saved.files as WorkspaceFile[]:[];
-   const restoredOps=Array.isArray(saved.operations)?saved.operations as Operation[]:[];
-   setFiles(virtualChanges(restoredFiles,restoredOps));setOps(restoredOps);
-   setMessages(Array.isArray(saved.messages)?saved.messages as AgentMessage[]:[]);
-   changeSteps(Array.isArray(saved.steps)?saved.steps as AgentStep[]:[]);
-   setSources(Array.isArray(saved.sources)?saved.sources as ChatSource[]:[]);
-   setTask(typeof saved.task==="string"?saved.task:"");setActiveTaskId(typeof saved.activeTaskId==="string"?saved.activeTaskId:"");
-   setTestResults(Array.isArray(saved.testResults)?saved.testResults as LocalTestResult[]:[]);
-   const permission=await handle.queryPermission?.({mode:"readwrite"});
-   if(!active)return;
-   if(permission==="granted"){
-    const loaded=await scanRef.current(handle);if(!active)return;
-    const combined=virtualChanges(loaded,restoredOps);setFiles(combined);setFolderPermissionRequired(false);
-    const restoredPath=saved.activePath&&combined.some(file=>file.path===saved.activePath)?saved.activePath:restoredOps.find((op):op is Extract<Operation,{type:"write"}>=>op.type==="write")?.path??"";
-    setActivePath(restoredPath);setEditor(combined.find(file=>file.path===restoredPath)?.content??"");
-    setNotice("Restored your previous Tutor X project and workspace.");
-   }else setNotice("Your previous Tutor X project is remembered. Select its location chip to restore folder access.");
-   sessionHydrated.current=true;setRestoringSession(false);
-  }).catch(()=>{if(active){sessionHydrated.current=true;setRestoringSession(false);setNotice("The saved Tutor X session could not be restored. You can still open your project folder.");}});
-  return()=>{active=false;};
- },[changeSteps]);
- useEffect(()=>{
-  if(!sessionHydrated.current||!root.current||!folder)return;
-  const timer=window.setTimeout(()=>{const snapshot=sessionSnapshot.current;if(snapshot)void saveTutorXSession(snapshot).catch(()=>{});},500);
-  return()=>window.clearTimeout(timer);
- },[folder,activePath,openTabs,collapsedFolders,sideTab,mobileTab,rightTab,autoSave,files,ops,messages,steps,sources,task,activeTaskId,testResults]);
- useEffect(()=>()=>{const snapshot=sessionSnapshot.current;if(snapshot)void saveTutorXSession(snapshot).catch(()=>{});},[]);
  useEffect(()=>()=>{try{speechRecognition.current?.abort();recorder.current?.stop();}catch{}media.current?.getTracks().forEach(track=>track.stop());},[]);
  useEffect(()=>{const receive=(event:MessageEvent)=>{const data=event.data as {source?:string;type?:string;detail?:Record<string,unknown>}|null;if(!data||data.source!=="tutorx-local-preview")return;const detail=data.detail??{};const line=data.type==="autofill-result"?"Auto-filled "+String(detail.filled??0)+" field(s); skipped "+String(detail.skipped??0)+".":data.type==="preview-ready"?"Browser preview ready: "+String(detail.title??detail.url??"loaded"):String(data.type??"browser event")+": "+String(detail.message??detail.url??"");if(line)setRunnerLogs(current=>[...current.slice(-80),line]);};window.addEventListener("message",receive);return()=>window.removeEventListener("message",receive);},[]);
 
@@ -819,9 +775,9 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
   <header className="code-topbar flex h-14 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-5">
    {!sidebarOpen&&<button type="button" onClick={()=>setSidebarOpen(true)} className="code-mobile-sidebar-trigger lg:hidden" aria-label="Open sidebar" title="Open sidebar"><PanelLeftOpen size={17}/></button>}
    <div className="code-topbar-actions">
-    <button type="button" onClick={onLocationClick} disabled={scanning||restoringSession} className="code-location-button" title={folderPermissionRequired?"Restore access to your remembered project folder.":"Project folder and current file, shown relative to the folder you selected. Browsers do not expose the drive letter or absolute device path. Click to choose another folder."} aria-label={folder?"Project folder: "+folder+(activePath?". Selected file: "+activePath:"")+". Click to change folder.":"Choose a device folder"}>
+    <button type="button" onClick={onLocationClick} disabled={scanning} className="code-location-button" title={folderPermissionRequired?"Restore access to your remembered project folder.":"Project folder and current file, shown relative to the folder you selected. Browsers do not expose the drive letter or absolute device path. Click to choose another folder."} aria-label={folder?"Project folder: "+folder+(activePath?". Selected file: "+activePath:"")+". Click to change folder.":"Choose a device folder"}>
      <FolderGlyph open={Boolean(folder)}/>
-     <span className="code-location-copy"><span className="code-location-label">{folderPermissionRequired?"Access needed":activePath?"Project folder · Selected file":"Project folder"}</span><span className="code-location-path">{folder?[folder,activePath].filter(Boolean).join(" / "):restoringSession?"Restoring saved folder…":"Choose a device folder"}</span></span>
+     <span className="code-location-copy"><span className="code-location-label">{folderPermissionRequired?"Access needed":activePath?"Project folder · Selected file":"Project folder"}</span><span className="code-location-path">{folder?[folder,activePath].filter(Boolean).join(" / "):"Choose a device folder"}</span></span>
      <ChevronDown size={14}/>
     </button>
     <button type="button" onClick={()=>{const next=!previewPaneOpen;setPreviewPaneOpen(next);if(next){setRightTab("browser");setMobileTab("editor");}else setMobileTab("agent");}} className="code-preview-trigger" title={previewPaneOpen?"Hide the right-side workspace":"Open the right-side workspace"} aria-label={previewPaneOpen?"Hide right-side view":"Open right-side view"} aria-pressed={previewPaneOpen}><Eye size={15}/><span>View</span></button>
@@ -922,10 +878,21 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
     <div className="mt-4 flex justify-end gap-2"><button type="button" onClick={()=>setConfirmDeleteTaskId("")} disabled={!!deletingTaskId} className="code-dialog-secondary">Cancel</button><button type="button" onClick={()=>void deleteTaskHistory(confirmDeleteTaskId)} disabled={!!deletingTaskId} className="code-dialog-danger">{deletingTaskId?<LoaderCircle size={13} className="animate-spin"/>:<Trash2 size={13}/>} Delete task</button></div>
    </section>
   </div>}
-  {settingsOpen&&<div className="tutor-dialog-backdrop fixed inset-0 z-[90] flex items-center justify-center p-4" onClick={()=>setSettingsOpen(false)}>
-   <section role="dialog" aria-modal="true" aria-labelledby="tutor-x-settings-title" className="tutor-dialog code-usage-settings-dialog max-h-[min(92svh,920px)] w-full max-w-5xl overflow-y-auto rounded-3xl p-5 sm:p-6" onClick={event=>event.stopPropagation()}>
-    <div className="mb-4 flex items-start justify-between"><div><p className="mb-1 text-[10px] font-semibold uppercase tracking-[.16em] text-sky-300">Tutor X</p><h2 id="tutor-x-settings-title" className="text-lg font-semibold">Settings</h2><p className="mt-1 text-xs text-neutral-500">Server-reported model usage for this browser profile.</p></div><button type="button" onClick={()=>setSettingsOpen(false)} className="rounded-xl p-2 text-neutral-400 hover:bg-white/[0.07]" aria-label="Close settings"><X size={18}/></button></div>
+  {settingsOpen&&<div className="tutor-dialog-backdrop tutor-modal-backdrop fixed inset-0 z-[90] flex items-center justify-center p-4" onClick={()=>setSettingsOpen(false)}>
+   <section role="dialog" aria-modal="true" aria-labelledby="tutor-x-settings-title" className="tutor-dialog tutor-settings-dialog code-usage-settings-dialog max-h-[min(92svh,920px)] w-full max-w-5xl overflow-y-auto rounded-3xl p-5 sm:p-6" onClick={event=>event.stopPropagation()}>
+    <div className="tutor-settings-header mb-5 flex items-start justify-between">
+     <div><p className="mb-1 text-[10px] font-semibold uppercase tracking-[.16em] text-sky-300">Personal workspace</p><h2 id="tutor-x-settings-title" className="text-lg font-semibold tracking-tight">Appearance & settings</h2><p className="mt-1 text-xs text-neutral-500">Tune the chat interface for your device.</p></div>
+     <button type="button" onClick={()=>setSettingsOpen(false)} className="rounded-xl p-2 text-neutral-400 hover:bg-white/[0.07]" aria-label="Close settings"><X size={18}/></button>
+    </div>
     <TutorUsagePanel/>
+    <div className="tutor-settings-section mb-4">
+     <p className="tutor-settings-label mb-2 px-1 text-xs font-medium text-neutral-400">Appearance</p>
+     <div className="grid grid-cols-3 gap-2">
+      {(["system","light","dark"] as const).map(option=><button key={option} type="button" onClick={()=>onChangeTheme(option)} aria-pressed={theme===option} className="tutor-theme-choice flex flex-col items-center gap-2 rounded-xl border px-2 py-3 text-xs font-medium transition" data-selected={theme===option}>{option==="system"?<Monitor size={19}/>:option==="light"?<Sun size={19}/>:<Moon size={19}/>}<span>{option==="system"?"System":option==="light"?"Light":"Dark"}</span></button>)}
+     </div>
+     <p className="mt-2 px-1 text-[10px] leading-4 text-neutral-500">System follows your device. Light and dark are saved as your preference.</p>
+    </div>
+    <p className="mt-4 text-[11px] leading-5 text-neutral-600">Preferences are saved in this browser. Appearance follows your selected theme.</p>
     <button type="button" onClick={()=>setSettingsOpen(false)} className="mt-5 w-full rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-neutral-200">Done</button>
    </section>
   </div>}
