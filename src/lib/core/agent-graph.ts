@@ -79,11 +79,12 @@ function retryableModelError(error:unknown){
   const toolCompatibilityFailure=/((tool|function call|function declaration|function response|tool schema).{0,110}(not supported|unsupported|not implemented|unavailable|invalid|malformed|could not be parsed|rejected|failed))|((does not support|doesn't support).{0,60}(tool|function calling))|(malformed.{0,80}(tool|function call|function declaration|request format))|(invalid.{0,80}(tool|function call|function declaration|tool schema|function schema))|(expected.{0,60}(tool|function|parameter|schema))/i.test(message);
 
   const contentBlockCompatibility=/messages\.\d+.*content\.\d+\.type|content\.\d+\.type.*(allowed values|one of)|(?:invalid|unsupported|unexpected).{0,70}(?:content block|message format|request format|parameter|schema)|(?:request|payload).{0,70}(?:malformed|invalid format|rejected)/i.test(message);
+  const requestFormatCompatibility=/(?:invalid|malformed|unsupported|rejected).{0,80}(?:request|payload|format|schema|parameter|tool|function)|(?:request|payload).{0,80}(?:invalid|malformed|unsupported|rejected|could not be parsed)/i.test(message);
   const providerContextCompatibility=/thought[\s_-]*signature/i.test(message);
   const modelAvailabilityFailure=/model.{0,80}(not found|unavailable|unsupported|does not exist|not enabled)|(?:not found|unavailable|unsupported).{0,80}model/i.test(message);
   const transientTransportFailure=error instanceof TypeError||/fetch failed|socket hang up|econnreset|econnrefused|etimedout|eai_again|network error|connection reset|stream.*(closed|interrupted)|premature close|request aborted/i.test(message);
-  if(status===401||status===403||status===400&&!toolCompatibilityFailure&&!contentBlockCompatibility&&!providerContextCompatibility&&!modelAvailabilityFailure||/invalid api key|unauthorized|permission denied/.test(message))return false;
-  return transientTransportFailure||toolCompatibilityFailure||contentBlockCompatibility||providerContextCompatibility||/empty model response|did not return a message/i.test(message)||[404,408,409,429,500,502,503,504].includes(status)
+  if(status===401||status===403||status===400&&!toolCompatibilityFailure&&!contentBlockCompatibility&&!requestFormatCompatibility&&!providerContextCompatibility&&!modelAvailabilityFailure||/invalid api key|unauthorized|permission denied/.test(message))return false;
+  return transientTransportFailure||toolCompatibilityFailure||contentBlockCompatibility||requestFormatCompatibility||providerContextCompatibility||/empty model response|did not return a message/i.test(message)||[404,408,409,429,500,502,503,504].includes(status)
     ||modelAvailabilityFailure||/overloaded|rate.?limit|resource exhausted|temporarily unavailable/.test(message);
 }
 
