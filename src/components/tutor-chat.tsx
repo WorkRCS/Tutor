@@ -24,10 +24,7 @@ const WORKSPACE_MODE_EVENT="tutor:workspace-mode-change";
 let runtimeWorkspaceMode:WorkspaceMode="chat";
 function getWorkspaceModeSnapshot():WorkspaceMode{
  if(typeof window==="undefined")return "chat";
- const params=new URLSearchParams(window.location.search);
- if(params.get("mode")!=="code")return "chat";
- if(params.get("task"))return "code";
- return runtimeWorkspaceMode;
+ return new URLSearchParams(window.location.search).get("mode")==="code"?"code":"chat";
 }
 function subscribeWorkspaceMode(listener:()=>void){
  if(typeof window==="undefined")return ()=>{};
@@ -207,11 +204,26 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     runtimeWorkspaceMode=mode;
     try{localStorage.removeItem(WORKSPACE_MODE_KEY);}catch{}
     const url=new URL(window.location.href);
-    if(mode==="code")url.searchParams.set("mode","code");
-    else{url.searchParams.delete("mode");url.searchParams.delete("task");}
-    window.history.replaceState({...window.history.state,workspaceMode:mode},"",url.pathname+url.search+url.hash);
+    if(mode==="code"){
+      // Tutor X has its own task identity. Never leave a normal chat ID in
+      // the pathname while the coding workspace is active.
+      url.pathname="/";
+      url.searchParams.set("mode","code");
+      url.searchParams.delete("task");
+    }else{
+      url.searchParams.delete("mode");
+      url.searchParams.delete("task");
+      url.pathname=conversationId?"/chat/"+encodeURIComponent(conversationId):"/";
+    }
+    const relative=url.pathname+url.search+url.hash;
+    window.history.replaceState({
+      ...(window.history.state??{}),
+      tutorConversationId:mode==="chat"?conversationId:null,
+      tutorXTaskId:null,
+      workspaceMode:mode
+    },"",relative);
     window.dispatchEvent(new Event(WORKSPACE_MODE_EVENT));
-  },[]);
+  },[conversationId]);
   const [sidebarOpen,setSidebarOpen]=useState(false);
   const [liveOpen,setLiveOpen]=useState(false);
   const [notice,setNotice]=useState("");
