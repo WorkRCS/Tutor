@@ -6,7 +6,7 @@ import TutorWorkspaceSidebar from "@/components/tutor-workspace-sidebar";
 import TutorUsagePanel from "@/components/tutor-usage-panel";
 import hljs from "highlight.js/lib/common";
 import Image from "next/image";
-import {ArrowUp,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,CircleAlert,Code2,Copy,ExternalLink,FlaskConical,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Menu,Mic,MicOff,Paperclip,PenLine,Play,RefreshCw,Save,Search,ShieldCheck,SlidersHorizontal,Sparkles,Sun,Moon,PanelLeftOpen,TerminalSquare,Trash2,X} from "lucide-react";
+import {ArrowUp,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,CircleAlert,Code2,Copy,ExternalLink,FlaskConical,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Mic,MicOff,Paperclip,PenLine,Play,RefreshCw,Save,Search,ShieldCheck,SlidersHorizontal,Sparkles,Sun,Moon,PanelLeftOpen,TerminalSquare,Trash2,X} from "lucide-react";
 import type {ChatSource} from "@/lib/types";
 type SpeechRecognitionAlternativeLike={transcript:string};
 type SpeechRecognitionResultLike=ArrayLike<SpeechRecognitionAlternativeLike>&{isFinal:boolean};
@@ -162,7 +162,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
  const stepsRef=useRef<AgentStep[]>([]);
  const changeSteps=useCallback((update:AgentStep[]|((current:AgentStep[])=>AgentStep[]))=>{const next=typeof update==="function"?update(stepsRef.current):update;stepsRef.current=next;setSteps(next);},[]);
  const [busy,setBusy]=useState(false),[scanning,setScanning]=useState(false),[applying,setApplying]=useState(false),[recording,setRecording]=useState(false),[transcribing,setTranscribing]=useState(false),[notice,setNotice]=useState("");
- const [expanded,setExpanded]=useState(true),[reviewOpen,setReviewOpen]=useState(true),[sideTab,setSideTab]=useState<"files"|"changes"|"history">("files"),[mobileTab,setMobileTab]=useState<"files"|"editor"|"agent">("editor");
+ const [expanded,setExpanded]=useState(true),[reviewOpen,setReviewOpen]=useState(true),[sideTab,setSideTab]=useState<"files"|"changes"|"history">("files"),[mobileTab,setMobileTab]=useState<"files"|"editor"|"agent">("agent");
  const [rightTab,setRightTab]=useState<"editor"|"browser"|"terminal">("browser"),[runnerConnected,setRunnerConnected]=useState(false),[runnerSession,setRunnerSession]=useState(""),[runnerProjectRoot,setRunnerProjectRoot]=useState(""),[runnerBusy,setRunnerBusy]=useState(false),[previewUrl,setPreviewUrl]=useState(""),[runnerLogs,setRunnerLogs]=useState<string[]>([]),[testResults,setTestResults]=useState<LocalTestResult[]>([]),[runnerNotice,setRunnerNotice]=useState("");
  const [activeTaskId,setActiveTaskId]=useState(""),[historyItems,setHistoryItems]=useState<TaskHistoryItem[]>([]),[historyLoading,setHistoryLoading]=useState(false),[deletingTaskId,setDeletingTaskId]=useState("");
  const [sidebarOpen,setSidebarOpen]=useState(false),[settingsOpen,setSettingsOpen]=useState(false);
