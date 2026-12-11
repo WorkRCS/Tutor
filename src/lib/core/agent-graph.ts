@@ -75,19 +75,19 @@ function retryableModelError(error:unknown){
   const status=Number((error as {status?:number;statusCode?:number}|null)?.status
     ??(error as {statusCode?:number}|null)?.statusCode??0);
   const message=error instanceof Error?error.message.toLowerCase():"";
-  const toolCompatibilityFailure=/((tool|function call|function declaration).{0,90}(not supported|unsupported|not implemented|unavailable))|((does not support|doesn't support).{0,50}(tool|function calling))/i.test(message);
+  const toolCompatibilityFailure=/((tool|function call|function declaration).{0,90}(not supported|unsupported|not implemented|unavailable|invalid|malformed|could not be parsed))|((does not support|doesn't support).{0,50}(tool|function calling))/i.test(message);
   const contentBlockCompatibility=/messages\.\d+.*content\.\d+\.type|content\.\d+\.type.*(allowed values|one of)/i.test(message);
   const providerContextCompatibility=/thought[\s_-]*signature/i.test(message);
   const transientTransportFailure=error instanceof TypeError||/fetch failed|socket hang up|econnreset|econnrefused|etimedout|eai_again|network error|connection reset|stream.*(closed|interrupted)|premature close|request aborted/i.test(message);
   if(status===401||status===403||status===400&&!toolCompatibilityFailure&&!contentBlockCompatibility&&!providerContextCompatibility||/invalid api key|unauthorized|permission denied|invalid argument|malformed request/.test(message))return false;
-  return transientTransportFailure||toolCompatibilityFailure||contentBlockCompatibility||providerContextCompatibility||[404,408,409,429,500,502,503,504].includes(status)
+  return transientTransportFailure||toolCompatibilityFailure||contentBlockCompatibility||providerContextCompatibility||/empty model response|did not return a message/i.test(message)||[404,408,409,429,500,502,503,504].includes(status)
     ||/model.*(not found|unavailable|unsupported|does not exist)|overloaded|rate.?limit|resource exhausted|temporarily unavailable/.test(message);
 }
 
 /**
- * Interleaved Groq and Gemini candidates provide provider-level failover.
- * If a streaming candidate fails after producing text, the client is sent a
- * reset event before the next candidate starts, so partial text is never duplicated.
+ * Groq candidates provide same-provider failover for chat and coding.
+ * Gemini is deliberately excluded here and is used only by the Live engine.
+ * If a streaming candidate fails after producing text, reset before retrying.
  */
 export function createTutorAgent(
   candidates:TutorModelCandidate[],
@@ -117,7 +117,9 @@ export function createTutorAgent(
         catch(error){emitStatus?.("Usage telemetry unavailable","warning",error instanceof Error?error.message:"Provider usage could not be recorded.");}
       };
       try{
-        const runnable=tools.length?candidate.model.bindTools?.(tools):candidate.model;
+        const groqModel=candidate.model as typeof candidate.model & {bindTools?:(toolset:StructuredTool[],options?:{parallel_tool_calls?:boolean})=>typeof candidate.model};
+        const toolOptions=/gpt-oss/i.test(candidate.modelId)?{parallel_tool_calls:false}:{};
+        const runnable=tools.length?groqModel.bindTools?.(tools,toolOptions):candidate.model;
         if(!runnable)throw new Error(candidate.provider+" model "+candidate.modelId+" cannot attach the requested Tutor tools.");
         attemptStarted=true;
         for await(const chunk of await runnable.stream(sanitizeModelHistory(state.messages,candidate.provider==="Gemini"),{signal:config.signal})){
@@ -126,6 +128,13 @@ export function createTutorAgent(
           if(delta){emittedVisibleText=true;emitToken(delta);}
         }
         if(!aggregate)throw new Error("The assistant did not return a message.");
+        if((aggregate.invalid_tool_calls?.length??0)>0){
+          const detail=aggregate.invalid_tool_calls.slice(0,3).map(call=>call.error||call.name||"invalid tool call").join("; ");
+          throw new Error("The Groq model returned malformed tool calls: "+detail);
+        }
+        if(!textDelta(aggregate.content).trim()&&(aggregate.tool_calls?.length??0)===0){
+          throw new Error("Empty model response: the Groq model returned neither user-facing text nor a valid tool call.");
+        }
         await recordAttemptUsage();
         return {messages:[new AIMessage({
           content:modelSafeContent(aggregate.content),
@@ -155,7 +164,7 @@ export function createTutorAgent(
 
   const reviewTaskCompletion=async()=>{
     completionReviewAttempts++;
-    if(completionReviewAttempts>2)throw new Error("Tutor X paused because the task did not pass its completion review. The staged changes have been preserved; continue the task with the remaining acceptance criteria.");
+    if(completionReviewAttempts>4)throw new Error("Tutor X paused after four completion-review attempts because the acceptance checklist was still incomplete. All staged changes have been preserved in task history.");
     resetResponse?.();
     emitStatus?.("Checking task completion","reviewing","The implementation is being checked against the user's acceptance criteria before Tutor X finishes.");
     return {messages:[new SystemMessage(
