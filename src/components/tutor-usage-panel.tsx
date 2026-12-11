@@ -44,12 +44,12 @@ function UsageDetails({label,value}:{label:string;value:PeriodTotals}){
   </div>
   <p className="tutor-usage-tooltip-section">Non-token services</p>
   <div className="tutor-usage-tooltip-grid">
-   <span>Image generations</span><strong>{numberFormat.format(value.imageRequests)}</strong>
+   <span>Image model attempts</span><strong>{numberFormat.format(value.imageRequests)}</strong>
    <span>Cloudflare Workers AI neurons</span><strong>{value.imageNeuronReports>0?unitFormat.format(value.imageNeuronUnits)+" ("+value.imageNeuronReports+"/"+value.imageRequests+" reported)":value.imageRequests>0?"Not returned by image response":"No image requests"}</strong>
    <span>Audio transcription attempts</span><strong>{numberFormat.format(value.transcriptionRequests)}</strong>
    <span>Transcribed audio duration</span><strong>{value.transcriptionDurationReports>0?minutes(value.transcriptionSeconds)+" ("+value.transcriptionDurationReports+"/"+value.transcriptionRequests+" reported)":value.transcriptionRequests>0?"Not returned by transcription response":"No transcription requests"}</strong>
   </div>
-  <p className="tutor-usage-tooltip-note">Only provider-returned usage values are shown. Missing token counts are never estimated. Images use Cloudflare neurons, and transcription is duration-based rather than token-based.</p>
+  <p className="tutor-usage-tooltip-note">Only provider-returned usage values are shown. Missing token counts are never estimated. Image model attempts are counted separately from token requests; older entries may include only successful generations. Images use Cloudflare neurons, and transcription is duration-based rather than token-based.</p>
  </div>;
 }
 
@@ -114,7 +114,7 @@ export default function TutorUsagePanel(){
    <UsageRow label="Daily usage" value={data.daily} limit={data.limits.dailyTokens}/>
    <UsageRow label="Weekly usage" value={data.weekly} limit={data.limits.weeklyTokens}/>
    {(data.weekly.partialRequests>0||data.weekly.unreportedRequests>0)&&<p className="tutor-usage-warning"><AlertCircle size={13}/> {data.weekly.partialRequests} model call(s) returned partial counters and {data.weekly.unreportedRequests} returned no counters. Any numeric counters received are included; missing values are not estimated.</p>}
-   <p className="tutor-usage-footnote">Daily totals reset at local midnight; weekly totals start on Monday. Image generation is reported separately in Cloudflare neurons and audio transcription by provider-reported duration. Usage percentages appear only when server token limits are configured.</p>
+   <p className="tutor-usage-footnote">Daily totals reset at local midnight; weekly totals start on Monday. Image model attempts and Cloudflare neurons are reported separately from token usage; audio transcription is tracked by provider-reported duration. Usage percentages appear only when server token limits are configured.</p>
    {error&&<p className="tutor-usage-error mt-2">{error}</p>}
   </>}
  </section>;
