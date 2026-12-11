@@ -124,7 +124,7 @@ export function createTutorAgent(
         const chatModel=candidate.model as typeof candidate.model & {bindTools?:(toolset:StructuredTool[],options?:{parallel_tool_calls?:boolean})=>typeof candidate.model};
         // Tutor X tools mutate the same in-memory workspace. Never allow a model
         // to run write_file/create_directory/delete_file concurrently.
-        const runnable=tools.length?chatModel.bindTools?.(tools,{parallel_tool_calls:false}):candidate.model;
+        const runnable=tools.length?chatModel.bindTools?.(tools,candidate.provider==="Groq"?{parallel_tool_calls:false}:undefined):candidate.model;
         if(!runnable)throw new Error(candidate.provider+" model "+candidate.modelId+" cannot attach the requested Tutor tools.");
         attemptStarted=true;
         const modelMessages=sanitizeModelHistory(state.messages,candidate.provider==="Gemini");
