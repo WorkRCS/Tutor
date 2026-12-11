@@ -593,15 +593,13 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
    setDirtyPaths(current=>{const next=new Set(current);next.delete(path);return next;});
    if(notify)setNotice("Saved "+path+" to "+folder+".");
    else setNotice("Auto-saved "+path+".");
-   const id=activeTaskId||crypto.randomUUID();
-   const historyTitle=messages.find(item=>item.role==="user")?.content.slice(0,120)||"Edit: "+path;
-   setActiveTaskId(id);setActiveTaskTitle(historyTitle);
-   if(!activeTaskId)syncTaskUrl(id);
-   const historyMessages=messages.length?messages:[{id:crypto.randomUUID(),role:"user" as const,content:"Edit file: "+path}];
-   try{
-    await persistTask({id,title:historyTitle,status:"complete",messages:historyMessages,steps:stepsRef.current,snapshot:virtualChanges(files,[operation]),operations:nextOps,testResults});
-   }catch(error){
-    setNotice("File saved to disk, but its history record could not be updated: "+(error instanceof Error?error.message:"database unavailable"));
+   if(activeTaskId){
+    const historyTitle=activeTaskTitle||messages.find(item=>item.role==="user")?.content.slice(0,120)||"Coding task";
+    try{
+     await persistTask({id:activeTaskId,title:historyTitle,status:"complete",messages,steps:stepsRef.current,snapshot:virtualChanges(files,[operation]),operations:nextOps,testResults});
+    }catch(error){
+     setNotice("File saved to disk, but the existing task history could not be updated: "+(error instanceof Error?error.message:"database unavailable"));
+    }
    }
    return true;
   }catch(error){
@@ -614,7 +612,7 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
   if(!autoSave||!editingFile||!activePath||!dirtyPaths.has(activePath)||fileSaving||!root.current)return;
   const timeout=window.setTimeout(()=>{void saveWorkspaceFile(activePath,editor,false);},750);
   return()=>window.clearTimeout(timeout);
- },[autoSave,editingFile,activePath,editor,dirtyPaths,fileSaving,folder,saveWorkspaceFile]);
+ },[autoSave,editingFile,activePath,editor,dirtyPaths,fileSaving,folder,activeTaskId,activeTaskTitle,saveWorkspaceFile]);
 
  const apply=async()=>{
   const handle=root.current;if(!handle||!ops.length)return;setApplying(true);setNotice("");
