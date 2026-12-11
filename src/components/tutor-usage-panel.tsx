@@ -66,8 +66,9 @@ function UsageRow({label,value,limit}:{label:string;value:PeriodTotals;limit:num
  const [detailsOpen,setDetailsOpen]=useState(false);
  const completeCoverage=value.requests>0&&value.partialRequests===0&&value.unreportedRequests===0&&value.totalTokenReports===value.requests;
  const percent=completeCoverage&&limit&&limit>0?percentage(value.totalTokens,limit):null;
- const totalLabel=value.requests===0?"No provider requests":completeCoverage?tokenCount(value.totalTokens):value.totalTokenReports>0?"Known totals · incomplete data":"Provider totals not reported";
- const rowStatus=value.requests===0?"No provider requests":!completeCoverage?"Incomplete provider data":percent===null?"Server limit not configured":percent+"% of "+tokenCount(limit!);
+ const incompleteSummary=numberFormat.format(value.partialRequests)+" partial · "+numberFormat.format(value.unreportedRequests)+" without counters";
+ const totalLabel=value.requests===0?"No provider requests":completeCoverage?tokenCount(value.totalTokens):value.totalTokenReports>0?"Known totals · "+numberFormat.format(value.totalTokenReports)+"/"+numberFormat.format(value.requests)+" attempts":"Provider totals not reported";
+ const rowStatus=value.requests===0?"No provider requests":!completeCoverage?"Incomplete usage: "+incompleteSummary:percent===null?"Server limit not configured":percent+"% of "+tokenCount(limit!);
  const inputShare=safeShare(value.inputTokens,value.totalTokens);
  const outputShare=safeShare(value.outputTokens,value.totalTokens);
  const otherShare=safeShare(value.otherTokens,value.totalTokens);
@@ -141,7 +142,6 @@ export default function TutorUsagePanel(){
    <ModelRouting items={data.modelRouting??[]}/>
    <UsageRow label="Daily usage" value={data.daily} limit={data.limits.dailyTokens}/>
    <UsageRow label="Weekly usage" value={data.weekly} limit={data.limits.weeklyTokens}/>
-   {(data.weekly.partialRequests>0||data.weekly.unreportedRequests>0)&&<p className="tutor-usage-warning"><AlertCircle size={13}/> {data.weekly.partialRequests} model call(s) returned partial counters and {data.weekly.unreportedRequests} returned no counters. Any numeric counters received are included; missing values are not estimated.</p>}
    <p className="tutor-usage-footnote">Daily totals reset at local midnight; weekly totals start on Monday. Image model attempts and Cloudflare neurons are reported separately from token usage; audio transcription is tracked by provider-reported duration. Usage percentages appear only when server token limits are configured.</p>
    {error&&<p className="tutor-usage-error mt-2">{error}</p>}
   </>}
