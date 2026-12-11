@@ -1,6 +1,6 @@
 import {NextResponse} from "next/server";
 import {getTutorBrowserScope} from "@/lib/server/user-scope";
-import {getTutorUsageTotals,recordTutorUsage} from "@/lib/db/mongodb";
+import {getTutorUsageTotals,recordTutorUsageEvent} from "@/lib/db/mongodb";
 export const runtime="nodejs";
 
 function positiveLimit(value:string|undefined):number|null{
@@ -58,13 +58,15 @@ export async function POST(request:Request){
   if(!/^[a-f0-9-]{36}$/i.test(id)||!model)return NextResponse.json({error:"Invalid usage event."},{status:400});
   const inputTokens=safeCount(body.inputTokens),outputTokens=safeCount(body.outputTokens);
   const otherTokens=safeCount(body.otherTokens),totalTokens=safeCount(body.totalTokens);
-  if(inputTokens===null&&outputTokens===null&&otherTokens===null&&totalTokens===null)return NextResponse.json({error:"No provider usage counts were supplied."},{status:400});
-  const exactTotal=totalTokens??(inputTokens!==null&&outputTokens!==null?inputTokens+outputTokens+(otherTokens??0):null);
+  const cachedInputTokens=safeCount(body.cachedInputTokens);
+  if(inputTokens===null&&outputTokens===null&&otherTokens===null&&totalTokens===null&&cachedInputTokens===null)return NextResponse.json({error:"No provider usage counts were supplied."},{status:400});
+  const exactTotal=totalTokens??((inputTokens!==null||outputTokens!==null||otherTokens!==null)?(inputTokens??0)+(outputTokens??0)+(otherTokens??0):null);
   const status=inputTokens!==null&&outputTokens!==null&&exactTotal!==null?"reported":"partial";
   const ownerId=await getTutorBrowserScope();
-  await recordTutorUsage({
+  await recordTutorUsageEvent({
    id,ownerId,source:"live",provider:"Gemini",model,status,
-   inputTokens,outputTokens,otherTokens,totalTokens:exactTotal,occurredAt:new Date()
+   inputTokens,outputTokens,otherTokens,totalTokens:exactTotal,cachedInputTokens,
+   billableUnits:null,billableUnit:null,durationSeconds:null
   });
   return NextResponse.json({saved:true},{headers:{"Cache-Control":"no-store"}});
  }catch(error){
