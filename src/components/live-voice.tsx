@@ -625,8 +625,10 @@ export default function LiveVoice({incognito,webSearchEnabled=false,thinkingEnab
             const providerTotal=Number.isSafeInteger(usage.totalTokenCount)&&Number(usage.totalTokenCount)>=0?Number(usage.totalTokenCount):null;
             const isGemini38Live=/gemini-3\.8.*live/i.test(currentLiveModelRef.current||tokenData.model);
             // Gemini 3.8 Live reports thoughts separately from totalTokenCount.
+            const knownSubtotal=(inputTokens??0)+(outputTokens??0)+(otherTokens??0);
+            const hasKnownCount=inputTokens!==null||outputTokens!==null||otherTokens!==null;
             const totalTokens=providerTotal===null
-              ?(inputTokens!==null&&outputTokens!==null?inputTokens+outputTokens+(otherTokens??0):null)
+              ?(hasKnownCount?knownSubtotal:null)
               :providerTotal+(isGemini38Live?(otherTokens??0):0);
             if(inputTokens!==null||outputTokens!==null||otherTokens!==null||totalTokens!==null){
               void fetch("/api/usage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
