@@ -163,7 +163,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
  const changeSteps=useCallback((update:AgentStep[]|((current:AgentStep[])=>AgentStep[]))=>{const next=typeof update==="function"?update(stepsRef.current):update;stepsRef.current=next;setSteps(next);},[]);
  const [busy,setBusy]=useState(false),[scanning,setScanning]=useState(false),[applying,setApplying]=useState(false),[recording,setRecording]=useState(false),[transcribing,setTranscribing]=useState(false),[notice,setNotice]=useState("");
  const [expanded,setExpanded]=useState(true),[reviewOpen,setReviewOpen]=useState(true),[sideTab,setSideTab]=useState<"files"|"changes"|"history">("files"),[mobileTab,setMobileTab]=useState<"files"|"editor"|"agent">("editor");
- const [rightTab,setRightTab]=useState<"editor"|"browser"|"terminal">("editor"),[runnerConnected,setRunnerConnected]=useState(false),[runnerSession,setRunnerSession]=useState(""),[runnerProjectRoot,setRunnerProjectRoot]=useState(""),[runnerBusy,setRunnerBusy]=useState(false),[previewUrl,setPreviewUrl]=useState(""),[runnerLogs,setRunnerLogs]=useState<string[]>([]),[testResults,setTestResults]=useState<LocalTestResult[]>([]),[runnerNotice,setRunnerNotice]=useState("");
+ const [rightTab,setRightTab]=useState<"editor"|"browser"|"terminal">("browser"),[runnerConnected,setRunnerConnected]=useState(false),[runnerSession,setRunnerSession]=useState(""),[runnerProjectRoot,setRunnerProjectRoot]=useState(""),[runnerBusy,setRunnerBusy]=useState(false),[previewUrl,setPreviewUrl]=useState(""),[runnerLogs,setRunnerLogs]=useState<string[]>([]),[testResults,setTestResults]=useState<LocalTestResult[]>([]),[runnerNotice,setRunnerNotice]=useState("");
  const [activeTaskId,setActiveTaskId]=useState(""),[historyItems,setHistoryItems]=useState<TaskHistoryItem[]>([]),[historyLoading,setHistoryLoading]=useState(false),[deletingTaskId,setDeletingTaskId]=useState("");
  const [sidebarOpen,setSidebarOpen]=useState(false),[settingsOpen,setSettingsOpen]=useState(false);
   const permissionMode=useSyncExternalStore(subscribePermissionMode,getPermissionModeSnapshot,()=>"restricted");
@@ -239,7 +239,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
    const writePaths=savedOps.filter((op:Operation)=>op.type==="write").map((op:Operation)=>op.path);setOpenTabs(writePaths);setActivePath(writePaths[0]??snapshot[0]?.path??"");setEditingFile(false);setDirtyPaths(new Set());
    const first=savedOps.find((op:Operation)=>op.type==="write");const fallback=snapshot.find(file=>file.path===(first?.path??""));
    setEditor(first?.type==="write"?first.content:fallback?.content??"");
-   setSideTab("files");setMobileTab("editor");setRightTab("editor");setNotice("Loaded saved task. Reopen its project folder before applying changes to disk.");
+   setSideTab("files");setMobileTab("editor");setRightTab("browser");setNotice("Loaded saved task. Reopen its project folder before applying changes to disk.");
    setReviewOpen(true);
   }catch(error){setNotice(error instanceof Error?error.message:"Task history could not be loaded.");}
   finally{setHistoryLoading(false);}
@@ -322,7 +322,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
  const startNewTask=()=>{
   syncTaskUrl(null);setMessages([]);changeSteps([]);setSources([]);setTask("");setActiveTaskId("");setTestResults([]);
   setNotice("New task started. Your selected folder, files and editor tabs are unchanged.");
-  setSideTab("files");setRightTab("editor");setMobileTab("agent");
+  setSideTab("files");setRightTab("browser");setMobileTab("agent");
  };
  useEffect(()=>{
    let active=true;
@@ -535,7 +535,10 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
     if(install.ok!==true){setRunnerNotice("Dependency installation failed. See terminal output.");return [{script:"install",ok:false,exitCode:Number(install.exitCode??1),output:installOutput}];}
     if(install.skipped===true){setRunnerNotice(String(install.output??"No package.json was found."));return [];}
     const preferred=["typecheck","type-check","check","lint","test","test:unit","test:integration","test:e2e","build","validate"];
-    const scripts=preferred.filter(name=>typeof workspace.scripts[name]==="string");
+    const verifyPattern=/(^|[:._-])(typecheck|type-check|types|check|lint|test|unit|integration|e2e|build|validate|verify|format-check|formatcheck)([:._-]|$)/i;
+    const longRunningPattern=/(^|[:._-])(watch|dev|start|serve|preview|storybook|deploy|release|prepare|preinstall|postinstall)([:._-]|$)/i;
+    const discoveredScripts=Object.keys(workspace.scripts).filter(name=>verifyPattern.test(name)&&!longRunningPattern.test(name));
+    const scripts=[...new Set([...preferred.filter(name=>typeof workspace.scripts[name]==="string"),...discoveredScripts])];
     const results:LocalTestResult[]=[];
     if(!scripts.length)setRunnerNotice("Dependencies installed. No standard check scripts were declared; Tutor X will verify that the project preview starts.");
     for(const script of scripts){
@@ -576,7 +579,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
     }
     const result=await localRunnerRequest("/preview/start",{sessionId});
     if(result.ok!==true)throw new Error(String(result.error??"The preview server did not start."));
-    const url=String(result.url??"");setPreviewUrl(url);setRightTab("browser");setRunnerNotice("Preview is running from the verified isolated project copy.");setRunnerConnected(true);
+    const url=String(result.url??"");setPreviewUrl(url);setRightTab("browser");setMobileTab("editor");setRunnerNotice("Preview is running from the verified isolated project copy.");setRunnerConnected(true);
     return {ok:true,output:"Preview server started successfully at "+url+"."};
    }catch(error){
     const message=error instanceof Error?error.message:"Could not start local preview.";
