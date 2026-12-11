@@ -87,7 +87,7 @@ function UsageRow({label,value,limit}:{label:string;value:PeriodTotals;limit:num
   <div className="tutor-usage-row-foot">
    <span>{rowStatus}</span>
    <span className="tutor-usage-info-wrap">
-    <button type="button" className="tutor-usage-info" aria-label={(detailsOpen?"Hide ":"Show ")+label+" usage breakdown"} title={(detailsOpen?"Hide ":"Show ")+label+" details"} aria-expanded={detailsOpen} onClick={()=>setDetailsOpen(value=>!value)}><AlertCircle size={14}/></button>
+    <button type="button" className="tutor-usage-info" aria-label={(detailsOpen?"Hide ":"Show ")+label+" usage breakdown"} title={(detailsOpen?"Hide ":"Show ")+label+" details"} aria-expanded={detailsOpen} onClick={()=>setDetailsOpen(value=>!value)}><AlertCircle size={13}/><span>{detailsOpen?"Hide details":"Details"}</span></button>
    </span>
   </div>
   {detailsOpen&&<UsageDetails label={label} value={value}/>}
