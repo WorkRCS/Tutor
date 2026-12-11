@@ -5,6 +5,7 @@ import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,
 import LiveVoice from "@/components/live-voice";
 import CodeWorkspace from "@/components/code-workspace";
 import TutorWorkspaceSidebar from "@/components/tutor-workspace-sidebar";
+import TutorUsagePanel from "@/components/tutor-usage-panel";
 import TutorMarkdown from "@/components/tutor-markdown";
 import ComposerActionMenus from "@/components/composer-action-menus";
 import ComposerActiveModes from "@/components/composer-active-modes";
@@ -1000,6 +1001,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
           <div><p className="mb-1 text-[10px] font-semibold uppercase tracking-[.16em] text-sky-300">Personal workspace</p><h2 id="tutor-settings-title" className="text-lg font-semibold tracking-tight">Appearance & settings</h2><p className="mt-1 text-xs text-neutral-500">Tune the chat interface for your device.</p></div>
           <button onClick={()=>setSettingsOpen(false)} className="rounded-xl p-2 text-neutral-400 hover:bg-white/[0.07]" aria-label="Close settings"><X size={18}/></button>
         </div>
+        <TutorUsagePanel/>
         <div className="tutor-settings-section mb-4">
           <p className="tutor-settings-label mb-2 px-1 text-xs font-medium text-neutral-400">Appearance</p>
           <div className="grid grid-cols-3 gap-2">
