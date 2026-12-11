@@ -2,10 +2,10 @@
 import {useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore,useTransition,type CSSProperties,type PointerEvent as ReactPointerEvent,type KeyboardEvent as ReactKeyboardEvent,type UIEvent} from "react";
 import TutorMarkdown from "@/components/tutor-markdown";
 import TutorWorkspaceSidebar from "@/components/tutor-workspace-sidebar";
-import TutorUsagePanel from "@/components/tutor-usage-panel";
+import TutorSettingsDialog from "@/components/tutor-settings-dialog";
 import hljs from "highlight.js/lib/common";
 import Image from "next/image";
-import {ArrowUp,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,CircleAlert,Code2,Copy,Eye,ExternalLink,FlaskConical,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Mic,MicOff,Monitor,Paperclip,PenLine,PanelLeftOpen,Play,RefreshCw,Save,Search,ShieldCheck,SlidersHorizontal,Sparkles,Sun,Moon,TerminalSquare,Trash2,X} from "lucide-react";
+import {ArrowUp,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,CircleAlert,Code2,Copy,Eye,ExternalLink,FlaskConical,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Mic,MicOff,Paperclip,PenLine,PanelLeftOpen,Play,RefreshCw,Save,Search,ShieldCheck,SlidersHorizontal,Sparkles,TerminalSquare,Trash2,X} from "lucide-react";
 import type {ChatSource} from "@/lib/types";
 type SpeechRecognitionAlternativeLike={transcript:string};
 type SpeechRecognitionResultLike=ArrayLike<SpeechRecognitionAlternativeLike>&{isFinal:boolean};
@@ -961,24 +961,8 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
     <div className="mt-4 flex justify-end gap-2"><button type="button" onClick={()=>setConfirmDeleteTaskId("")} disabled={!!deletingTaskId} className="code-dialog-secondary">Cancel</button><button type="button" onClick={()=>void deleteTaskHistory(confirmDeleteTaskId)} disabled={!!deletingTaskId} className="code-dialog-danger">{deletingTaskId?<LoaderCircle size={13} className="animate-spin"/>:<Trash2 size={13}/>} Delete task</button></div>
    </section>
   </div>}
-  {settingsOpen&&<div className="tutor-dialog-backdrop tutor-modal-backdrop fixed inset-0 z-[90] flex items-center justify-center p-4" onClick={()=>setSettingsOpen(false)}>
-   <section role="dialog" aria-modal="true" aria-labelledby="tutor-x-settings-title" className="tutor-dialog tutor-settings-dialog code-usage-settings-dialog max-h-[min(92svh,920px)] w-full max-w-5xl overflow-y-auto rounded-3xl p-5 sm:p-6" onClick={event=>event.stopPropagation()}>
-    <div className="tutor-settings-header mb-5 flex items-start justify-between">
-     <div><p className="mb-1 text-[10px] font-semibold uppercase tracking-[.16em] text-sky-300">Personal workspace</p><h2 id="tutor-x-settings-title" className="text-lg font-semibold tracking-tight">Appearance & settings</h2><p className="mt-1 text-xs text-neutral-500">Tune the chat interface for your device.</p></div>
-     <button type="button" onClick={()=>setSettingsOpen(false)} className="rounded-xl p-2 text-neutral-400 hover:bg-white/[0.07]" aria-label="Close settings"><X size={18}/></button>
-    </div>
-    <TutorUsagePanel/>
-    <div className="tutor-settings-section mb-4">
-     <p className="tutor-settings-label mb-2 px-1 text-xs font-medium text-neutral-400">Appearance</p>
-     <div className="grid grid-cols-3 gap-2">
-      {(["system","light","dark"] as const).map(option=><button key={option} type="button" onClick={()=>onChangeTheme(option)} aria-pressed={theme===option} className="tutor-theme-choice flex flex-col items-center gap-2 rounded-xl border px-2 py-3 text-xs font-medium transition" data-selected={theme===option}>{option==="system"?<Monitor size={19}/>:option==="light"?<Sun size={19}/>:<Moon size={19}/>}<span>{option==="system"?"System":option==="light"?"Light":"Dark"}</span></button>)}
-     </div>
-     <p className="mt-2 px-1 text-[10px] leading-4 text-neutral-500">System follows your device. Light and dark are saved as your preference.</p>
-    </div>
-    <p className="mt-4 text-[11px] leading-5 text-neutral-600">Preferences are saved in this browser. Appearance follows your selected theme.</p>
-    <button type="button" onClick={()=>setSettingsOpen(false)} className="mt-5 w-full rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-neutral-200">Done</button>
-   </section>
-  </div>}
+  {settingsOpen&&<TutorSettingsDialog theme={theme} onChangeTheme={onChangeTheme} onClose={()=>setSettingsOpen(false)}/>}
+
  </div>
  </main>;
 }
