@@ -9,7 +9,7 @@ import {searchWeb,crawlWebsite,toSources} from "@/lib/core/search-engine";
 import {logTutorError,safeTutorError} from "@/lib/core/error-handler";
 import type {ChatSource} from "@/lib/types";
 import {getTutorBrowserScope} from "@/lib/server/user-scope";
-import {recordTutorUsage} from "@/lib/db/mongodb";
+import {recordModelUsageEvent} from "@/lib/server/usage-tracking";
 
 export const runtime="nodejs";
 export const maxDuration=300;
@@ -81,7 +81,7 @@ export async function POST(request:Request){
      for(const file of attachments){
       request.signal.throwIfAborted();status("analysing","Reading attachment: "+file.name,"Extracting useful code, text, diagrams or reference details");
       const result=await analyseUpload(file,task,async usage=>{
-       await recordTutorUsage({id:crypto.randomUUID(),ownerId:usageOwnerId,source:"code",provider:usage.provider,model:usage.model,status:usage.status,inputTokens:usage.inputTokens,outputTokens:usage.outputTokens,otherTokens:usage.otherTokens,totalTokens:usage.totalTokens,occurredAt:new Date()});
+       await recordModelUsageEvent({ownerId:usageOwnerId,source:"code",provider:usage.provider,model:usage.model,usage});
       });
       const safeName=file.name.replaceAll("\\","_").replaceAll("/","_").slice(0,120)||"reference";
       const path="@attachments/"+safeName;
@@ -219,7 +219,7 @@ export async function POST(request:Request){
      const candidates=await getAIEngineCandidates(effort);
      status("thinking","Connecting the configured coding brain",effort.toUpperCase()+" effort · "+candidates.length+" model candidates");
      const agent=createTutorAgent(candidates,tools,token=>send({type:"token",token}),(label,kind="thinking",detail)=>status(kind,label,detail),()=>send({type:"reset"}),()=>completionApproved,async usage=>{
-      await recordTutorUsage({id:crypto.randomUUID(),ownerId:usageOwnerId,source:"code",provider:usage.provider,model:usage.model,status:usage.status,inputTokens:usage.inputTokens,outputTokens:usage.outputTokens,otherTokens:usage.otherTokens,totalTokens:usage.totalTokens,occurredAt:new Date()});
+      await recordModelUsageEvent({ownerId:usageOwnerId,source:"code",provider:usage.provider,model:usage.model,usage});
      });
      await agent.invoke({messages:[new SystemMessage(system),new HumanMessage(task)]},{recursionLimit:360,signal:request.signal});
      request.signal.throwIfAborted();
