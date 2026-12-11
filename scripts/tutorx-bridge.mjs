@@ -85,7 +85,7 @@ async function createStaticPreview(session){
    let pathname;
    try{pathname=decodeURIComponent(new URL(req.url??"/","http://localhost").pathname);}
    catch{res.writeHead(400);res.end("Invalid URL path.");return;}
-   const relative=pathname.replace(/^\\/+|\\/+$/g,"")||"index.html";
+   const relative=pathname.replace(/^\/+|\/+$/g,"")||"index.html";
    const safe=safePath(relative);
    if(!safe){res.writeHead(403);res.end("Path is not available.");return;}
    let target=path.resolve(root,safe);
