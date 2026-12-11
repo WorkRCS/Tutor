@@ -20,9 +20,9 @@ A lightweight, ChatGPT-style AI chat application built with Next.js. The applica
 - Node.js 22+
 - MongoDB connection string
 - Upstash Redis REST URL and token
-- Groq API key
-- Tavily API key
-- Gemini API key (for Live voice and scanned-PDF fallback)
+- At least one chat provider API key: Groq (`GROQ_API_KEY`) or Gemini (`GEMINI_API_KEY`). Configure both for cross-provider chat and Tutor X failover.
+- Tavily API key (for web search)
+- Gemini API key for Gemini chat failover and Live voice
 
 ## Local setup
 
@@ -36,11 +36,11 @@ npm run dev
 
 Open http://localhost:3000.
 
-Fill in the values in `.env.local`. Tutor discovers active Groq chat/vision models and Gemini chat, Live and GenerateContent capabilities at runtime. Model IDs are optional preferences, not required environment variables. Normal chat can fail over between compatible Groq and Gemini models before any response text is sent. Live voice uses the app's server-selected default; the model and voice implementation remain hidden from the chat interface. Never commit that file. Provider keys are only read by server-side modules; do not add `NEXT_PUBLIC_` to secret names.
+Fill in the values in `.env.local`. Tutor discovers compatible Groq chat/vision models and Gemini `generateContent`/Live capabilities at runtime. `GROQ_MODEL` and `GEMINI_CHAT_MODEL` are optional preferences; blank values use the compatible discovered defaults. Chat and Tutor X prefer configured Groq candidates, then fail over to compatible Gemini chat candidates before any response text is sent. Live voice uses the app's server-selected Gemini model and remains separate from text chat. Tutor's identity and authorship are fixed to the Tutor company and its development team, independent of the underlying model provider. Never commit that file. Provider keys are only read by server-side modules; do not add `NEXT_PUBLIC_` to secret names.
 
 ## Environment
 
-See [`.env.example`](.env.example). Only provider API keys and storage credentials are required. Tutor checks which compatible models your keys currently expose and builds a fallback order from those. If one provider is unavailable, normal chat can try the other provider. Failover cannot bypass an account-wide quota exhaustion, revoked credentials or a network outage affecting both providers.
+See [`.env.example`](.env.example). Configure at least one chat provider (`GROQ_API_KEY` or `GEMINI_API_KEY`); both are recommended for cross-provider failover. `GROQ_MODEL` and `GEMINI_CHAT_MODEL` are optional preferred model IDs. Tutor checks compatible model availability and builds a provider-aware fallback order. Failover cannot bypass account-wide quota exhaustion, revoked credentials, unavailable model access, or a network outage affecting both providers.
 
 ## Upload support
 
