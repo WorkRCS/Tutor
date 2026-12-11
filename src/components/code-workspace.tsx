@@ -531,7 +531,7 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
   const sessionId=String(result.sessionId??"");if(!sessionId)throw new Error("The local runner did not create a test workspace.");
   const projectRoot=String(result.projectRoot??"");
   setRunnerSession(sessionId);setRunnerProjectRoot(projectRoot);setRunnerConnected(true);
-  return {sessionId,projectRoot,scripts:(result.scripts&&typeof result.scripts==="object"?result.scripts:{}) as Record<string,string>,hasPackageJson:result.hasPackageJson===true};
+  return {sessionId,projectRoot,packageManager:String(result.packageManager??"npm"),scripts:(result.scripts&&typeof result.scripts==="object"?result.scripts:{}) as Record<string,string>,hasPackageJson:result.hasPackageJson===true};
  };
  const runWorkspaceChecks=async(snapshot:WorkspaceFile[]):Promise<LocalTestResult[]>=>{
    setRunnerBusy(true);setRunnerNotice("Syncing selected project to the local test sandbox…");setRightTab("terminal");setMobileTab("agent");
@@ -546,10 +546,10 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
      setRunnerNotice(preview.ok?"Static browser preview is running. No npm scripts were present.":preview.output);
      return [result];
     }
-    setRunnerNotice("Installing dependencies in local sandbox"+(workspace.projectRoot?" · "+workspace.projectRoot:"")+"…");
+    setRunnerNotice("Installing dependencies with "+workspace.packageManager+(workspace.projectRoot?" · "+workspace.projectRoot:"")+"…");
     const install=await localRunnerRequest("/install",{sessionId,permissionMode});
     const installOutput=String(install.output??"");
-    setRunnerLogs(current=>[...current,"$ npm install · "+(permissionMode==="full"?"Full lifecycle scripts":"Restricted · --ignore-scripts"),installOutput||"Dependency install finished."]);
+    setRunnerLogs(current=>[...current,"$ "+workspace.packageManager+" install · "+(permissionMode==="full"?"Full lifecycle scripts":"Restricted · --ignore-scripts"),installOutput||"Dependency install finished."]);
     if(install.ok!==true){setRunnerNotice("Dependency installation failed. See terminal output.");return [{script:"install",ok:false,exitCode:Number(install.exitCode??1),output:installOutput}];}
     if(install.skipped===true){setRunnerNotice(String(install.output??"No package.json was found."));return [];}
     const preferred=["typecheck","type-check","check","lint","test","test:unit","test:integration","test:e2e","build","validate"];
@@ -560,8 +560,8 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
     const results:LocalTestResult[]=[];
     if(!scripts.length)setRunnerNotice("Dependencies installed. No standard check scripts were declared; Tutor X will verify that the project preview starts.");
     for(const script of scripts){
-     setRunnerNotice("Running npm run "+script+" …");
-     setRunnerLogs(current=>[...current,"","$ npm run "+script]);
+     setRunnerNotice("Running "+workspace.packageManager+" run "+script+" …");
+     setRunnerLogs(current=>[...current,"","$ "+workspace.packageManager+" run "+script]);
      const result=await localRunnerRequest("/run",{sessionId,script});
      const item:LocalTestResult={script,ok:result.ok===true,exitCode:Number(result.exitCode??1),output:String(result.output??"")};
      results.push(item);setRunnerLogs(current=>[...current,item.output||("Exit code "+item.exitCode)]);
