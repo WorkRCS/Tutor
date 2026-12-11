@@ -23,12 +23,62 @@ type Operation={type:"write";path:string;content:string;created:boolean;saved?:b
 type AgentMessage={id:string;role:"user"|"assistant";content:string};
 type AgentStep={id:string;label:string;detail?:string;kind:string;status:"active"|"complete"|"error"};
 type FileLike={kind:"file";name:string;getFile:()=>Promise<File>;createWritable:()=>Promise<{write:(value:string)=>Promise<void>;close:()=>Promise<void>}>};
-type DirectoryLike={kind:"directory";name:string;entries:()=>AsyncIterable<[string,DirectoryLike|FileLike]>;getDirectoryHandle:(name:string,options?:{create?:boolean})=>Promise<DirectoryLike>;getFileHandle:(name:string,options?:{create?:boolean})=>Promise<FileLike>;removeEntry:(name:string,options?:{recursive?:boolean})=>Promise<void>};
+type DirectoryLike={kind:"directory";name:string;entries:()=>AsyncIterable<[string,DirectoryLike|FileLike]>;getDirectoryHandle:(name:string,options?:{create?:boolean})=>Promise<DirectoryLike>;getFileHandle:(name:string,options?:{create?:boolean})=>Promise<FileLike>;removeEntry:(name:string,options?:{recursive?:boolean})=>Promise<void>;queryPermission?:(descriptor:{mode:"readwrite"})=>Promise<PermissionState>;requestPermission?:(descriptor:{mode:"readwrite"})=>Promise<PermissionState>};
 type Props={onExit:()=>void;theme:"system"|"light"|"dark";onToggleTheme:()=>void;onChangeTheme:(theme:"system"|"light"|"dark")=>void};
 type LocalTestResult={script:string;ok:boolean;exitCode:number;output:string};
 
 
 type TaskHistoryItem={id:string;title:string;projectRoot:string;status:string;updatedAt?:string;changeCount:number};
+const TUTORX_HANDLE_DB="tutorx-project-handles";
+function openProjectHandleStore():Promise<IDBDatabase>{
+ return new Promise((resolve,reject)=>{
+  if(typeof indexedDB==="undefined"){reject(new Error("IndexedDB is unavailable."));return;}
+  const request=indexedDB.open(TUTORX_HANDLE_DB,1);
+  request.onupgradeneeded=()=>{const database=request.result;if(!database.objectStoreNames.contains("handles"))database.createObjectStore("handles",{keyPath:"taskId"});};
+  request.onsuccess=()=>resolve(request.result);
+  request.onerror=()=>reject(request.error??new Error("Could not open project history storage."));
+ });
+}
+async function saveProjectHandle(taskId:string,handle:DirectoryLike){
+ if(!taskId)return;
+ let database:IDBDatabase|undefined;
+ try{
+  database=await openProjectHandleStore();
+  await new Promise<void>((resolve,reject)=>{
+   const transaction=database!.transaction("handles","readwrite");
+   transaction.objectStore("handles").put({taskId,handle,folderName:handle.name,savedAt:Date.now()});
+   transaction.oncomplete=()=>resolve();
+   transaction.onerror=()=>reject(transaction.error??new Error("Could not save project permission."));
+   transaction.onabort=()=>reject(transaction.error??new Error("Project permission save was cancelled."));
+  });
+ }catch{/* Task history remains usable even when this browser cannot persist directory handles. */}
+ finally{database?.close();}
+}
+async function loadProjectHandle(taskId:string):Promise<DirectoryLike|null>{
+ let database:IDBDatabase|undefined;
+ try{
+  database=await openProjectHandleStore();
+  return await new Promise<DirectoryLike|null>((resolve,reject)=>{
+   const request=database!.transaction("handles","readonly").objectStore("handles").get(taskId);
+   request.onsuccess=()=>resolve((request.result?.handle as DirectoryLike|undefined)??null);
+   request.onerror=()=>reject(request.error??new Error("Could not restore the selected project."));
+  });
+ }catch{return null;}
+ finally{database?.close();}
+}
+async function removeProjectHandle(taskId:string){
+ let database:IDBDatabase|undefined;
+ try{
+  database=await openProjectHandleStore();
+  await new Promise<void>((resolve,reject)=>{
+   const transaction=database!.transaction("handles","readwrite");
+   transaction.objectStore("handles").delete(taskId);
+   transaction.oncomplete=()=>resolve();
+   transaction.onerror=()=>reject(transaction.error??new Error("Could not remove the project history reference."));
+  });
+ }catch{}
+ finally{database?.close();}
+}
 function iconIdForPath(path:string){
  const name=path.split("/").at(-1)?.toLowerCase()??path.toLowerCase();
  const ext=name.includes(".")?name.split(".").at(-1)??"":name;
