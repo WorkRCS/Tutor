@@ -237,7 +237,6 @@ export default function LiveVoice({incognito,webSearchEnabled=false,thinkingEnab
   const socketClosedRef=useRef(false);
   const resumptionHandleRef=useRef<string|null>(null);
   const currentLiveModelRef=useRef("");
-  const lastLiveUsageRef=useRef({inputTokens:0,outputTokens:0,otherTokens:0,totalTokens:0});
   const failedLiveModelsRef=useRef<string[]>([]);
   const reconnectTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
   const transcriptFlushTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
@@ -614,41 +613,26 @@ export default function LiveVoice({incognito,webSearchEnabled=false,thinkingEnab
           if(socketId!==activeSocketIdRef.current&&socketId!==pendingSocketIdRef.current)return;
 
           const usage=message.usageMetadata;
-          if(usage){
+          // Gemini Live usageMetadata reports the completed turn's final counters,
+          // not cumulative session counters. Record once per turnComplete instead
+          // of subtracting the previous turn and accidentally undercounting.
+          if(usage&&message.serverContent?.turnComplete){
             const inputBase=Number.isSafeInteger(usage.promptTokenCount)&&Number(usage.promptTokenCount)>=0?Number(usage.promptTokenCount):null;
             const toolPrompt=Number.isSafeInteger(usage.toolUsePromptTokenCount)&&Number(usage.toolUsePromptTokenCount)>=0?Number(usage.toolUsePromptTokenCount):0;
-            const outputBase=Number.isSafeInteger(usage.responseTokenCount)&&Number(usage.responseTokenCount)>=0?Number(usage.responseTokenCount):null;
-            const otherBase=Number.isSafeInteger(usage.thoughtsTokenCount)&&Number(usage.thoughtsTokenCount)>=0?Number(usage.thoughtsTokenCount):null;
-            const totalBase=Number.isSafeInteger(usage.totalTokenCount)&&Number(usage.totalTokenCount)>=0?Number(usage.totalTokenCount):null;
+            const outputTokens=Number.isSafeInteger(usage.responseTokenCount)&&Number(usage.responseTokenCount)>=0?Number(usage.responseTokenCount):null;
+            const otherTokens=Number.isSafeInteger(usage.thoughtsTokenCount)&&Number(usage.thoughtsTokenCount)>=0?Number(usage.thoughtsTokenCount):null;
             const inputTokens=inputBase===null?null:inputBase+toolPrompt;
-            const outputTokens=outputBase,otherTokens=otherBase;
-            const totalTokens=totalBase??(inputTokens!==null&&outputTokens!==null?inputTokens+outputTokens+(otherTokens??0):null);
+            const providerTotal=Number.isSafeInteger(usage.totalTokenCount)&&Number(usage.totalTokenCount)>=0?Number(usage.totalTokenCount):null;
+            const isGemini38Live=/gemini-3\\.8.*live/i.test(currentLiveModelRef.current||tokenData.model);
+            // Gemini 3.8 Live reports thoughts separately from totalTokenCount.
+            const totalTokens=providerTotal===null
+              ?(inputTokens!==null&&outputTokens!==null?inputTokens+outputTokens+(otherTokens??0):null)
+              :providerTotal+(isGemini38Live?(otherTokens??0):0);
             if(inputTokens!==null||outputTokens!==null||otherTokens!==null||totalTokens!==null){
-              const previous=lastLiveUsageRef.current;
-              const restarted=(inputTokens!==null&&inputTokens<previous.inputTokens)
-                ||(outputTokens!==null&&outputTokens<previous.outputTokens)
-                ||(otherTokens!==null&&otherTokens<previous.otherTokens)
-                ||(totalTokens!==null&&totalTokens<previous.totalTokens);
-              const delta=(current:number|null,prior:number)=>current===null?null:restarted?current:Math.max(0,current-prior);
-              const deltaInput=delta(inputTokens,previous.inputTokens);
-              const deltaOutput=delta(outputTokens,previous.outputTokens);
-              let deltaOther=delta(otherTokens,previous.otherTokens);
-              const deltaTotal=delta(totalTokens,previous.totalTokens);
-              if(deltaOther===null&&deltaTotal!==null&&deltaInput!==null&&deltaOutput!==null){
-                deltaOther=Math.max(0,deltaTotal-deltaInput-deltaOutput);
-              }
-              lastLiveUsageRef.current={
-                inputTokens:inputTokens??previous.inputTokens,
-                outputTokens:outputTokens??previous.outputTokens,
-                otherTokens:otherTokens??previous.otherTokens,
-                totalTokens:totalTokens??previous.totalTokens
-              };
-              if([deltaInput,deltaOutput,deltaOther,deltaTotal].some(value=>value!==null&&value>0)){
-                void fetch("/api/usage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
-                  id:crypto.randomUUID(),source:"live",provider:"Gemini",model:currentLiveModelRef.current||tokenData.model,
-                  inputTokens:deltaInput,outputTokens:deltaOutput,otherTokens:deltaOther,totalTokens:deltaTotal
-                }),keepalive:true}).catch(()=>{});
-              }
+              void fetch("/api/usage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+                id:crypto.randomUUID(),source:"live",provider:"Gemini",model:currentLiveModelRef.current||tokenData.model,
+                inputTokens,outputTokens,otherTokens,totalTokens
+              }),keepalive:true}).catch(()=>{});
             }
           }
 
