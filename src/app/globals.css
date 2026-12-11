@@ -1700,8 +1700,8 @@ html[data-theme="light"] .tutor-composer-dock{
   padding:10px 11px 8px!important;
   background:linear-gradient(145deg,rgba(25,34,47,.88),rgba(17,24,34,.92))!important;
   box-shadow:0 18px 54px rgba(0,0,0,.27),inset 0 1px 0 rgba(255,255,255,.055)!important;
-  -webkit-backdrop-filter:blur(18px);
-  backdrop-filter:blur(18px);
+  -webkit-backdrop-filter:blur(24px) saturate(145%);
+  backdrop-filter:blur(24px) saturate(145%);
 }
 html[data-theme="light"] .tutor-composer{
   background:linear-gradient(145deg,rgba(255,255,255,.93),rgba(246,249,254,.95))!important;
