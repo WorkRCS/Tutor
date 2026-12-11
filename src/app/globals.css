@@ -2798,7 +2798,7 @@ html[data-theme="light"] .tutor-usage-error{background:rgba(239,97,109,.05);colo
 
 /* Chat-style usage details: real, accessible counters without native browser tooltips. */
 .tutor-usage-info-wrap{position:relative;z-index:12;display:inline-flex;align-items:center}
-.tutor-usage-tooltip{position:absolute;right:0;bottom:calc(100% + 9px);z-index:150;width:min(340px,calc(100vw - 64px));max-height:min(62svh,460px);overflow:auto;border:1px solid rgba(165,180,205,.18);border-radius:15px;background:rgba(22,27,36,.985);padding:13px 14px;color:#e7edf7;box-shadow:0 18px 54px rgba(0,0,0,.42);backdrop-filter:blur(18px);text-align:left}
+.tutor-usage-tooltip{position:fixed;top:50%;left:50%;right:auto;bottom:auto;z-index:240;width:min(380px,calc(100vw - 32px));max-height:min(72svh,560px);overflow:auto;transform:translate(-50%,-50%);border:1px solid rgba(165,180,205,.18);border-radius:15px;background:rgba(22,27,36,.985);padding:14px 16px;color:#e7edf7;box-shadow:0 22px 70px rgba(0,0,0,.5);backdrop-filter:blur(18px);text-align:left}
 .tutor-usage-tooltip-title{margin-bottom:10px;color:#f4f7fc;font-size:11px;font-weight:700;letter-spacing:.01em}
 .tutor-usage-tooltip-section{margin:12px 0 6px;color:#93a2b7;font-size:9px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
 .tutor-usage-tooltip-grid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;color:#aeb9c9;font-size:10px;line-height:1.4}
@@ -2814,7 +2814,7 @@ html[data-theme="light"] .tutor-usage-tooltip{border-color:rgba(43,62,88,.15);ba
 html[data-theme="light"] .tutor-usage-tooltip-title,html[data-theme="light"] .tutor-usage-tooltip-grid strong{color:#26354a}
 html[data-theme="light"] .tutor-usage-tooltip-grid{color:#64748a}
 html[data-theme="light"] .tutor-usage-tooltip-section,html[data-theme="light"] .tutor-usage-tooltip-note{color:#74839a;border-color:rgba(43,62,88,.12)}
-@media(max-width:520px){.tutor-usage-tooltip{position:fixed;right:16px;bottom:auto;top:50%;width:min(340px,calc(100vw - 32px));max-height:65svh;transform:translateY(-50%)}}
+@media(max-width:520px){.tutor-usage-tooltip{width:min(380px,calc(100vw - 24px));max-height:75svh;padding:12px}}
 
 
 /* Tutor X follows the Codex split-pane workflow: Agent | Explorer | Editor + Preview/Terminal dock. */
