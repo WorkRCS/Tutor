@@ -17,7 +17,7 @@ import type {ChatMessage,ChatSource} from "@/lib/types";
 type HistoryItem={id:string;title:string;updatedAt?:string};
 type UiMessage=ChatMessage&{pending?:boolean;stopped?:boolean;imageProgress?:{percent:number;stage:string;width?:number;height?:number;aspectRatio?:string}};
 type Activity={label:string;status:string;kind?:string;detail?:string;id?:string};
-type ThemePreference="system"|"light"|"dark";
+type ThemePreference="light"|"dark";
 type WorkspaceMode="chat"|"code";
 const WORKSPACE_MODE_KEY="tutor:workspace-mode";
 const WORKSPACE_MODE_EVENT="tutor:workspace-mode-change";
@@ -203,7 +203,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const [incognito,setIncognito]=useState(false);
   const [thinkingEnabled,setThinkingEnabled]=useState(false);
   const [webSearchEnabled,setWebSearchEnabled]=useState(false);
-  const [theme,setTheme]=useState<ThemePreference>("system");
+  const [theme,setTheme]=useState<ThemePreference>("dark");
   const [,startHistoryTransition]=useTransition();
   const appMode=useSyncExternalStore(subscribeWorkspaceMode,getWorkspaceModeSnapshot,()=> "chat");
   const setAppMode=useCallback((mode:WorkspaceMode)=>{
@@ -326,7 +326,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       if(!active)return;
       try{
         const savedTheme=localStorage.getItem("tutor:theme");
-        if(savedTheme==="system"||savedTheme==="light"||savedTheme==="dark")setTheme(savedTheme);
+        if(savedTheme==="light"||savedTheme==="dark")setTheme(savedTheme);else if(savedTheme==="system")localStorage.setItem("tutor:theme","dark");
       }catch{}
     });
     queueMicrotask(()=>{
@@ -340,18 +340,10 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   },[]);
   useEffect(()=>{
     const root=document.documentElement;
-    const media=window.matchMedia("(prefers-color-scheme: light)");
-    const applyTheme=()=>{
-      const effective=theme==="system"?(media.matches?"light":"dark"):theme;
-      root.dataset.theme=effective;
-      root.dataset.themePreference=theme;
-      root.style.colorScheme=effective;
-      document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute("content",effective==="light"?"#f4f6fb":"#0b0d10");
-    };
-    applyTheme();
-    if(theme!=="system")return;
-    media.addEventListener("change",applyTheme);
-    return()=>media.removeEventListener("change",applyTheme);
+    root.dataset.theme=theme;
+    root.dataset.themePreference=theme;
+    root.style.colorScheme=theme;
+    document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute("content",theme==="light"?"#f4f6fb":"#0b0d10");
   },[theme]);
   const changeTheme=(value:ThemePreference)=>{
     setTheme(value);
@@ -914,7 +906,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const activeTitle=conversationId?(storedConversationTitle&&storedConversationTitle!=="New chat"?storedConversationTitle:firstUserMessage?.content.trim()||storedConversationTitle||"Conversation"):"Tutor";
   const titleWords=activeTitle.split(/\s+/).filter(Boolean);
   const headerTitle=titleWords.length>3?titleWords.slice(0,3).join(" ")+"…":activeTitle;
-  if(appMode==="code")return <CodeWorkspace onExit={()=>changeAppMode("chat")} theme={theme} onToggleTheme={()=>changeTheme(theme==="dark"?"light":"dark")} onChangeTheme={changeTheme}/>;
+  if(appMode==="code")return <CodeWorkspace onExit={()=>changeAppMode("chat")} theme={theme} onChangeTheme={changeTheme}/>;
   return <main className="tutor-app flex h-[100svh] min-w-0 overflow-hidden bg-[#101010] text-neutral-100" data-theme={theme}>
     <TutorWorkspaceSidebar
       mode="chat"
