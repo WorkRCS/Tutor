@@ -11,6 +11,7 @@ import {recordModelUsageEvent} from "@/lib/server/usage-tracking";
 import {getTutorBrowserScope} from "@/lib/server/user-scope";
 import { logTutorError, safeTutorError } from "@/lib/core/error-handler";
 import type { ChatAttachment, ChatMessage, ChatSource } from "@/lib/types";
+import {getTutorIdentityAnswer} from "@/lib/core/identity";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -194,24 +195,32 @@ export async function POST(request: Request) {
 
           stage = "AI response generation";
           emitStatus("preparing","Preparing the response","Starting the selected reasoning mode");
-          let writingStatusSent = false;
-          const modelCandidates = await getAIEngineCandidates(thinkingEnabled);
-          const agent = createTutorAgent(modelCandidates, webSearchEnabled ? [searchTool] : [], (token) => {
-            if (!writingStatusSent) {
-              writingStatusSent = true;
-              send({ type: "status", status: "writing", label: "Writing response" });
-            }
-            send({ type: "token", token });
-          }, (label,kind="switching",detail) => emitStatus(kind,label,detail),
-          () => send({type:"reset"}),undefined,async usage=>{
-            await recordModelUsageEvent({ownerId:usageOwnerId,source:"chat",provider:usage.provider,model:usage.model,usage});
-          });
-          const result = await agent.invoke(
-            { messages: [new SystemMessage(systemText), ...historyMessages, new HumanMessage(prompt)] },
-            { recursionLimit: 48, signal: request.signal },
-          );
-          const finalMessage = result.messages[result.messages.length - 1];
-          const answer = textOf(finalMessage?.content);
+          const identityAnswer = files.length === 0 ? getTutorIdentityAnswer(message) : null;
+          let answer: string;
+          if (identityAnswer) {
+            emitStatus("writing","Answering as Tutor","Using Tutor's canonical identity");
+            send({ type: "token", token: identityAnswer });
+            answer = identityAnswer;
+          } else {
+            let writingStatusSent = false;
+            const modelCandidates = await getAIEngineCandidates(thinkingEnabled);
+            const agent = createTutorAgent(modelCandidates, webSearchEnabled ? [searchTool] : [], (token) => {
+              if (!writingStatusSent) {
+                writingStatusSent = true;
+                send({ type: "status", status: "writing", label: "Writing response" });
+              }
+              send({ type: "token", token });
+            }, (label,kind="switching",detail) => emitStatus(kind,label,detail),
+            () => send({type:"reset"}),undefined,async usage=>{
+              await recordModelUsageEvent({ownerId:usageOwnerId,source:"chat",provider:usage.provider,model:usage.model,usage});
+            });
+            const result = await agent.invoke(
+              { messages: [new SystemMessage(systemText), ...historyMessages, new HumanMessage(prompt)] },
+              { recursionLimit: 48, signal: request.signal },
+            );
+            const finalMessage = result.messages[result.messages.length - 1];
+            answer = textOf(finalMessage?.content);
+          }
           if (!answer) throw new Error("The assistant did not return a final answer.");
 
           const assistantMessage: ChatMessage = {
