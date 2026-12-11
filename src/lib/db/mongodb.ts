@@ -18,6 +18,30 @@ interface GeneratedImageDocument extends Document,GeneratedImage {
 declare global{var _tutorMongoPromise:Promise<MongoClient>|undefined;}
 let productionClientPromise:Promise<MongoClient>|undefined;
 let imageIndexPromise:Promise<void>|undefined;
+let tutorUsageIndexPromise:Promise<void>|undefined;
+
+export type TutorUsageRecord={
+  id:string;
+  ownerId:string;
+  source:"chat"|"code"|"live";
+  provider:"Groq"|"Gemini";
+  model:string;
+  status:"reported"|"unreported";
+  inputTokens:number|null;
+  outputTokens:number|null;
+  otherTokens:number|null;
+  totalTokens:number|null;
+  occurredAt:Date;
+};
+export type TutorUsageTotals={
+  inputTokens:number;
+  outputTokens:number;
+  otherTokens:number;
+  totalTokens:number;
+  reportedRequests:number;
+  unreportedRequests:number;
+  requests:number;
+};
 
 function getClientPromise(){
   const uri=requireEnv(env.mongodbUri,"MONGODB_URI");
@@ -191,4 +215,52 @@ export async function loadTutorDiagnostic(id:string){
     {id},
     {projection:{_id:0,id:1,stage:1,message:1,status:1,createdAt:1}}
   );
+}
+
+async function tutorUsageCollection():Promise<Collection<TutorUsageRecord>>{
+  const collection=(await getDatabase()).collection<TutorUsageRecord>("tutor_token_usage");
+  if(!tutorUsageIndexPromise){
+    const promise=Promise.all([
+      collection.createIndex({id:1},{unique:true}),
+      collection.createIndex({ownerId:1,occurredAt:-1})
+    ]).then(()=>undefined);
+    tutorUsageIndexPromise=promise;
+    void promise.catch(()=>{if(tutorUsageIndexPromise===promise)tutorUsageIndexPromise=undefined;});
+  }
+  await tutorUsageIndexPromise;
+  return collection;
+}
+
+export async function recordTutorUsage(record:TutorUsageRecord){
+  const collection=await tutorUsageCollection();
+  await collection.updateOne({id:record.id},{$setOnInsert:record},{upsert:true});
+}
+
+export async function getTutorUsageTotals(ownerId:string,dayStart:Date,weekStart:Date){
+  const collection=await tutorUsageCollection();
+  const rows=await collection.aggregate<{
+    _id:"daily"|"weekly";
+    inputTokens:number;outputTokens:number;otherTokens:number;totalTokens:number;
+    reportedRequests:number;unreportedRequests:number;requests:number;
+  }>([
+    {$match:{ownerId,occurredAt:{$gte:weekStart}}},
+    {$group:{
+      _id:{$cond:[{$gte:["$occurredAt",dayStart]},"daily","weekly"]},
+      inputTokens:{$sum:{$cond:[{$eq:["$status","reported"]},{$ifNull:["$inputTokens",0]},0]}},
+      outputTokens:{$sum:{$cond:[{$eq:["$status","reported"]},{$ifNull:["$outputTokens",0]},0]}},
+      otherTokens:{$sum:{$cond:[{$eq:["$status","reported"]},{$ifNull:["$otherTokens",0]},0]}},
+      totalTokens:{$sum:{$cond:[{$eq:["$status","reported"]},{$ifNull:["$totalTokens",0]},0]}},
+      reportedRequests:{$sum:{$cond:[{$eq:["$status","reported"]},1,0]}},
+      unreportedRequests:{$sum:{$cond:[{$eq:["$status","unreported"]},1,0]}},
+      requests:{$sum:1}
+    }}
+  ]).toArray();
+  const empty=():TutorUsageTotals=>({inputTokens:0,outputTokens:0,otherTokens:0,totalTokens:0,reportedRequests:0,unreportedRequests:0,requests:0});
+  const daily=empty(),weekly=empty();
+  for(const row of rows){
+    const target=row._id==="daily"?daily:weekly;
+    target.inputTokens=row.inputTokens;target.outputTokens=row.outputTokens;target.otherTokens=row.otherTokens;target.totalTokens=row.totalTokens;
+    target.reportedRequests=row.reportedRequests;target.unreportedRequests=row.unreportedRequests;target.requests=row.requests;
+  }
+  return {daily,weekly};
 }
