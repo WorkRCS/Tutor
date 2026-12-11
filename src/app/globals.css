@@ -4922,3 +4922,31 @@ html[data-theme="light"] .code-workspace .code-composer-effort select,html[data-
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
   .tutor-composer,.tutor-dialog,.tutor-settings-dialog,.live-voice-surface,.tutor-composer-popover,.workspace-sidebar-menu{animation:none!important}
 }
+
+
+/* Plain conversation flow: assistant output is content, not a second bubble. */
+.tutor-message-assistant .tutor-assistant-card{
+  display:block;
+  width:100%;
+  min-width:0;
+  padding:0!important;
+  border:0!important;
+  border-radius:0!important;
+  background:transparent!important;
+  box-shadow:none!important;
+  overflow:visible;
+}
+html[data-theme="light"] .tutor-message-assistant .tutor-assistant-card{
+  background:transparent!important;
+  box-shadow:none!important;
+}
+.tutor-message-assistant .tutor-assistant-heading{display:none!important}
+.code-workspace .code-agent-message.is-agent{
+  width:100%;
+  max-width:min(100%,900px);
+  padding:0!important;
+  border:0!important;
+  border-radius:0!important;
+  background:transparent!important;
+  box-shadow:none!important;
+}
