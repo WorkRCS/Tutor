@@ -1,0 +1,72 @@
+"use client";
+
+import {useState} from "react";
+import {Check,ChevronDown,ChevronRight,Code2,History,MessageSquarePlus,PanelLeftClose,PanelLeftOpen,Settings2,Sparkles,Trash2} from "lucide-react";
+
+export type TutorSidebarItem={id:string;title:string;meta?:string;status?:string};
+type Props={
+ mode:"chat"|"code";
+ expanded:boolean;
+ items:TutorSidebarItem[];
+ selectedId?:string;
+ onToggle:()=>void;
+ onModeChange:(mode:"chat"|"code")=>void;
+ onNew:()=>void;
+ onSelect:(id:string)=>void;
+ onDelete?:(id:string)=>void;
+ onSettings:()=>void;
+};
+
+export default function TutorWorkspaceSidebar({mode,expanded,items,selectedId,onToggle,onModeChange,onNew,onSelect,onDelete,onSettings}:Props){
+ const [modeMenuOpen,setModeMenuOpen]=useState(false);
+ const title=mode==="chat"?"Recent chats":"Recent tasks";
+ const newLabel=mode==="chat"?"New chat":"New task";
+ return <>
+  {expanded&&<button type="button" className="workspace-sidebar-backdrop" onClick={onToggle} aria-label="Close sidebar"/>}
+  <aside className="workspace-sidebar" data-expanded={expanded} data-mode={mode} aria-label={mode==="chat"?"Tutor conversation sidebar":"Tutor X task sidebar"}>
+   <div className="workspace-sidebar-top">
+    <div className="workspace-sidebar-mode">
+     <button type="button" onClick={()=>setModeMenuOpen(value=>!value)} aria-expanded={modeMenuOpen} aria-haspopup="menu" className="workspace-sidebar-brand" aria-label="Choose workspace" title="Choose workspace">
+      <span className="workspace-sidebar-mark">T</span>
+      {expanded&&<><span className="workspace-sidebar-brand-label">Tutor</span><ChevronDown size={14}/></>}
+     </button>
+     {modeMenuOpen&&<div role="menu" aria-label="Choose workspace" className="workspace-sidebar-menu">
+      <button type="button" role="menuitem" onClick={()=>{onModeChange("chat");setModeMenuOpen(false);}} aria-current={mode==="chat"?"page":undefined}>
+       <span className="workspace-sidebar-menu-icon is-chat"><Sparkles size={16}/></span><span><b>Tutor</b><small>Chat and learning</small></span>{mode==="chat"?<Check size={14}/>:<ChevronRight size={14}/>}
+      </button>
+      <button type="button" role="menuitem" onClick={()=>{onModeChange("code");setModeMenuOpen(false);}} aria-current={mode==="code"?"page":undefined}>
+       <span className="workspace-sidebar-menu-icon is-code"><Code2 size={16}/></span><span><b>Tutor X</b><small>Agentic code workspace</small></span>{mode==="code"?<Check size={14}/>:<ChevronRight size={14}/>}
+      </button>
+     </div>}
+    </div>
+    <button type="button" onClick={onToggle} className="workspace-sidebar-toggle" aria-label={expanded?"Collapse sidebar":"Expand sidebar"} title={expanded?"Collapse sidebar":"Expand sidebar"}>
+     {expanded?<PanelLeftClose size={18}/>:<PanelLeftOpen size={18}/>}
+    </button>
+   </div>
+   <div className="workspace-sidebar-new-wrap">
+    <button type="button" onClick={onNew} className="workspace-sidebar-new" aria-label={newLabel} title={newLabel}>
+     <MessageSquarePlus size={17}/>{expanded&&<><span>{newLabel}</span><span className="workspace-sidebar-shortcut">{mode==="chat"?"⌘ K":"New"}</span></>}
+    </button>
+   </div>
+   <div className="workspace-sidebar-history">
+    {expanded&&<p className="workspace-sidebar-heading">{title}</p>}
+    <div className="workspace-sidebar-list">
+     {items.map(item=><div key={item.id} className={"workspace-sidebar-item"+(selectedId===item.id?" is-active":"")}>
+      <button type="button" onClick={()=>onSelect(item.id)} title={item.title} aria-current={selectedId===item.id?"page":undefined}>
+       {mode==="chat"?<MessageSquarePlus size={14}/>:<History size={14}/>}
+       {expanded&&<span className="workspace-sidebar-item-copy"><span className="workspace-sidebar-item-title">{item.title||newLabel}</span>{item.meta&&<span className="workspace-sidebar-item-meta">{item.meta}</span>}</span>}
+      </button>
+      {expanded&&onDelete&&<button type="button" className="workspace-sidebar-delete" onClick={()=>onDelete(item.id)} aria-label={"Delete "+item.title} title="Delete item"><Trash2 size={13}/></button>}
+     </div>)}
+     {expanded&&!items.length&&<p className="workspace-sidebar-empty">{mode==="chat"?"Your conversations will appear here.":"Your coding tasks will appear here."}</p>}
+    </div>
+   </div>
+   <div className="workspace-sidebar-footer">
+    <button type="button" onClick={onSettings} title="Settings" aria-label="Settings">
+     <Settings2 size={17}/>{expanded&&<span>Settings</span>}
+    </button>
+    {expanded&&<p>Personal workspace · {mode==="chat"?"Tutor":"Tutor X"}</p>}
+   </div>
+  </aside>
+ </>;
+}
