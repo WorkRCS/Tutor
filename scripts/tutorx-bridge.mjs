@@ -55,7 +55,7 @@ async function createWorkspace(files,requestedProjectRoot=""){
     manifest=null;
    }
   }
-  const session={id:randomUUID(),root,files:count,total,projectRoot,manifestPath,manifest,manifestError,devProcess:null,staticServer:null,devPort:null,previewStarted:false,logs:[]};
+  const session={id:randomUUID(),root,files:count,total,projectRoot,manifestPath,manifest,manifestError,entryHtml:htmlEntry,devProcess:null,staticServer:null,devPort:null,previewStarted:false,logs:[]};
   sessions.set(session.id,session);
   return session;
  }catch(error){
@@ -75,7 +75,7 @@ const STATIC_MIME={
 };
 async function createStaticPreview(session){
  const root=path.resolve(session.root,session.projectRoot||"");
- const indexFile=path.join(root,"index.html");
+ const indexFile=path.join(session.root,session.entryHtml||"index.html");
  try{const info=await stat(indexFile);if(!info.isFile())throw new Error("not a file");}
  catch{throw new Error("No package.json or index.html was found. Select a web app folder with a package.json or static index.html entry point.");}
  const port=await freePort(43181);
