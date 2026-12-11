@@ -19,12 +19,15 @@ function tokenCount(value:number){return numberFormat.format(value)+" tokens";}
 function percentage(value:number,limit:number){return Math.min(100,Math.max(0,Math.round(value/limit*100)));}
 function level(percent:number){return percent>=90?"red":percent>60?"yellow":"green";}
 function detailText(label:string,value:PeriodTotals){
- return label+" usage details\nInput: "+tokenCount(value.inputTokens)
-  +"\nOutput: "+tokenCount(value.outputTokens)
-  +"\nOther provider-counted tokens (for example reasoning/tool tokens): "+tokenCount(value.otherTokens)
-  +"\nTotal: "+tokenCount(value.totalTokens)
-  +"\nRequests with token counts: "+value.reportedRequests
-  +"\nRequests without complete provider token metadata: "+value.unreportedRequests;
+ return label+" usage details\nKnown input counters: "+tokenCount(value.inputTokens)
+  +"\nKnown output counters: "+tokenCount(value.outputTokens)
+  +"\nKnown other provider counters (for example reasoning/tool tokens): "+tokenCount(value.otherTokens)
+  +"\nKnown total counters: "+tokenCount(value.totalTokens)
+  +"\nComplete usage reports: "+value.reportedRequests
+  +"\nPartial usage reports: "+value.partialRequests
+  +"\nRequests with no token counters: "+value.unreportedRequests
+  +"\nTotal model attempts: "+value.requests
+  +"\nOnly provider-returned numeric counters are summed; missing values are not estimated.";
 }
 
 function UsageRow({label,value,limit}:{label:string;value:PeriodTotals;limit:number|null}){
