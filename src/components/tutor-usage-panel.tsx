@@ -55,16 +55,19 @@ function UsageDetails({label,value}:{label:string;value:PeriodTotals}){
 
 function UsageRow({label,value,limit}:{label:string;value:PeriodTotals;limit:number|null}){
  const [detailsOpen,setDetailsOpen]=useState(false);
- const percent=limit&&limit>0&&value.totalTokenReports>0?percentage(value.totalTokens,limit):null;
+ const completeCoverage=value.requests>0&&value.partialRequests===0&&value.unreportedRequests===0&&value.totalTokenReports===value.requests;
+ const percent=completeCoverage&&limit&&limit>0?percentage(value.totalTokens,limit):null;
+ const totalLabel=value.requests===0?"No provider requests":completeCoverage?tokenCount(value.totalTokens):value.totalTokenReports>0?"Known totals · incomplete data":"Provider totals not reported";
+ const rowStatus=value.requests===0?"No provider requests":!completeCoverage?"Incomplete provider data":percent===null?"Server limit not configured":percent+"% of "+tokenCount(limit!);
  const inputShare=safeShare(value.inputTokens,value.totalTokens);
  const outputShare=safeShare(value.outputTokens,value.totalTokens);
  const otherShare=safeShare(value.otherTokens,value.totalTokens);
  return <div className="tutor-usage-row">
   <div className="tutor-usage-row-heading">
    <span>{label}</span>
-   <strong>{value.totalTokenReports>0?tokenCount(value.totalTokens):"Usage not reported"}</strong>
+   <strong>{totalLabel}</strong>
   </div>
-  <div className="tutor-usage-track" role="progressbar" aria-label={label+" token usage"} aria-valuemin={0} aria-valuemax={limit??undefined} aria-valuenow={limit&&limit>0?Math.min(value.totalTokens,limit):value.totalTokens} aria-valuetext={percent===null?(value.totalTokenReports===0?"Provider token usage not reported":tokenCount(value.totalTokens)+", server limit not configured"):percent+" percent of server limit"}>
+  <div className="tutor-usage-track" role="progressbar" aria-label={label+" token usage"} aria-valuemin={0} aria-valuemax={limit??undefined} aria-valuenow={limit&&limit>0?Math.min(value.totalTokens,limit):value.totalTokens} aria-valuetext={percent===null?rowStatus:percent+" percent of server limit"}>
    <span className="tutor-usage-fill" data-level={percent===null?"unset":level(percent)} style={{width:(percent??0)+"%"}}>
     <span className="tutor-usage-fill-input" style={{width:inputShare+"%"}}/>
     <span className="tutor-usage-fill-output" style={{width:outputShare+"%"}}/>
@@ -72,7 +75,7 @@ function UsageRow({label,value,limit}:{label:string;value:PeriodTotals;limit:num
    </span>
   </div>
   <div className="tutor-usage-row-foot">
-   <span>{percent===null?(value.totalTokenReports===0?"Provider usage not reported":"Server limit not configured"):percent+"% of "+tokenCount(limit!)}</span>
+   <span>{rowStatus}</span>
    <span className="tutor-usage-info-wrap" onMouseEnter={()=>setDetailsOpen(true)} onMouseLeave={()=>setDetailsOpen(false)} onFocus={()=>setDetailsOpen(true)} onBlur={()=>setDetailsOpen(false)}>
     <button type="button" className="tutor-usage-info" aria-label={"Show "+label+" usage breakdown"} aria-expanded={detailsOpen} onClick={()=>setDetailsOpen(value=>!value)}><AlertCircle size={14}/></button>
     {detailsOpen&&<UsageDetails label={label} value={value}/>}
