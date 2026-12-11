@@ -165,7 +165,9 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme}:Props){
  const [expanded,setExpanded]=useState(true),[reviewOpen,setReviewOpen]=useState(true),[sideTab,setSideTab]=useState<"files"|"changes"|"history">("files"),[mobileTab,setMobileTab]=useState<"files"|"editor"|"agent">("agent");
  const [rightTab,setRightTab]=useState<"editor"|"browser"|"terminal">("browser"),[runnerConnected,setRunnerConnected]=useState(false),[runnerSession,setRunnerSession]=useState(""),[runnerProjectRoot,setRunnerProjectRoot]=useState(""),[runnerBusy,setRunnerBusy]=useState(false),[previewUrl,setPreviewUrl]=useState(""),[runnerLogs,setRunnerLogs]=useState<string[]>([]),[testResults,setTestResults]=useState<LocalTestResult[]>([]),[runnerNotice,setRunnerNotice]=useState("");
  const [activeTaskId,setActiveTaskId]=useState(""),[historyItems,setHistoryItems]=useState<TaskHistoryItem[]>([]),[historyLoading,setHistoryLoading]=useState(false),[deletingTaskId,setDeletingTaskId]=useState("");
- const [sidebarOpen,setSidebarOpen]=useState(false),[settingsOpen,setSettingsOpen]=useState(false),[previewPaneOpen,setPreviewPaneOpen]=useState(false);\n const [,startHistoryTransition]=useTransition();\n const historyRequestIdRef=useRef(0),historyAbortRef=useRef<AbortController|null>(null);
+ const [sidebarOpen,setSidebarOpen]=useState(false),[settingsOpen,setSettingsOpen]=useState(false),[previewPaneOpen,setPreviewPaneOpen]=useState(false);
+ const [,startHistoryTransition]=useTransition();
+ const historyRequestIdRef=useRef(0),historyAbortRef=useRef<AbortController|null>(null);
   const permissionMode=useSyncExternalStore(subscribePermissionMode,getPermissionModeSnapshot,()=>"restricted");
   const setPermissionMode=useCallback((value:PermissionMode)=>{
    try{localStorage.setItem("tutorx:permission-mode",value);}catch{}
