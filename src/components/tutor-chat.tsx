@@ -612,7 +612,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     historyRequestIdRef.current+=1;historyAbortRef.current?.abort();historyAbortRef.current=null;
     setIncognito(privateMode);
     syncConversationUrl(null);
-    setMessages([]);setConversationId("");setInput("");setEditingMessageId(null);setFiles([]);setImageReference(undefined);setImageMode(false);setWebSearchEnabled(false);setActivity(null);setActivitySteps([]);setNotice("");keepSidebarForViewport();setActivityOpen(false);textareaRef.current?.focus();
+    setMessages([]);setConversationId("");setInput("");setEditingMessageId(null);setFiles([]);setImageReference(undefined);setImageMode(false);setActivity(null);setActivitySteps([]);setNotice("");keepSidebarForViewport();setActivityOpen(false);textareaRef.current?.focus();
   };
   const toggleIncognito=()=>newChat(!incognito);
   const openConversation=async(id:string)=>{
@@ -631,7 +631,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       if(requestId!==historyRequestIdRef.current)return;
       syncConversationUrl(id);shouldStickToBottom.current=true;
       startHistoryTransition(()=>{
-        setIncognito(false);setWebSearchEnabled(false);setEditingMessageId(null);setConversationId(id);
+        setIncognito(false);setEditingMessageId(null);setConversationId(id);
         setMessages(Array.isArray(data.messages)?data.messages:[]);
         setActivity(null);setActivitySteps([]);setActivityOpen(false);setNotice("");
         keepSidebarForViewport();
