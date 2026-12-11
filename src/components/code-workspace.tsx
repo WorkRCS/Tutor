@@ -228,7 +228,7 @@ function FileTreeRows({entries,collapsed,activePath,changedPaths,onToggle,onOpen
   <button type="button" onClick={()=>onToggle(entry.path)} aria-expanded={!collapsed.has(entry.path)} className="code-tree-folder">
    <ChevronRight size={13} className={"shrink-0 transition-transform "+(collapsed.has(entry.path)?"":"rotate-90")}/><FolderGlyph open={!collapsed.has(entry.path)}/><span className="min-w-0 flex-1 truncate text-left">{entry.name}</span>
   </button>
-  {!collapsed.has(entry.path)&&!!entry.children?.length&&<div className="code-tree-children"><FileTreeRows entries={entry.children} collapsed={collapsed} activePath={activePath} changedPaths={changedPaths} onToggle={onToggle} onOpenFile={onOpenFile}/></div>}
+  {!collapsed.has(entry.path)&&entry.children&&entry.children.length>0&&<div className="code-tree-children"><FileTreeRows entries={entry.children} collapsed={collapsed} activePath={activePath} changedPaths={changedPaths} onToggle={onToggle} onOpenFile={onOpenFile}/></div>}
  </div>:<button type="button" key={entry.path} onClick={()=>entry.file&&onOpenFile(entry.file)} className={"code-file-row "+(activePath===entry.path?"is-selected":"")}>
   <FileGlyph path={entry.path}/><span className="min-w-0 flex-1 truncate text-left">{entry.name}</span>{changedPaths.has(entry.path)&&<span className="code-change-dot"/>}
  </button>)}</>;
