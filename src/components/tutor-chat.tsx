@@ -278,6 +278,14 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     if(replace)window.history.replaceState(state,"",path);
     else window.history.pushState(state,"",path);
   };
+  const openLive=useCallback(()=>{
+    if(!incognito&&!conversationId){
+      const id=crypto.randomUUID();
+      setConversationId(id);
+      syncConversationUrl(id);
+    }
+    setLiveOpen(true);
+  },[incognito,conversationId]);
   useEffect(()=>{
     let active=true;
     queueMicrotask(()=>{
@@ -848,7 +856,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const activeTitle=conversationId?(storedConversationTitle&&storedConversationTitle!=="New chat"?storedConversationTitle:firstUserMessage?.content.trim()||storedConversationTitle||"Conversation"):"Tutor";
   const titleWords=activeTitle.split(/\s+/).filter(Boolean);
   const headerTitle=titleWords.length>3?titleWords.slice(0,3).join(" ")+"…":activeTitle;
-  if(appMode==="code")return <CodeWorkspace onExit={()=>changeAppMode("chat")} theme={theme} onToggleTheme={()=>changeTheme(theme==="dark"?"light":"dark")} onOpenLive={()=>setLiveOpen(true)} liveOpen={liveOpen} onCloseLive={closeLive} thinkingEnabled={thinkingEnabled}/>;
+  if(appMode==="code")return <CodeWorkspace onExit={()=>changeAppMode("chat")} theme={theme} onToggleTheme={()=>changeTheme(theme==="dark"?"light":"dark")} thinkingEnabled={thinkingEnabled}/>;
   return <main className="tutor-app flex h-[100svh] min-w-0 overflow-hidden bg-[#101010] text-neutral-100" data-theme={theme}>
     <TutorWorkspaceSidebar
       mode="chat"
@@ -1018,6 +1026,6 @@ export default function TutorChat({initialConversationId}:{initialConversationId
         <button onClick={()=>setSettingsOpen(false)} className="mt-5 w-full rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-neutral-200">Done</button>
       </section>
     </div>}
-    {liveOpen&&<LiveVoice incognito={incognito} webSearchEnabled={webSearchEnabled} thinkingEnabled={thinkingEnabled} onClose={closeLive} onHistorySaved={refreshHistory}/>}
+    {liveOpen&&<LiveVoice conversationId={conversationId} incognito={incognito} webSearchEnabled={webSearchEnabled} thinkingEnabled={thinkingEnabled} onClose={closeLive} onHistorySaved={refreshHistory}/>}
   </main>;
 }
