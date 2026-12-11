@@ -155,9 +155,10 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
  const [rightTab,setRightTab]=useState<"editor"|"browser"|"terminal">("editor"),[runnerConnected,setRunnerConnected]=useState(false),[runnerSession,setRunnerSession]=useState(""),[runnerProjectRoot,setRunnerProjectRoot]=useState(""),[runnerBusy,setRunnerBusy]=useState(false),[previewUrl,setPreviewUrl]=useState(""),[runnerLogs,setRunnerLogs]=useState<string[]>([]),[testResults,setTestResults]=useState<LocalTestResult[]>([]),[runnerNotice,setRunnerNotice]=useState("");
  const [activeTaskId,setActiveTaskId]=useState(""),[historyItems,setHistoryItems]=useState<TaskHistoryItem[]>([]),[historyLoading,setHistoryLoading]=useState(false),[deletingTaskId,setDeletingTaskId]=useState("");
  const [sidebarOpen,setSidebarOpen]=useState(false),[settingsOpen,setSettingsOpen]=useState(false);
- const [explorerWidth,setExplorerWidth]=useState(220),[agentWidth,setAgentWidth]=useState(400);
+ const [explorerWidth,setExplorerWidth]=useState(220),[agentWidth,setAgentWidth]=useState(400),[dockHeight,setDockHeight]=useState(36);
  const layoutRef=useRef<HTMLDivElement|null>(null);
  const resizingPane=useRef<{pane:"explorer"|"agent";pointerX:number;width:number}|null>(null);
+ const resizingDock=useRef<{pointerY:number;height:number;panelHeight:number}|null>(null);
 
  const [collapsedFolders,setCollapsedFolders]=useState<Set<string>>(()=>new Set()),[newFolderOpen,setNewFolderOpen]=useState(false),[newFolderName,setNewFolderName]=useState(""),[confirmDeleteTaskId,setConfirmDeleteTaskId]=useState("");
 
@@ -233,14 +234,15 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
   queueMicrotask(()=>{
    if(!active)return;
    try{
-    const saved=JSON.parse(localStorage.getItem("tutorx:pane-sizes")||"{}") as {explorer?:unknown;agent?:unknown};
+    const saved=JSON.parse(localStorage.getItem("tutorx:pane-sizes")||"{}") as {explorer?:unknown;agent?:unknown;dockHeight?:unknown};
     if(typeof saved.explorer==="number"&&Number.isFinite(saved.explorer))setExplorerWidth(Math.max(176,Math.min(320,saved.explorer)));
     if(typeof saved.agent==="number"&&Number.isFinite(saved.agent))setAgentWidth(Math.max(320,Math.min(620,saved.agent)));
+     if(typeof saved.dockHeight==="number"&&Number.isFinite(saved.dockHeight))setDockHeight(Math.max(24,Math.min(58,saved.dockHeight)));
    }catch{}
   });
   return()=>{active=false;};
  },[]);
- const persistPaneSizes=()=>{try{localStorage.setItem("tutorx:pane-sizes",JSON.stringify({explorer:explorerWidth,agent:agentWidth}));}catch{}};
+ const persistPaneSizes=()=>{try{localStorage.setItem("tutorx:pane-sizes",JSON.stringify({explorer:explorerWidth,agent:agentWidth,dockHeight}));}catch{}};
  const beginPaneResize=(pane:"explorer"|"agent",event:ReactPointerEvent<HTMLDivElement>)=>{
   if(!window.matchMedia("(min-width: 1024px)").matches)return;
   event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);
@@ -259,6 +261,25 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
   if(pane==="explorer")setExplorerWidth(value=>Math.max(176,Math.min(320,value+direction*12)));
   else setAgentWidth(value=>Math.max(320,Math.min(620,value-direction*12)));
   persistPaneSizes();
+ };
+ const beginDockResize=(event:ReactPointerEvent<HTMLDivElement>)=>{
+  const panel=event.currentTarget.parentElement;
+  if(!panel)return;
+  event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);
+  resizingDock.current={pointerY:event.clientY,height:dockHeight,panelHeight:Math.max(1,panel.getBoundingClientRect().height)};
+ };
+ const moveDockResize=(event:ReactPointerEvent<HTMLDivElement>)=>{
+  const active=resizingDock.current;if(!active)return;
+  const delta=((active.pointerY-event.clientY)/active.panelHeight)*100;
+  setDockHeight(Math.max(24,Math.min(58,active.height+delta)));
+ };
+ const endDockResize=()=>{resizingDock.current=null;persistPaneSizes();};
+ const onDockResizeKey=(event:ReactKeyboardEvent<HTMLDivElement>)=>{
+  const direction=event.key==="ArrowUp"?1:event.key==="ArrowDown"?-1:0;if(!direction)return;
+  event.preventDefault();
+  const next=Math.max(24,Math.min(58,dockHeight+direction*2));
+  setDockHeight(next);
+  try{localStorage.setItem("tutorx:pane-sizes",JSON.stringify({explorer:explorerWidth,agent:agentWidth,dockHeight:next}));}catch{}
  };
  const toggleSidebar=useCallback(()=>{
   setSidebarOpen(current=>{
@@ -702,8 +723,11 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
   />
   <div className="code-workspace-content flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
   <header className="code-topbar flex h-14 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-5">
-   <button type="button" onClick={()=>setSidebarOpen(true)} className="code-icon-button lg:hidden" aria-label="Open sidebar" title="Open sidebar"><Menu size={17}/></button>
-      <div className="code-topbar-actions">
+   <div className="code-topbar-brand flex min-w-0 items-center gap-2">
+    <button type="button" onClick={()=>setSidebarOpen(true)} className="code-icon-button lg:hidden" aria-label="Open sidebar" title="Open sidebar"><Menu size={17}/></button>
+    <span className="truncate text-sm font-semibold tracking-tight text-[var(--code-text)]">Tutor X</span>
+   </div>
+   <div className="code-topbar-actions">
     <button type="button" onClick={onLocationClick} disabled={scanning||restoringSession} className="code-location-button" title={folderPermissionRequired?"Restore access to your remembered project folder.":"Project folder and current file, shown relative to the folder you selected. Browsers do not expose the drive letter or absolute device path. Click to choose another folder."} aria-label={folder?"Project folder: "+folder+(activePath?". Selected file: "+activePath:"")+". Click to change folder.":"Choose a device folder"}>
      <FolderGlyph open={Boolean(folder)}/>
      <span className="code-location-copy"><span className="code-location-label">{folderPermissionRequired?"Access needed":activePath?"Project folder · Selected file":"Project folder"}</span><span className="code-location-path">{folder?[folder,activePath].filter(Boolean).join(" / "):restoringSession?"Restoring saved folder…":"Choose a device folder"}</span></span>
@@ -714,7 +738,7 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
    </div>
   </header>
   <div className="code-mobile-tabs flex shrink-0 items-center gap-1 border-b px-2 py-1.5 lg:hidden">{(["files","editor","agent"] as const).map(item=><button key={item} onClick={()=>setMobileTab(item)} aria-pressed={mobileTab===item} className="code-mobile-tab">{item==="files"?"Files":item==="editor"?"Editor":"Agent"}</button>)}</div>
-  <div ref={layoutRef} className="code-layout grid min-h-0 flex-1" style={{"--code-layout-columns":`${explorerWidth}px 6px minmax(300px,1fr) 6px ${agentWidth}px`} as CSSProperties}>
+  <div ref={layoutRef} className="code-layout grid min-h-0 flex-1" style={{"--code-layout-columns":`${explorerWidth}px 6px minmax(300px,1fr) 6px ${agentWidth}px`,"--code-explorer-width":`${explorerWidth}px`,"--code-agent-width":`${agentWidth}px`} as CSSProperties}>
    <aside className={"code-explorer min-h-0 flex-col border-r "+(mobileTab==="files"?"flex":"hidden lg:flex")}>
     <div className="code-panel-heading flex h-11 items-center justify-between px-3"><span className="flex items-center gap-2"><FolderGlyph open/>Explorer</span><div className="flex gap-1"><button onClick={()=>{setNewFolderName("");setNewFolderOpen(true);}} disabled={!folder} className="code-small-icon" title="New folder"><FolderPlus size={14}/></button><button onClick={()=>void refresh()} disabled={!folder||scanning} className="code-small-icon" title="Refresh"><RefreshCw size={13}/></button></div></div>
     <div className="code-explorer-switch px-2 pb-2"><div className="grid grid-cols-2 rounded-lg bg-[var(--code-panel-soft)] p-1"><button onClick={()=>setSideTab("files")} aria-pressed={sideTab==="files"}>Files</button><button onClick={()=>setSideTab("changes")} aria-pressed={sideTab==="changes"}>Changes {ops.length>0&&<span>{ops.length}</span>}</button></div></div>
@@ -749,7 +773,8 @@ export default function CodeWorkspace({onExit,theme,onToggleTheme,onOpenLive,liv
     {activePath?<EditorSurface key={activePath} path={activePath} content={editor} editing={editingFile} onChange={value=>{setEditor(value);setFiles(current=>current.map(file=>file.path===activePath?{...file,content:value,size:new Blob([value]).size}:file));setOps(current=>mergeOps(current,[{type:"write",path:activePath,content:value,created:!files.some(file=>file.path===activePath)}]));setDirtyPaths(current=>new Set(current).add(activePath));}}/>:<div className="code-empty-state m-auto max-w-xs"><Code2 size={28}/><p>{folder?"Select a file to preview it":"Your editor is ready"}</p><span>{folder?"Open several files from Explorer; each opens in its own tab. Edit using the pencil, then Save or enable Auto-save.":"Open a folder to get started."}</span></div>}
     {notice&&<div className="code-notice mx-3 mb-3 flex items-start gap-2 rounded-xl px-3 py-2.5 text-[11px] leading-5"><CircleAlert size={14} className="mt-0.5 shrink-0"/><span>{notice}</span><button onClick={()=>setNotice("")} className="ml-auto"><X size={13}/></button></div>}
    
-    <div className="code-editor-dock">
+    <div className="code-dock-resizer" role="separator" aria-label="Resize preview and terminal panel" aria-orientation="horizontal" aria-valuemin={24} aria-valuemax={58} aria-valuenow={Math.round(dockHeight)} tabIndex={0} onPointerDown={beginDockResize} onPointerMove={moveDockResize} onPointerUp={endDockResize} onPointerCancel={endDockResize} onKeyDown={onDockResizeKey}><span/></div>
+    <div className="code-editor-dock" style={{"--code-dock-height":`${dockHeight}%`} as CSSProperties}>
      <div className="code-editor-dock-toolbar">
       <span>Workspace tools</span>
       <div><button type="button" onClick={()=>setRightTab(rightTab==="browser"?"editor":"browser")} aria-pressed={rightTab==="browser"}>Preview</button><button type="button" onClick={()=>setRightTab(rightTab==="terminal"?"editor":"terminal")} aria-pressed={rightTab==="terminal"}>Terminal</button></div>
