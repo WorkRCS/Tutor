@@ -168,7 +168,7 @@ const MessageItem=memo(function MessageItem({
       {item.role==="assistant"?<div id={"message-export-"+item.id} className="tutor-export-surface tutor-assistant-card">
         <div className="tutor-assistant-heading"><span className="tutor-assistant-mark"><Sparkles size={14}/></span><span className="tutor-assistant-heading-name">Tutor</span><span className="tutor-assistant-heading-tag">{item.pending?"Preparing response":"AI response"}</span></div>
         {item.pending&&imageGenerating&&<div className="tutor-image-skeleton my-4 overflow-hidden rounded-2xl border border-white/10" style={{aspectRatio:imageAspect}} role="status" aria-label="Creating your image"><div className="tutor-image-skeleton-shimmer absolute inset-0"/><span className="absolute right-3 top-3 rounded-lg border border-white/15 bg-black/50 px-2 py-1 text-xs font-semibold tabular-nums text-white">{imageProgress}%</span><div className="tutor-image-skeleton-meta absolute inset-x-0 bottom-0 flex flex-col gap-3 px-3 pb-3 pt-10 text-xs text-neutral-200"><span className="inline-flex items-center gap-2"><LoaderCircle size={14} className="animate-spin"/> {activity?.label||"Creating your image…"}</span><span className="block h-1.5 overflow-hidden rounded-full bg-white/15"><span className="block h-full rounded-full bg-sky-300 transition-[width] duration-300" style={{width:imageProgress+"%"}}/></span></div></div>}
-        {item.pending&&!imageGenerating&&<WorkFeed activity={activity} steps={activitySteps} open={activityOpen} onToggle={onToggleActivity} compact={!!item.content}/>}
+        {!imageGenerating&&activitySteps.length>0&&<WorkFeed activity={activity} steps={activitySteps} open={activityOpen} onToggle={onToggleActivity} compact={false}/>}
         {item.content&&<div className={"tutor-assistant-response message-content text-sm leading-7 "+(item.pending?"is-streaming":"")}><TutorMarkdown content={item.content} isStreaming={!!item.pending}/></div>}
         {item.images?.map(image=><div key={image.id} className="tutor-generated-image my-4 w-full min-w-0 max-w-3xl overflow-hidden rounded-2xl border border-white/10">
           <div className="relative"><Image src={image.url||image.dataUrl||""} alt={image.prompt} width={image.width} height={image.height} sizes="(max-width: 768px) 100vw, 768px" loading={isLast?"eager":"lazy"} unoptimized className="block h-auto max-h-[72svh] w-full object-contain"/></div>
@@ -797,7 +797,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     const assistant:UiMessage={id:crypto.randomUUID(),role:"assistant",content:"",createdAt:new Date().toISOString(),pending:true,sources:[]};
     setMessages(current=>[...(editedBase??current),user,assistant]);setInput("");setEditingMessageId(null);
     if(textareaRef.current)textareaRef.current.style.height="auto";
-    let pendingAssistantText="",assistantRenderFrame:number|null=null;
+    let pendingAssistantText="",assistantRenderFrame:number|null=null,taskFailed=false;
     const flushAssistantText=()=>{
       if(assistantRenderFrame!==null){cancelAnimationFrame(assistantRenderFrame);assistantRenderFrame=null;}
       const delta=pendingAssistantText;pendingAssistantText="";
@@ -855,7 +855,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
           }else if(event.type==="sources"){
             setMessages(current=>current.map(item=>item.id===assistant.id?{...item,sources:event.sources}:item));
           }else if(event.type==="token"){
-            if(!writingStarted){writingStarted=true;setActivityOpen(false);}
+            if(!writingStarted){writingStarted=true;setActivityOpen(true);}
             queueAssistantText(String(event.token??""));
           }else if(event.type==="warning"){
             setNotice(event.message);
@@ -880,6 +880,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       setMessages(current=>current.map(item=>item.id===assistant.id?{...item,pending:false}:item));
       if(!incognito)await refreshHistory();
     }catch(error){
+      taskFailed=true;
       flushAssistantText();
       const aborted=abortController.signal.aborted||(error instanceof Error&&error.name==="AbortError");
       if(aborted){
@@ -891,7 +892,10 @@ export default function TutorChat({initialConversationId}:{initialConversationId
     }finally{
       setTranscribing(false);
       if(abortControllerRef.current===abortController)abortControllerRef.current=null;
-      setBusy(false);setActivity(null);setActivitySteps([]);setFiles([]);textareaRef.current?.focus();}
+      setBusy(false);
+      setActivity(current=>current?{...current,status:taskFailed?"error":"complete",label:taskFailed?current.label:"Request completed",detail:taskFailed?"The request stopped or needs attention":"All reported steps completed"}:null);
+      setActivitySteps(current=>current.map(step=>step.status==="active"?{...step,status:taskFailed?"error":"complete",detail:step.detail||(taskFailed?"This step did not finish":"Step completed")}:step));
+      setFiles([]);textareaRef.current?.focus();}
   };
   const stopGeneration=()=>{abortControllerRef.current?.abort();};
   const addFiles=(incoming:FileList|null)=>{
@@ -944,8 +948,8 @@ export default function TutorChat({initialConversationId}:{initialConversationId
               imageGenerating={item.pending?imageGenerating:false}
               imageProgress={item.pending?imageProgress:0}
               imageAspect={item.pending?imageAspect:"1 / 1"}
-              activity={item.pending?activity:null}
-              activitySteps={item.pending?activitySteps:EMPTY_STEPS}
+              activity={item.role==="assistant"&&(item.pending||index===messages.length-1)?activity:null}
+              activitySteps={item.role==="assistant"&&(item.pending||index===messages.length-1)?activitySteps:EMPTY_STEPS}
               activityOpen={item.pending?activityOpen:false}
               onToggleActivity={toggleActivityOpen}
               onCopy={copyMessage}
