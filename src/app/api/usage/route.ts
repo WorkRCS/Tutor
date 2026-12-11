@@ -58,7 +58,6 @@ export async function POST(request:Request){
   if(!/^[a-f0-9-]{36}$/i.test(id)||!model)return NextResponse.json({error:"Invalid usage event."},{status:400});
   const inputTokens=safeCount(body.inputTokens),outputTokens=safeCount(body.outputTokens);
   const otherTokens=safeCount(body.otherTokens),totalTokens=safeCount(body.totalTokens);
-  const otherTokens=safeCount(body.otherTokens);
   if(inputTokens===null&&outputTokens===null&&otherTokens===null&&totalTokens===null)return NextResponse.json({error:"No provider usage counts were supplied."},{status:400});
   const exactTotal=totalTokens??(inputTokens!==null&&outputTokens!==null?inputTokens+outputTokens+(otherTokens??0):null);
   const status=inputTokens!==null&&outputTokens!==null&&exactTotal!==null?"reported":"partial";
