@@ -62,7 +62,30 @@ async function createWorkspace(files,requestedProjectRoot=""){
    :written.has("pnpm-lock.yaml")?"pnpm"
    :written.has("yarn.lock")?"yarn"
    :"npm";
-  const session={id:randomUUID(),root,files:count,total,projectRoot,manifestPath,manifest,manifestError,entryHtml:htmlEntry,packageManager,devProcess:null,staticServer:null,devPort:null,previewStarted:false,logs:[]};  sessions.set(session.id,session);
+  // In a monorepo keep installRoot at the workspace root, but preview the
+  // first actual app package that declares a dev script when root has none.
+  let devManifestPath=manifestPath,devManifest=manifest;
+  if(typeof manifest?.scripts?.dev!=="string"){
+   const devCandidates=[];
+   for(const candidate of packageFiles){
+    if(candidate===manifestPath)continue;
+    try{
+     const candidateManifest=JSON.parse(await readFile(path.join(root,candidate),"utf8"));
+     if(typeof candidateManifest?.scripts?.dev==="string"){
+      const normalized=candidate.toLowerCase();
+      const rank=/^(?:apps\/)?(?:web|frontend|client)\//.test(normalized)?0
+       :/(?:^|\/)(?:web|frontend|client)\//.test(normalized)?1
+       :/(?:^|\/)(?:app|site|dashboard)\//.test(normalized)?2:3;
+      devCandidates.push({path:candidate,manifest:candidateManifest,rank,depth:candidate.split("/").length});
+     }
+    }catch{}
+   }
+   devCandidates.sort((a,b)=>a.rank-b.rank||a.depth-b.depth||a.path.localeCompare(b.path));
+   if(devCandidates.length){devManifestPath=devCandidates[0].path;devManifest=devCandidates[0].manifest;}
+  }
+  const devProjectRoot=devManifestPath?(path.posix.dirname(devManifestPath)==="."?"":path.posix.dirname(devManifestPath)):projectRoot;
+  const session={id:randomUUID(),root,files:count,total,projectRoot,manifestPath,manifest,manifestError,entryHtml:htmlEntry,packageManager,devProjectRoot,devManifest,devManifestPath,devProcess:null,staticServer:null,devPort:null,previewStarted:false,logs:[]};
+  sessions.set(session.id,session);
   return session;
  }catch(error){
   await rm(root,{recursive:true,force:true});
@@ -127,7 +150,7 @@ if(req.method==="POST"&&req.url==="/workspace"){
  const data=await bodyJson(req),previousId=String(data.previousSessionId??"");
  if(previousId&&sessions.has(previousId)){const previous=sessions.get(previousId);previous.devProcess?.kill("SIGTERM");previous.staticServer?.close();sessions.delete(previousId);await rm(previous.root,{recursive:true,force:true});}
  const s=await createWorkspace(data.files,data.projectRoot);
- send(res,200,{ok:true,sessionId:s.id,fileCount:s.files,totalBytes:s.total,rootLabel:String(data.rootLabel??"Selected folder").slice(0,100),projectRoot:s.projectRoot,hasPackageJson:!!s.manifest,manifestError:s.manifestError,scripts:s.manifest?.scripts??{},packageManager:s.packageManager});
+ send(res,200,{ok:true,sessionId:s.id,fileCount:s.files,totalBytes:s.total,rootLabel:String(data.rootLabel??"Selected folder").slice(0,100),projectRoot:s.projectRoot,devProjectRoot:s.devProjectRoot,hasPackageJson:!!s.manifest,manifestError:s.manifestError,scripts:s.manifest?.scripts??{},packageManager:s.packageManager});
  return;
 }
 
@@ -181,7 +204,7 @@ if(req.method==="POST"&&req.url==="/preview/start"){
   }catch(error){send(res,200,{ok:false,error:error instanceof Error?error.message:"Static preview could not be started."});}
   return;
  }
- const cwd=path.join(s.root,s.projectRoot),manifest=s.manifest;
+ const cwd=path.join(s.root,s.devProjectRoot||s.projectRoot),manifest=s.devManifest??s.manifest;
  if(typeof manifest.scripts?.dev!=="string"){send(res,200,{ok:false,error:"The selected project does not define a dev script in package.json."});return;}
  const port=await freePort(43181),vite=/\bvite\b/i.test(manifest.scripts.dev),args=["run","dev",...(s.packageManager==="yarn"?[]:["--"]),...(vite?["--host",HOST,"--port",String(port)]:["--hostname",HOST,"--port",String(port)])],command=process.platform==="win32"&&s.packageManager!=="bun"?s.packageManager+".cmd":s.packageManager;
  const child=spawn(command,args,{cwd,windowsHide:true,shell:process.platform==="win32",env:{...process.env,CI:"1",FORCE_COLOR:"0",HOST,PORT:String(port)}});
@@ -190,7 +213,7 @@ if(req.method==="POST"&&req.url==="/preview/start"){
  child.on("close",code=>{addLog(s,"system","Preview exited with code "+code);s.previewStarted=false;s.devProcess=null;});
  let ready=false;for(let i=0;i<45;i++){if(child.exitCode!==null)break;try{const r=await fetch("http://"+HOST+":"+port,{signal:AbortSignal.timeout(800)});if(r.status<500){ready=true;break;}}catch{}await new Promise(resolve=>setTimeout(resolve,500));}
  if(!ready){addLog(s,"error","Preview did not become ready. Check dependencies and scripts.");send(res,200,{ok:false,error:"Preview did not become ready within 22 seconds. See Terminal logs."});return;}
- send(res,200,{ok:true,url:"http://"+HOST+":"+PREVIEW_PORT,port,projectRoot:s.projectRoot});return;
+ send(res,200,{ok:true,url:"http://"+HOST+":"+PREVIEW_PORT,port,projectRoot:s.projectRoot,devProjectRoot:s.devProjectRoot});return;
 }
 
 if(req.method==="GET"&&req.url?.startsWith("/logs?")){const p=new URL(req.url,"http://localhost").searchParams,s=getSession(p.get("sessionId"));send(res,200,{logs:s.logs.slice(-120)});return;}
