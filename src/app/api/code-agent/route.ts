@@ -8,6 +8,8 @@ import {analyseUpload} from "@/lib/core/vision-engine";
 import {searchWeb,crawlWebsite,toSources} from "@/lib/core/search-engine";
 import {logTutorError,safeTutorError} from "@/lib/core/error-handler";
 import type {ChatSource} from "@/lib/types";
+import {getTutorBrowserScope} from "@/lib/server/user-scope";
+import {recordTutorUsage} from "@/lib/db/mongodb";
 
 export const runtime="nodejs";
 export const maxDuration=300;
@@ -62,6 +64,7 @@ export async function POST(request:Request){
  const attachments=form.getAll("attachments").filter((item):item is File=>item instanceof File&&item.size>0);
  if(attachments.length>3)return NextResponse.json({error:"Attach up to three reference files per coding task."},{status:400});
  if(attachments.some(file=>file.size>10*1024*1024))return NextResponse.json({error:"Each coding reference file must be 10 MB or smaller."},{status:413});
+ const usageOwnerId=await getTutorBrowserScope();
  const stream=new ReadableStream<Uint8Array>({
   start(controller){
    const encoder=new TextEncoder(),diagnosticId=crypto.randomUUID().slice(0,8);
@@ -213,7 +216,9 @@ export async function POST(request:Request){
      ].join("\n\n");
      const candidates=await getAIEngineCandidates(effort);
      status("thinking","Connecting the configured coding brain",effort.toUpperCase()+" effort · "+candidates.length+" model candidates");
-     const agent=createTutorAgent(candidates,tools,token=>send({type:"token",token}),(label,kind="thinking",detail)=>status(kind,label,detail),()=>send({type:"reset"}),()=>completionApproved);
+     const agent=createTutorAgent(candidates,tools,token=>send({type:"token",token}),(label,kind="thinking",detail)=>status(kind,label,detail),()=>send({type:"reset"}),()=>completionApproved,async usage=>{
+      await recordTutorUsage({id:crypto.randomUUID(),ownerId:usageOwnerId,source:"code",provider:usage.provider,model:usage.model,status:usage.status,inputTokens:usage.inputTokens,outputTokens:usage.outputTokens,otherTokens:usage.otherTokens,totalTokens:usage.totalTokens,occurredAt:new Date()});
+     });
      await agent.invoke({messages:[new SystemMessage(system),new HumanMessage(task)]},{recursionLimit:360,signal:request.signal});
      request.signal.throwIfAborted();
      if(!completionApproved)throw new Error("The coding agent stopped before passing its acceptance checklist.");
