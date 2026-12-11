@@ -33,8 +33,8 @@ export default function ComposerActionMenus({
     closeMenu();
   };
 
-  const itemClass="flex min-h-[42px] w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm text-[var(--ui-text)] transition hover:bg-[var(--ui-panel-hover)] disabled:cursor-not-allowed disabled:opacity-40";
-  const iconClass="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--ui-panel-hover)] text-[var(--ui-muted)]";
+  const itemClass="flex min-h-[38px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] text-[var(--ui-text)] transition hover:bg-[var(--ui-panel-hover)] disabled:cursor-not-allowed disabled:opacity-40";
+  const iconClass="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--ui-panel-hover)] text-[var(--ui-muted)]";
 
   return (
     <>
@@ -70,12 +70,12 @@ export default function ComposerActionMenus({
       >
         {menu==="add"?(
           <div className="space-y-1">
-            <div className="flex items-center justify-between gap-3 px-2 pb-2">
+            <div className="flex items-center justify-between gap-2 px-1.5 pb-1">
               <span className="text-xs font-semibold text-[var(--ui-text)]">Add to your message</span>
               <button
                 type="button"
                 onClick={closeMenu}
-                className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--ui-muted)] transition hover:bg-[var(--ui-panel-hover)]"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ui-muted)] transition hover:bg-[var(--ui-panel-hover)]"
                 aria-label="Close add menu"
               >
                 <X size={15}/>
@@ -90,7 +90,7 @@ export default function ComposerActionMenus({
               <span className={iconClass}><Paperclip size={17}/></span>
               <span className="min-w-0 flex-1">
                 <span className="block font-medium">Photos & files</span>
-                <span className="mt-0.5 block text-[11px] text-[var(--ui-subtle)]">Upload images, documents or audio</span>
+                <span className="mt-0.5 block text-[10px] text-[var(--ui-subtle)]">Upload images, documents or audio</span>
               </span>
             </button>
             <button
@@ -101,7 +101,7 @@ export default function ComposerActionMenus({
               <span className={iconClass}><Settings2 size={17}/></span>
               <span className="min-w-0 flex-1">
                 <span className="block font-medium">Tools</span>
-                <span className="mt-0.5 block text-[11px] text-[var(--ui-subtle)]">Thinking and web search</span>
+                <span className="mt-0.5 block text-[10px] text-[var(--ui-subtle)]">Thinking and web search</span>
               </span>
               <ChevronRight size={15} className="shrink-0 text-[var(--ui-subtle)]"/>
             </button>
@@ -114,18 +114,18 @@ export default function ComposerActionMenus({
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-300/10 text-sky-200"><ImagePlus size={17}/></span>
               <span className="min-w-0 flex-1">
                 <span className="block font-medium">Create image</span>
-                <span className="mt-0.5 block text-[11px] text-[var(--ui-subtle)]">Generate a new image or edit a reference</span>
+                <span className="mt-0.5 block text-[10px] text-[var(--ui-subtle)]">Generate a new image or edit a reference</span>
               </span>
             </button>
           </div>
         ):(
           <div className="space-y-1">
-            <div className="flex items-center justify-between gap-3 px-2 pb-2">
+            <div className="flex items-center justify-between gap-2 px-1.5 pb-1">
               <div className="flex min-w-0 items-center gap-2">
                 <button
                   type="button"
                   onClick={()=>setMenu("add")}
-                  className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--ui-muted)] transition hover:bg-[var(--ui-panel-hover)]"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ui-muted)] transition hover:bg-[var(--ui-panel-hover)]"
                   aria-label="Back to add menu"
                 >
                   <ChevronRight size={15} className="rotate-180"/>
@@ -135,7 +135,7 @@ export default function ComposerActionMenus({
               <button
                 type="button"
                 onClick={closeMenu}
-                className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--ui-muted)] transition hover:bg-[var(--ui-panel-hover)]"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ui-muted)] transition hover:bg-[var(--ui-panel-hover)]"
                 aria-label="Close tools menu"
               >
                 <X size={15}/>
@@ -145,13 +145,13 @@ export default function ComposerActionMenus({
               type="button"
               onClick={onToggleThinking}
               aria-pressed={thinkingEnabled}
-              className="flex min-h-[52px] w-full items-center justify-between gap-3 rounded-xl px-3 py-3 text-left transition hover:bg-[var(--ui-panel-hover)]"
+              className="flex min-h-[46px] w-full items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-[var(--ui-panel-hover)]"
             >
               <span className="flex min-w-0 items-center gap-3">
                 <span className={iconClass}><BrainCircuit size={17}/></span>
                 <span className="min-w-0">
                   <span className="block text-sm font-medium text-[var(--ui-text)]">Thinking</span>
-                  <span className="mt-0.5 block text-[11px] text-[var(--ui-subtle)]">Deeper reasoning for this chat</span>
+                  <span className="mt-0.5 block text-[10px] text-[var(--ui-subtle)]">Deeper reasoning for this chat</span>
                 </span>
               </span>
               <span className="tutor-switch shrink-0" data-active={thinkingEnabled}><span/></span>
@@ -160,13 +160,13 @@ export default function ComposerActionMenus({
               type="button"
               onClick={onToggleWebSearch}
               aria-pressed={webSearchEnabled}
-              className="flex min-h-[52px] w-full items-center justify-between gap-3 rounded-xl px-3 py-3 text-left transition hover:bg-[var(--ui-panel-hover)]"
+              className="flex min-h-[46px] w-full items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-[var(--ui-panel-hover)]"
             >
               <span className="flex min-w-0 items-center gap-3">
                 <span className={iconClass}><Search size={17}/></span>
                 <span className="min-w-0">
                   <span className="block text-sm font-medium text-[var(--ui-text)]">Search</span>
-                  <span className="mt-0.5 block text-[11px] text-[var(--ui-subtle)]">Allow web lookup when needed</span>
+                  <span className="mt-0.5 block text-[10px] text-[var(--ui-subtle)]">Allow web lookup when needed</span>
                 </span>
               </span>
               <span className="tutor-switch shrink-0" data-active={webSearchEnabled}><span/></span>
