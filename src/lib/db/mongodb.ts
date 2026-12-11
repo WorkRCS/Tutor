@@ -298,7 +298,7 @@ export async function getTutorUsageTotals(ownerId:string,dayStart:Date,weekStart
     dailyReportedRequests:number;weeklyReportedRequests:number;
     dailyPartialRequests:number;weeklyPartialRequests:number;
     dailyUnreportedRequests:number;weeklyUnreportedRequests:number;
-      dailyRequests:{$sum:{$cond:[{$and:[{$gte:["$occurredAt",dayStart]},{$or:[{$in:["$source",["chat","code","live"]]},{$and:[{$eq:["$source","image"]},{$in:["$status",["reported","partial"]]}]}]}]},1,0]}},
+    dailyRequests:number;weeklyRequests:number;
     dailyImageRequests:number;weeklyImageRequests:number;
     dailyImageNeuronUnits:number;weeklyImageNeuronUnits:number;
     dailyImageNeuronReports:number;weeklyImageNeuronReports:number;
