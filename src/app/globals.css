@@ -2890,3 +2890,9 @@ html[data-theme="light"] .tutor-usage-tooltip-section,html[data-theme="light"] .
 @media(prefers-reduced-motion:reduce){
  .code-pane-resizer::before,.code-pane-resizer>span{transition:none}
 }
+
+@media(min-width:1280px){
+ .code-layout{
+  grid-template-columns:minmax(176px,min(var(--code-explorer-width,220px),20vw)) 6px minmax(220px,1fr) 6px minmax(260px,min(var(--code-agent-width,400px),34vw))!important;
+ }
+}
