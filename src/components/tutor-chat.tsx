@@ -19,13 +19,15 @@ const WORKSPACE_MODE_KEY="tutor:workspace-mode";
 const WORKSPACE_MODE_EVENT="tutor:workspace-mode-change";
 function getWorkspaceModeSnapshot():WorkspaceMode{
  if(typeof window==="undefined")return "chat";
+ if(new URLSearchParams(window.location.search).get("mode")==="code")return "code";
  try{return localStorage.getItem(WORKSPACE_MODE_KEY)==="code"?"code":"chat";}catch{return "chat";}
 }
 function subscribeWorkspaceMode(listener:()=>void){
  if(typeof window==="undefined")return ()=>{};
  window.addEventListener("storage",listener);
  window.addEventListener(WORKSPACE_MODE_EVENT,listener);
- return ()=>{window.removeEventListener("storage",listener);window.removeEventListener(WORKSPACE_MODE_EVENT,listener);};
+ window.addEventListener("popstate",listener);
+ return ()=>{window.removeEventListener("storage",listener);window.removeEventListener(WORKSPACE_MODE_EVENT,listener);window.removeEventListener("popstate",listener);};
 }
 type InstallPromptEvent=Event&{prompt:()=>Promise<void>;userChoice:Promise<{outcome:"accepted"|"dismissed"}>};
 type SpeechRecognitionAlternativeLike={transcript:string};
@@ -195,6 +197,10 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const appMode=useSyncExternalStore(subscribeWorkspaceMode,getWorkspaceModeSnapshot,()=> "chat");
   const setAppMode=useCallback((mode:WorkspaceMode)=>{
     try{localStorage.setItem(WORKSPACE_MODE_KEY,mode);}catch{}
+    const url=new URL(window.location.href);
+    if(mode==="code")url.searchParams.set("mode","code");
+    else{url.searchParams.delete("mode");url.searchParams.delete("task");}
+    window.history.replaceState({...window.history.state,workspaceMode:mode},"",url.pathname+url.search+url.hash);
     window.dispatchEvent(new Event(WORKSPACE_MODE_EVENT));
   },[]);
   const [sidebarOpen,setSidebarOpen]=useState(false);
