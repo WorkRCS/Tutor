@@ -388,16 +388,16 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
           :<div className="tutor-edu-answer-wrap">
             <div className="tutor-edu-answer-body" id={"edu-answer-"+item.id} ref={element=>{currentQuestionRefs.current[item.id]=element;}}>
              {!item.pending&&item.content?<div className="tutor-edu-markdown"><TutorMarkdown content={item.content} sources={item.sources}/></div>:item.pending&&!item.edu?.boardSteps?.length?<div className="tutor-edu-writing"><LoaderCircle size={15} className="animate-spin"/> Preparing your lesson and teaching canvas…</div>:null}
-             {(item.edu?.boardSteps?.length||item.edu?.boardActions?.length||item.pending)&&<TutorEduBoard steps={item.edu?.boardSteps??[]} actions={item.edu?.boardActions??[]} activeStepId={activeBoardStepId} completedStepIds={completedBoardStepIds} drawing={!!item.pending&&busy||speaking||paused||needsPlayGesture||audioQueueRef.current.length>0} downloading={exportingId===item.id} onExportError={message=>setNotice(message)} onRenderError={message=>setNotice(message)} onDownload={canvasDataUrl=>void (async()=>{
+             {(item.edu?.boardSteps?.length||item.edu?.boardActions?.length||item.pending)&&<TutorEduBoard steps={item.edu?.boardSteps??[]} actions={item.edu?.boardActions??[]} activeStepId={activeBoardStepId} completedStepIds={completedBoardStepIds} drawing={!!item.pending&&busy||speaking||paused||needsPlayGesture||audioQueueRef.current.length>0} downloading={exportingId===item.id} onExportError={message=>setNotice(message)} onRenderError={message=>setNotice(message)} onDownload={()=>void (async()=>{
               const element=currentQuestionRefs.current[item.id];if(!element)return;
               setExportingId(item.id);setNotice("");
-              try{await downloadEduLessonPdf({question:previousQuestion||"Please explain the uploaded material.",answerElement:element,title:history.find(entry=>entry.id===lessonId)?.title||"Tutor Edu Lesson",canvasDataUrl});setNotice("Full lesson PDF downloaded.");}
+              try{await downloadEduLessonPdf({question:previousQuestion||"Please explain the uploaded material.",answerElement:element,title:history.find(entry=>entry.id===lessonId)?.title||"Tutor Edu Lesson"});setNotice("Full lesson PDF downloaded.");}
               catch(error){setNotice(error instanceof Error?error.message:"Canvas PDF could not be generated.");}
               finally{setExportingId("");}
              })()} title="Lesson notebook"/>}
              {!!item.sources?.length&&<div className="tutor-edu-sources"><b>References</b>{item.sources.map((source,sourceIndex)=><a key={source.url} href={source.url} target="_blank" rel="noreferrer" aria-label={"Reference "+(sourceIndex+1)+": "+(source.title||source.domain)}><span>{sourceIndex+1}</span>{source.title||source.domain}</a>)}</div>}
             </div>
-            {!item.pending&&<div className="tutor-edu-message-actions"><button type="button" onClick={()=>void replayVoice(item.content)}><Volume2 size={14}/> Replay explanation</button></div>}
+            {!item.pending&&}
            </div>}
         </article>;
        })}
