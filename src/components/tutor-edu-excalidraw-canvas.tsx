@@ -81,9 +81,10 @@ function legacyElements(actions:EduBoardAction[]):EduBoardElement[]{
 }
 function elementsFor(step:EduBoardStep):EduBoardElement[]{return step.elements?.length?step.elements:legacyElements(step.actions??[]);}
 function visualBounds(item:ShapeItem|TableItem|ChartItem,index:number):Box{
- const x=mapX(item.x),y=mapY(item.y);
- const width=Math.max(60,Number(item.width)||220)*.9;
- const height=Math.max(40,Number(item.height)||160)*.88;
+ const width=Math.min(PAGE_WIDTH-100,Math.max(60,Number(item.width)||220)*.9);
+ const x=Math.min(mapX(item.x),PAGE_WIDTH-width-44);
+ const height=Math.min(760,Math.max(40,Number(item.height)||160)*.88);
+ const y=mapY(item.y);
  return {x,y,width,height};
 }
 function layoutPage(step:EduBoardStep):PageLayout{
@@ -99,7 +100,7 @@ function layoutPage(step:EduBoardStep):PageLayout{
  const texts:PlacedText[]=[];
  let bottom=BASE_PAGE_HEIGHT;
  for(const {item,index} of textEntries){
-  const x=mapX(item.x),fontSize=Math.max(15,Math.min(34,item.fontSize??(item.type==="formula"?27:22)));
+  const x=Math.min(mapX(item.x),850),fontSize=Math.max(15,Math.min(34,item.fontSize??(item.type==="formula"?27:22)));
   const width=Math.max(145,Math.min(910-x,930-x));
   const maxChars=Math.max(12,Math.floor(width/(fontSize*.54)));
   const value=item.type==="formula"?item.latex:item.text;
@@ -181,7 +182,7 @@ function NotebookChart({item,x,y,width,height,animate,order}:{item:ChartItem;x:n
    {item.chartType==="pie"?(()=>{
     const data=series[0]?.values.slice(0,labels.length)??[],total=data.reduce((sum,value)=>sum+Math.max(0,value),0)||1;
     let start=0;
-    return <g>{data.map((value,index)=>{const angle=Math.max(0,value)/total*360,path=piePath(150,145,112,start,start+angle);start+=angle;return <path key={index} d={path} fill={colors[index%colors.length]} stroke="#fff" strokeWidth="3" className={animate?"tutor-edu-notebook-stroke":""}/>})}</g>;
+    return <g>{data.map((value,index)=>{const angle=Math.max(0,value)/total*360,path=piePath(150,145,112,start,start+angle);start+=angle;return <path key={index} d={path} pathLength={1} fill={colors[index%colors.length]} stroke="#fff" strokeWidth="3" className={animate?"tutor-edu-notebook-draw":""}/>})}</g>;
    })():<>
     {[0,1,2,3,4].map(tick=><line key={tick} x1="58" x2="580" y1={248-tick*52} y2={248-tick*52} stroke="#e5ebf2" strokeWidth="1"/>)}
     <path d="M58 18 V248 H584" fill="none" stroke="#8798ab" strokeWidth="2"/>
@@ -189,9 +190,9 @@ function NotebookChart({item,x,y,width,height,animate,order}:{item:ChartItem;x:n
      const groupWidth=500/Math.max(1,labels.length),barWidth=Math.min(30,groupWidth/(series.length+1));
      const x0=68+index*groupWidth+(groupWidth-series.length*barWidth)/2+seriesIndex*barWidth;
      const barHeight=Math.max(1,(value-min)/(max-min||1)*205);
-     return <rect key={index} x={x0} y={248-barHeight} width={barWidth*.84} height={barHeight} rx="4" fill={colors[seriesIndex%colors.length]} className={animate?"tutor-edu-notebook-stroke":""}/>;
+     return <rect key={index} x={x0} y={248-barHeight} width={barWidth*.84} height={barHeight} rx="4" pathLength={1} fill={colors[seriesIndex%colors.length]} className={animate?"tutor-edu-notebook-draw":""}/>;
     })}</g>):series.map((entry,index)=><g key={entry.name}>
-     <polyline points={entry.values.slice(0,labels.length).map((value,i)=>(68+i*(500/Math.max(1,labels.length-1))+","+ (248-(value-min)/(max-min||1)*205)).join(" ")).join(" ")} fill="none" stroke={colors[index%colors.length]} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" className={animate?"tutor-edu-notebook-stroke":""}/>
+     <polyline points={entry.values.slice(0,labels.length).map((value,i)=>(68+i*(500/Math.max(1,labels.length-1))+","+ (248-(value-min)/(max-min||1)*205)).join(" ")).join(" ")} fill="none" stroke={colors[index%colors.length]} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" pathLength={1} className={animate?"tutor-edu-notebook-draw":""}/>
      {entry.values.slice(0,labels.length).map((value,i)=><circle key={i} cx={68+i*(500/Math.max(1,labels.length-1))} cy={248-(value-min)/(max-min||1)*205} r="5" fill={colors[index%colors.length]}/>)}
     </g>)}
     {labels.map((label,index)=><text key={label+index} x={68+index*(500/Math.max(1,labels.length-1))} y="270" textAnchor="middle" fontSize="12" fill="#53667d">{label.slice(0,12)}</text>)}
@@ -207,24 +208,24 @@ function BoardElementLayer({step,layout,animate}:{step:EduBoardStep;layout:PageL
  const strokes=elements.map((item,index)=>{
   if(item.type==="line"||item.type==="arrow"){
    const color=INK[item.color??"chalk"]??INK.chalk;
-   return <polyline key={index} points={pointString(item.points)} fill="none" stroke={color} strokeWidth={item.strokeWidth??3} strokeLinecap="round" strokeLinejoin="round" markerEnd={item.type==="arrow"?"url(#"+markerId+")":undefined} className={animate?"tutor-edu-notebook-draw":""} style={{animationDelay:(index*.14)+"s"}}/>;
+   return <polyline key={index} points={pointString(item.points)} pathLength={1} fill="none" stroke={color} strokeWidth={item.strokeWidth??3} strokeLinecap="round" strokeLinejoin="round" markerEnd={item.type==="arrow"?"url(#"+markerId+")":undefined} className={animate?"tutor-edu-notebook-draw":""} style={{animationDelay:(index*.14)+"s"}}/>;
   }
   if(item.type==="rectangle"||item.type==="ellipse"||item.type==="diamond"){
-   const x=mapX(item.x),y=mapY(item.y),w=Math.max(10,item.width*.9),h=Math.max(10,item.height*.88);
+   const w=Math.min(850,Math.max(10,item.width*.9)),h=Math.min(700,Math.max(10,item.height*.88)),x=Math.min(mapX(item.x),PAGE_WIDTH-w-42),y=mapY(item.y);
    const stroke=INK[item.color??"chalk"]??INK.chalk,fill=item.fill?(FILL[item.fillColor??item.color??"blue"]??FILL.blue):"rgba(255,255,255,0)";
    const className=animate?"tutor-edu-notebook-draw":"";
    const shape=item.type==="rectangle"
-    ?<rect x={x} y={y} width={w} height={h} rx="8" stroke={stroke} fill={fill} strokeWidth={item.strokeWidth??3} className={className} style={{animationDelay:(index*.14)+"s"}}/>
+    ?<rect x={x} y={y} width={w} height={h} rx="8" pathLength={1} stroke={stroke} fill={fill} strokeWidth={item.strokeWidth??3} className={className} style={{animationDelay:(index*.14)+"s"}}/>
     :item.type==="ellipse"
-     ?<ellipse cx={x+w/2} cy={y+h/2} rx={w/2} ry={h/2} stroke={stroke} fill={fill} strokeWidth={item.strokeWidth??3} className={className} style={{animationDelay:(index*.14)+"s"}}/>
-     :<polygon points={(x+w/2)+","+y+" "+(x+w)+","+(y+h/2)+" "+(x+w/2)+","+(y+h)+" "+x+","+(y+h/2)} stroke={stroke} fill={fill} strokeWidth={item.strokeWidth??3} className={className} style={{animationDelay:(index*.14)+"s"}}/>;
+     ?<ellipse cx={x+w/2} cy={y+h/2} rx={w/2} ry={h/2} pathLength={1} stroke={stroke} fill={fill} strokeWidth={item.strokeWidth??3} className={className} style={{animationDelay:(index*.14)+"s"}}/>
+     :<polygon points={(x+w/2)+","+y+" "+(x+w)+","+(y+h/2)+" "+(x+w/2)+","+(y+h)+" "+x+","+(y+h/2)} pathLength={1} stroke={stroke} fill={fill} strokeWidth={item.strokeWidth??3} className={className} style={{animationDelay:(index*.14)+"s"}}/>;
    return <g key={index}>{shape}{item.label&&<text x={x+w/2} y={y+h/2} dominantBaseline="middle" textAnchor="middle" fontSize="21" fontWeight="600" fill={stroke}>{item.label}</text>}</g>;
   }
   return null;
  });
  const tables=layout.visuals.filter(({item})=>item.type==="table").map(({item,x,y,width,height,index})=>{
   const table=item as TableItem;
-  return <div key={index} className={"tutor-edu-notebook-table"+(animate?" is-writing":"")} style={{left:x/PAGE_WIDTH*100+"%",top:y/layout.height*100+"%",width:width/PAGE_WIDTH*100+"%",animationDelay:(index*.14)+"s"}}>
+  return <div key={index} className={"tutor-edu-notebook-table"+(animate?" is-writing":"")} style={{left:x/PAGE_WIDTH*100+"%",top:y/layout.height*100+"%",width:width/PAGE_WIDTH*100+"%",height:height/layout.height*100+"%",animationDelay:(index*.14)+"s"}}>
    <table><thead><tr>{table.columns.map((column,columnIndex)=><th key={columnIndex}>{column}</th>)}</tr></thead><tbody>{table.rows.map((row,rowIndex)=><tr key={rowIndex}>{table.columns.map((_,columnIndex)=><td key={columnIndex}>{row[columnIndex]??"—"}</td>)}</tr>)}</tbody></table>
   </div>;
  });
