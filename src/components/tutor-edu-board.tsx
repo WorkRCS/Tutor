@@ -1,13 +1,13 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import type {TutorEduExcalidrawBoardProps} from "./tutor-edu-excalidraw-canvas";
+import type {TutorEduNotebookBoardProps} from "./tutor-edu-excalidraw-canvas";
 
-const TutorEduExcalidrawBoard=dynamic(
+const TutorEduNotebookBoard=dynamic(
  ()=>import("./tutor-edu-excalidraw-canvas"),
  {
   ssr:false,
-  loading:()=> <div className="tutor-edu-board tutor-edu-excalidraw-loading" role="status">Preparing your lesson notebook…</div>
+  loading:()=> <div className="tutor-edu-board tutor-edu-notebook-loading" role="status">Preparing your lesson notebook…</div>
  }
 );
 
