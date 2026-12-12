@@ -127,13 +127,16 @@ function renderMath(latex:string,displayMode=false){
  }catch{return null;}
 }
 function NotebookInline({value}:{value:string}){
- const tokens=value.split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$|==[^=\n]+==|\*\*[^*\n]+\*\*|\*[^*\n]+\*|\x60[^\x60\n]+\x60)/g).filter(Boolean);
+ const tokens=value.split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$|==[^=\n]+==|!![^!\n]+!!|\+\+[^+\n]+\+\+|\^\^[^^\n]+\^\^|\*\*[^*\n]+\*\*|\*[^*\n]+\*|\x60[^\x60\n]+\x60)/g).filter(Boolean);
  return <>{tokens.map((token,index)=>{
   if(token.startsWith("$$")||token.startsWith("$")){
    const html=renderMath(token,token.startsWith("$$"));
    return html?<span key={index} className="tutor-edu-notebook-math" dangerouslySetInnerHTML={{__html:html}}/>:<span key={index}>{token}</span>;
   }
-  if(token.startsWith("=="))return <mark key={index} className="tutor-edu-notebook-mark">{token.slice(2,-2)}</mark>;
+  if(token.startsWith("=="))return <mark key={index} className="tutor-edu-notebook-mark is-yellow">{token.slice(2,-2)}</mark>;
+  if(token.startsWith("!!"))return <mark key={index} className="tutor-edu-notebook-mark is-red">{token.slice(2,-2)}</mark>;
+  if(token.startsWith("++"))return <mark key={index} className="tutor-edu-notebook-mark is-green">{token.slice(2,-2)}</mark>;
+  if(token.startsWith("^^"))return <u key={index} className="tutor-edu-notebook-underline">{token.slice(2,-2)}</u>;
   if(token.startsWith("**"))return <strong key={index}>{token.slice(2,-2)}</strong>;
   if(token.startsWith("*"))return <em key={index}>{token.slice(1,-1)}</em>;
   if(token.startsWith("`"))return <code key={index}>{token.slice(1,-1)}</code>;
