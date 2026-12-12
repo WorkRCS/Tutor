@@ -12,6 +12,10 @@ function tone(value?:string){return chalk[value??"chalk"]??chalk.chalk;}
 function safe(value:number){return Math.max(0,Math.min(1000,value));}
 function boardY(value:number){return safe(value)*.65;}
 function penRoute(action:EduBoardAction){
+ if(action.type==="text"||action.type==="formula"){
+  const writingWidth=Math.min(440,Math.max(100,action.text.length*19));
+  return {from:{x:action.x,y:action.y},to:{x:safe(action.x+writingWidth),y:action.y}};
+ }
  if(action.type==="path")return {from:action.points[0]??{x:0,y:0},to:action.points.at(-1)??{x:0,y:0}};
  if(action.type==="line"||action.type==="arrow")return {from:{x:action.x,y:action.y},to:{x:action.x2,y:action.y2}};
  if(action.type==="rect")return {from:{x:action.x,y:action.y},to:{x:action.x+action.width,y:action.y+action.height}};

@@ -5125,7 +5125,7 @@ html[data-theme="light"] .tutor-thinking-clear:hover{background:rgba(126,91,190,
 .tutor-edu-board-formulas{position:absolute;inset:0;pointer-events:none}
 .tutor-edu-board-formula{position:absolute;max-width:52%;transform:translateY(-54%);color:#edf3ff;text-shadow:0 1px 7px rgba(0,0,0,.4);white-space:nowrap;opacity:1}
 .tutor-edu-board-formula .katex{color:inherit;font-size:1em}
-.tutor-edu-board-formula.is-active{opacity:0;animation:edu-ink-write .45s ease-out forwards}
+.tutor-edu-board-formula.is-active{opacity:1;clip-path:inset(0 100% 0 0);animation:edu-formula-reveal .82s cubic-bezier(.2,.68,.22,1) forwards}
 .tutor-edu-board-formula.is-complete{opacity:1}
 .tutor-edu-ai-pen{position:absolute;z-index:2;display:flex;width:25px;height:25px;align-items:center;justify-content:center;transform:translate(-4px,-2px) rotate(-28deg);color:#edf3ff;filter:drop-shadow(0 2px 4px rgba(0,0,0,.65));pointer-events:none;animation:edu-pen-write .82s ease-in-out both,edu-pen-nudge .22s ease-in-out infinite alternate}
 .tutor-edu-board-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:rgba(225,236,255,.4);pointer-events:none}
@@ -5144,6 +5144,7 @@ html[data-theme="light"] .tutor-thinking-clear:hover{background:rgba(126,91,190,
 .tutor-edu-board-expanded{width:min(100%,1200px);max-height:calc(100svh - 40px);overflow:auto;border-radius:24px}
 .tutor-edu-board-expanded .tutor-edu-board-stage{min-height:390px}
 @keyframes edu-stroke-write{to{stroke-dashoffset:0}}
+@keyframes edu-formula-reveal{to{clip-path:inset(0 0 0 0)}}
 @keyframes edu-ink-write{from{opacity:0;filter:blur(1.3px);transform:translateY(3px)}to{opacity:1;filter:blur(0);transform:translateY(0)}}
 @keyframes edu-pen-write{0%{opacity:0}10%{opacity:1}88%{opacity:1;left:var(--pen-to-x);top:var(--pen-to-y)}100%{opacity:0;left:var(--pen-to-x);top:var(--pen-to-y)}}
 @keyframes edu-pen-nudge{from{transform:translate(-4px,-2px) rotate(-32deg)}to{transform:translate(0,0) rotate(-22deg)}}
@@ -5199,6 +5200,6 @@ html[data-theme="light"] .tutor-edu-app .workspace-sidebar-footer p{color:var(--
  .tutor-edu-composer{padding:8px}
 }
 @media(prefers-reduced-motion:reduce){
- .tutor-edu-board-stroke,.tutor-edu-board-ink,.tutor-edu-board-formula,.tutor-edu-ai-pen,.tutor-edu-recording>span{animation:none!important;stroke-dashoffset:0!important;opacity:1!important}
+ .tutor-edu-board-stroke,.tutor-edu-board-ink,.tutor-edu-board-formula,.tutor-edu-ai-pen,.tutor-edu-recording>span{animation:none!important;stroke-dashoffset:0!important;opacity:1!important;clip-path:none!important}
  .tutor-edu-subject-grid button,.tutor-edu-tool,.tutor-edu-send{transition:none!important}
 }
