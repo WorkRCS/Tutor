@@ -136,7 +136,10 @@ function TutorMarkdownView({content,isStreaming=false,sources=EMPTY_SOURCES}:{co
         const language=/language-([a-zA-Z0-9_-]+)/.exec(props.className??"")?.[1]??"";
         const source=String(props.children??"").replace(/\n$/,"");
         if(language==="json"||language==="jsonc"){
-          if(isStreaming)return <CodeBlock language={language} code={source} isStreaming/>;
+          if(isStreaming){
+            const looksVisual=/"blocks"\s*:|"chartType"\s*:|"series"\s*:/.test(source);
+            return looksVisual?<VisualizationPending label="Preparing your data visual…"/>:<CodeBlock language={language} code={source} isStreaming/>;
+          }
           try{
             const parsed:unknown=JSON.parse(source);
             if(parsed&&typeof parsed==="object"&&!Array.isArray(parsed)){
