@@ -213,7 +213,6 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const appMode=useSyncExternalStore(subscribeWorkspaceMode,getWorkspaceModeSnapshot,()=> "chat");
   const setAppMode=useCallback((mode:WorkspaceMode)=>{
     if(mode==="edu"){
-      setImageMode(false);setImageReference(undefined);
       router.push("/edu",{scroll:false});
       return;
     }
