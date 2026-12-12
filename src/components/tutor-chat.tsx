@@ -130,7 +130,7 @@ const FilePreview=memo(function FilePreview({file,onRemove,uploading}:{file:File
 const SourceList=memo(function SourceList({sources}:{sources:ChatSource[]}){
   if(!sources?.length)return null;
   return <div className="tutor-source-list my-4 rounded-2xl border border-white/10 bg-white/[0.025] p-3">
-    <div className="mb-2 flex items-center gap-2 text-xs font-medium text-neutral-300"><Globe2 size={14}/> Sources</div>
+    <div className="mb-2 flex items-center gap-2 text-xs font-medium text-neutral-300"><Globe2 size={14}/> References</div>
     <div className="grid gap-2 sm:grid-cols-2">
       {sources.map((source,index)=><a key={source.url} href={source.url} target="_blank" rel="noreferrer" className="tutor-source-card flex min-w-0 items-center gap-2 rounded-xl border border-white/[0.07] bg-black/20 p-2.5 transition hover:bg-white/[0.06]" aria-label={"Reference "+(index+1)+": "+source.title}>
         <span className="tutor-source-number">{index+1}</span>
