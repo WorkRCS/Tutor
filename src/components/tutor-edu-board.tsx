@@ -101,7 +101,7 @@ export default function TutorEduBoard({steps=[],actions,drawing=false,activeStep
  useEffect(()=>{
   if(!replaying)return;
   const step=visibleSteps[replayIndex];
-  if(!step){setReplayIndex(-1);return;}
+  if(!step)return;
   const timer=window.setTimeout(()=>setReplayIndex(current=>current>=visibleSteps.length-1?-1:current+1),Math.max(950,step.actions.length*480+650));
   return()=>window.clearTimeout(timer);
  },[replayIndex,replaying,visibleSteps]);
