@@ -394,7 +394,7 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
               try{await downloadEduLessonPdf({question:previousQuestion||"Please explain the uploaded material.",answerElement:element,title:history.find(entry=>entry.id===lessonId)?.title||"Tutor Edu Lesson",canvasDataUrl});setNotice("Full lesson PDF downloaded.");}
               catch(error){setNotice(error instanceof Error?error.message:"Canvas PDF could not be generated.");}
               finally{setExportingId("");}
-             })()} title="Lesson canvas"/>}
+             })()} title="Lesson notebook"/>}
              {!!item.sources?.length&&<div className="tutor-edu-sources"><b>References</b>{item.sources.map(source=><a key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.title||source.domain}</a>)}</div>}
             </div>
             {!item.pending&&<div className="tutor-edu-message-actions"><button type="button" onClick={()=>void replayVoice(item.content)}><Volume2 size={14}/> Replay explanation</button></div>}
