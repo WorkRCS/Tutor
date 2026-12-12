@@ -1,5 +1,6 @@
 "use client";
 import {memo,useCallback,useEffect,useRef,useState,useSyncExternalStore,useTransition,type KeyboardEvent as ReactKeyboardEvent} from "react";
+import {useRouter} from "next/navigation";
 import Image from "next/image";
 import dynamic from "next/dynamic";
 import {ArrowUp,AudioLines,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronUp,FileSearch,FileText,Globe2,Menu,PenLine,RefreshCw,Save,Search,Sparkles,Trash2,X,LoaderCircle,Copy,Square,ThumbsUp,ThumbsDown,Download,Mic,MicOff,VenetianMask,AppWindow} from "lucide-react";
@@ -23,7 +24,8 @@ const WORKSPACE_MODE_KEY="tutor:workspace-mode";
 const WORKSPACE_MODE_EVENT="tutor:workspace-mode-change";
 function getWorkspaceModeSnapshot():WorkspaceMode{
  if(typeof window==="undefined")return "chat";
- return new URLSearchParams(window.location.search).get("mode")==="code"?"code":"chat";
+ const url=new URL(window.location.href);
+ return url.pathname==="/"&&url.searchParams.get("mode")==="code"?"code":"chat";
 }
 function subscribeWorkspaceMode(listener:()=>void){
  if(typeof window==="undefined")return ()=>{};
@@ -193,6 +195,7 @@ const MessageItem=memo(function MessageItem({
   </article>;
 });
 export default function TutorChat({initialConversationId}:{initialConversationId?:string}={}){
+  const router=useRouter();
   const [messages,setMessages]=useState<UiMessage[]>([]);
   const [history,setHistory]=useState<HistoryItem[]>([]);
   const [conversationId,setConversationId]=useState(initialConversationId??"");
@@ -209,7 +212,11 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const [,startHistoryTransition]=useTransition();
   const appMode=useSyncExternalStore(subscribeWorkspaceMode,getWorkspaceModeSnapshot,()=> "chat");
   const setAppMode=useCallback((mode:WorkspaceMode)=>{
-    if(mode==="edu"){window.location.assign("/edu");return;}
+    if(mode==="edu"){
+      setImageMode(false);setImageReference(undefined);
+      router.push("/edu",{scroll:false});
+      return;
+    }
     try{localStorage.removeItem(WORKSPACE_MODE_KEY);}catch{}
     const url=new URL(window.location.href);
     if(mode==="code"){
@@ -224,14 +231,16 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       url.pathname=conversationId?"/chat/"+encodeURIComponent(conversationId):"/";
     }
     const relative=url.pathname+url.search+url.hash;
-    window.history.replaceState({
-      ...(window.history.state??{}),
-      tutorConversationId:mode==="chat"?conversationId:null,
-      tutorXTaskId:null,
-      workspaceMode:mode
-    },"",relative);
+    if(relative!==window.location.pathname+window.location.search+window.location.hash){
+      window.history.pushState({
+        ...(window.history.state??{}),
+        tutorConversationId:mode==="chat"?conversationId:null,
+        tutorXTaskId:null,
+        workspaceMode:mode
+      },"",relative);
+    }
     window.dispatchEvent(new Event(WORKSPACE_MODE_EVENT));
-  },[conversationId]);
+  },[conversationId,router]);
   const [sidebarOpen,setSidebarOpen]=useState(false);
   const [liveOpen,setLiveOpen]=useState(false);
   const [notice,setNotice]=useState("");
@@ -913,7 +922,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const activeTitle=conversationId?(storedConversationTitle&&storedConversationTitle!=="New chat"?storedConversationTitle:firstUserMessage?.content.trim()||storedConversationTitle||"Conversation"):"Tutor";
   const titleWords=activeTitle.split(/\s+/).filter(Boolean);
   const headerTitle=titleWords.length>3?titleWords.slice(0,3).join(" ")+"…":activeTitle;
-  if(appMode==="code")return <CodeWorkspace onExit={()=>changeAppMode("chat")} theme={theme} onChangeTheme={changeTheme}/>;
+  if(appMode==="code")return <CodeWorkspace onNavigate={changeAppMode} theme={theme} onChangeTheme={changeTheme}/>;
   return <main className="tutor-app flex h-[100svh] min-w-0 overflow-hidden bg-[#101010] text-neutral-100" data-theme={theme}>
     <TutorWorkspaceSidebar
       mode="chat"
@@ -998,7 +1007,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
             </div>}
             <textarea ref={textareaRef} value={input} onChange={event=>setInput(event.target.value)} onKeyDown={handleKeyDown} aria-label="Message Tutor" placeholder={imageMode?"Describe the image you want Tutor to create…":"Message Tutor"} enterKeyHint="send" autoComplete="off" autoCorrect="on" spellCheck rows={1} className="tutor-input max-h-36 min-h-9 w-full resize-none bg-transparent px-2.5 py-2 text-sm leading-6 text-neutral-100 outline-none placeholder:text-neutral-500"/>
             <div className="tutor-composer-toolbar flex items-center justify-between gap-2">
-              <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5">
+              <div className="tutor-composer-tools-row flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
                 <ComposerActionMenus
                   disabled={busy}
                   imageMode={imageMode}

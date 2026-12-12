@@ -24,7 +24,7 @@ type AgentMessage={id:string;role:"user"|"assistant";content:string};
 type AgentStep={id:string;label:string;detail?:string;kind:string;status:"active"|"complete"|"error"};
 type FileLike={kind:"file";name:string;getFile:()=>Promise<File>;createWritable:()=>Promise<{write:(value:string)=>Promise<void>;close:()=>Promise<void>}>};
 type DirectoryLike={kind:"directory";name:string;entries:()=>AsyncIterable<[string,DirectoryLike|FileLike]>;getDirectoryHandle:(name:string,options?:{create?:boolean})=>Promise<DirectoryLike>;getFileHandle:(name:string,options?:{create?:boolean})=>Promise<FileLike>;removeEntry:(name:string,options?:{recursive?:boolean})=>Promise<void>;queryPermission?:(descriptor:{mode:"readwrite"})=>Promise<PermissionState>;requestPermission?:(descriptor:{mode:"readwrite"})=>Promise<PermissionState>};
-type Props={onExit:()=>void;theme:"light"|"dark";onChangeTheme:(theme:"light"|"dark")=>void};
+type Props={onNavigate:(mode:"chat"|"code"|"edu")=>void;theme:"light"|"dark";onChangeTheme:(theme:"light"|"dark")=>void};
 type LocalTestResult={script:string;ok:boolean;exitCode:number;output:string};
 
 
@@ -257,7 +257,7 @@ function mergeOps(old:Operation[],next:Operation[]){const map=new Map(old.map(it
 function virtualChanges(files:WorkspaceFile[],ops:Operation[]){const map=new Map(files.map(file=>[file.path,file]));for(const op of ops){if(op.type==="delete")map.delete(op.path);if(op.type==="write")map.set(op.path,{path:op.path,content:op.content,size:new Blob([op.content]).size});}return [...map.values()].sort((a,b)=>a.path.localeCompare(b.path));}
 function sizeText(size:number){return size<1024?size+" B":size<1048576?(size/1024).toFixed(1)+" KB":(size/1048576).toFixed(1)+" MB";}
 
-export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
+export default function CodeWorkspace({onNavigate,theme,onChangeTheme}:Props){
  const root=useRef<DirectoryLike|null>(null),recorder=useRef<MediaRecorder|null>(null),media=useRef<MediaStream|null>(null),chunks=useRef<Blob[]>([]),uploadRef=useRef<HTMLInputElement>(null),taskInputRef=useRef<HTMLTextAreaElement>(null),previewFrame=useRef<HTMLIFrameElement|null>(null),speechRecognition=useRef<SpeechRecognitionLike|null>(null),dictationBase=useRef("");
  const agentFeedRef=useRef<HTMLDivElement|null>(null),agentFeedPinned=useRef(true);
  const [folder,setFolder]=useState(""),[files,setFiles]=useState<WorkspaceFile[]>([]),[activePath,setActivePath]=useState(""),[editor,setEditor]=useState(""),[ops,setOps]=useState<Operation[]>([]),[openTabs,setOpenTabs]=useState<string[]>([]),[editingFile,setEditingFile]=useState(false),[autoSave,setAutoSave]=useState(false),[dirtyPaths,setDirtyPaths]=useState<Set<string>>(()=>new Set()),[fileSaving,setFileSaving]=useState(false),[folderPermissionRequired,setFolderPermissionRequired]=useState(false);
@@ -964,7 +964,11 @@ export default function CodeWorkspace({onExit,theme,onChangeTheme}:Props){
    items={historyItems.map(item=>({id:item.id,title:item.title,meta:[item.projectRoot,item.status].filter(Boolean).join(" · ")}))}
    selectedId={activeTaskId}
    onToggle={toggleSidebar}
-   onModeChange={mode=>{if(mode==="chat")onExit();}}
+   onModeChange={mode=>{
+    if(mode==="code")return;
+    if(runnerSession)void localRunnerRequest("/session/close",{sessionId:runnerSession}).catch(()=>{});
+    onNavigate(mode);
+   }}
    onNew={startNewTask}
    onSelect={id=>void loadTaskHistory(id)}
    onDelete={id=>setConfirmDeleteTaskId(id)}

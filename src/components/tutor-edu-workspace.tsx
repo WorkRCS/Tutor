@@ -196,7 +196,8 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
  };
  const onWorkspaceChange=(mode:"chat"|"code"|"edu")=>{
   if(mode==="edu")return;
-  stopAudio();window.location.assign(mode==="code"?"/?mode=code":"/");
+  stopAudio();
+  router.push(mode==="code"?"/?mode=code":"/",{scroll:false});
  };
 
  const addFiles=(incoming:FileList|null)=>{
