@@ -190,7 +190,7 @@ function NotebookChart({item,x,y,width,height,animate,order}:{item:ChartItem;x:n
      const barHeight=Math.max(1,(value-min)/(max-min||1)*205);
      return <rect key={index} x={x0} y={248-barHeight} width={barWidth*.84} height={barHeight} rx="4" pathLength={1} fill={colors[seriesIndex%colors.length]} className={animate?"tutor-edu-notebook-draw":""}/>;
     })}</g>):series.map((entry,index)=><g key={entry.name}>
-     <polyline points={entry.values.slice(0,labels.length).map((value,i)=>(68+i*(500/Math.max(1,labels.length-1))+","+ (248-(value-min)/(max-min||1)*205)).join(" ")).join(" ")} fill="none" stroke={colors[index%colors.length]} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" pathLength={1} className={animate?"tutor-edu-notebook-draw":""}/>
+     <polyline points={entry.values.slice(0,labels.length).map((value,i)=>(68+i*(500/Math.max(1,labels.length-1)))+","+ (248-(value-min)/(max-min||1)*205)).join(" ")} fill="none" stroke={colors[index%colors.length]} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" pathLength={1} className={animate?"tutor-edu-notebook-draw":""}/>
      {entry.values.slice(0,labels.length).map((value,i)=><circle key={i} cx={68+i*(500/Math.max(1,labels.length-1))} cy={248-(value-min)/(max-min||1)*205} r="5" fill={colors[index%colors.length]}/>)}
     </g>)}
     {labels.map((label,index)=><text key={label+index} x={68+index*(500/Math.max(1,labels.length-1))} y="270" textAnchor="middle" fontSize="12" fill="#53667d">{label.slice(0,12)}</text>)}
