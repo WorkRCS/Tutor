@@ -5765,7 +5765,7 @@ html[data-theme="light"] .tutor-edu-app .tutor-edu-composer{
   width:100%;
   min-height:52px;
   max-height:min(32svh,220px);
-  height:auto!important;
+  height:auto;
   overflow-x:hidden;
   overflow-y:auto;
   resize:none!important;
