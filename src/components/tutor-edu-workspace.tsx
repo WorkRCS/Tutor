@@ -13,7 +13,7 @@ import {downloadEduLessonPdf} from "@/lib/edu/pdf-export";
 type ThemePreference="light"|"dark";
 type EduMessage=ChatMessage&{pending?:boolean};
 type LessonHistory={id:string;title:string;updatedAt?:string};
-type SpeechItem={audio:string;mimeType:string;text:string;stepId?:string;fallback?:boolean};
+type SpeechItem={audio:string;mimeType:string;text:string;stepId?:string};
 
 function splitNarration(value:string){
  const marker=String.fromCharCode(96).repeat(3);
@@ -55,6 +55,7 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
  const [recording,setRecording]=useState(false);
  const [transcribing,setTranscribing]=useState(false);
  const [notice,setNotice]=useState("");
+ const [activityLabel,setActivityLabel]=useState("Preparing your lesson…");
  const [speaking,setSpeaking]=useState(false);
  const [paused,setPaused]=useState(false);
  const [needsPlayGesture,setNeedsPlayGesture]=useState(false);
@@ -131,7 +132,7 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
   }
   return()=>{active=false;};
  },[initialConversationId]);
- useEffect(()=>()=>{abortRef.current?.abort();recognitionRef.current?.stop();recorderRef.current?.stop();streamRef.current?.getTracks().forEach(track=>track.stop());currentAudioRef.current?.pause();if(typeof window!=="undefined")window.speechSynthesis?.cancel();},[]);
+ useEffect(()=>()=>{abortRef.current?.abort();recognitionRef.current?.stop();recorderRef.current?.stop();streamRef.current?.getTracks().forEach(track=>track.stop());currentAudioRef.current?.pause();},[]);
  useEffect(()=>{
   const element=textareaRef.current;if(!element)return;
   element.style.height="auto";element.style.height=Math.min(element.scrollHeight,180)+"px";
@@ -143,48 +144,36 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
  const stopAudio=useCallback(()=>{
   audioQueueRef.current=[];audioBusyRef.current=false;
   if(currentAudioRef.current){currentAudioRef.current.pause();currentAudioRef.current.src="";currentAudioRef.current=null;}
-  if(typeof window!=="undefined")window.speechSynthesis?.cancel();
+  
   setSpeaking(false);setPaused(false);setNeedsPlayGesture(false);setActiveBoardStepId(null);
  },[]);
  const playNextAudio=useCallback(()=>{
   if(audioBusyRef.current||!audioQueueRef.current.length)return;
   const item=audioQueueRef.current.shift();if(!item)return;
-  if(item.fallback){
-   if(typeof window==="undefined"||!("speechSynthesis" in window)){
-    setNotice("This browser cannot play the fallback teacher voice. The written explanation and board are still available.");
-    if(item.stepId)setCompletedBoardStepIds(current=>current.includes(item.stepId!)?current:[...current,item.stepId!]);
-    setActiveBoardStepId(null);playNextAudio();return;
-   }
-   const utterance=new SpeechSynthesisUtterance(item.text);
-   utterance.lang=navigator.language||"en-US";
-   const finish=()=>{
-    audioBusyRef.current=false;setSpeaking(false);setPaused(false);
-    if(item.stepId){setCompletedBoardStepIds(current=>current.includes(item.stepId!)?current:[...current,item.stepId!]);setActiveBoardStepId(null);}
-    playNextAudio();
-   };
-   utterance.onstart=()=>{audioBusyRef.current=true;setSpeaking(true);setPaused(false);setNeedsPlayGesture(false);if(item.stepId)setActiveBoardStepId(item.stepId);};
-   utterance.onend=finish;utterance.onerror=finish;
-   window.speechSynthesis.speak(utterance);return;
+  if(!item.audio){
+   setNotice("Gemini teacher voice is unavailable for this step. No device voice was substituted; the written lesson remains available.");
+   if(item.stepId)setCompletedBoardStepIds(current=>current.includes(item.stepId!)?current:[...current,item.stepId!]);
+   setActiveBoardStepId(null);playNextAudio();return;
   }
   const player=new Audio("data:"+(item.mimeType||"audio/wav")+";base64,"+item.audio);
   player.preload="auto";currentAudioRef.current=player;
-  let failed=false,finished=false;
-  const fallback=()=>{
-   if(failed||finished)return;
-   failed=true;audioBusyRef.current=false;currentAudioRef.current=null;setSpeaking(false);setActiveBoardStepId(null);
-   audioQueueRef.current.unshift({...item,fallback:true});
-   setNotice("Cloud voice playback failed — retrying this lesson step with your device voice.");
+  let finished=false;
+  const playbackFailed=()=>{
+   if(finished)return;
+   finished=true;audioBusyRef.current=false;currentAudioRef.current=null;setSpeaking(false);setPaused(false);
+   setNotice("Gemini narration audio could not be played on this device. No browser voice was substituted.");
+   if(item.stepId){setCompletedBoardStepIds(current=>current.includes(item.stepId!)?current:[...current,item.stepId!]);setActiveBoardStepId(null);}
    playNextAudio();
   };
-  player.onplay=()=>{if(failed)return;audioBusyRef.current=true;setSpeaking(true);setPaused(false);setNeedsPlayGesture(false);if(item.stepId)setActiveBoardStepId(item.stepId);};
+  player.onplay=()=>{audioBusyRef.current=true;setSpeaking(true);setPaused(false);setNeedsPlayGesture(false);if(item.stepId)setActiveBoardStepId(item.stepId);};
   player.onended=()=>{
-   if(failed||finished)return;
+   if(finished)return;
    finished=true;audioBusyRef.current=false;currentAudioRef.current=null;setSpeaking(false);setPaused(false);
    if(item.stepId){setCompletedBoardStepIds(current=>current.includes(item.stepId!)?current:[...current,item.stepId!]);setActiveBoardStepId(null);}
    playNextAudio();
   };
-  player.onerror=fallback;
-  void player.play().then(()=>{if(!failed){audioBusyRef.current=true;setSpeaking(true);}}).catch(fallback);
+  player.onerror=playbackFailed;
+  void player.play().then(()=>{if(!finished){audioBusyRef.current=true;setSpeaking(true);}}).catch(playbackFailed);
  },[]);
  const enqueueAudio=useCallback((item:SpeechItem)=>{
   audioQueueRef.current.push(item);playNextAudio();
@@ -201,8 +190,7 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
    }
    setNotice("");
   }catch(error){
-   for(const part of parts.slice(completed))audioQueueRef.current.push({audio:"",mimeType:"",text:part,fallback:true});
-   setNotice(error instanceof Error?error.message+" — using device voice for the remaining explanation.":"Cloud voice failed — using device voice.");
+   setNotice(error instanceof Error?error.message+" Gemini voice could not generate the remaining narration.":"Gemini voice generation failed. No device voice was substituted.");
   }
   playNextAudio();
  },[playNextAudio,stopAudio]);
@@ -293,7 +281,7 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
  async function sendLesson(override?:string){
   const question=(override??input).trim();
   if((!question&&!files.length)||busy)return;
-  stopAudio();setNotice("");setBusy(true);
+  stopAudio();setNotice("");setActivityLabel("Understanding your question…");setCompletedBoardStepIds([]);setBusy(true);
   const id=lessonId||crypto.randomUUID();
   if(!lessonId){
    setLessonId(id);initialLoadRef.current=id;
@@ -316,7 +304,7 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
     for(const line of frame.split(/\r?\n/).filter(value=>value.startsWith("data:"))){
      const raw=line.slice(5).trim();if(!raw)continue;
      const event=JSON.parse(raw);
-     if(event.type==="status"){continue;}
+     if(event.type==="status"){setActivityLabel(String(event.label??event.status??"Working through the lesson"));continue;}
      if(event.type==="token"){
       const token=String(event.token??"");setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:item.content+token}:item));continue;
      }
@@ -339,7 +327,7 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
      if(event.type==="reset"){
       stopAudio();setCompletedBoardStepIds([]);setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:"",edu:{boardActions:[],boardSteps:[]},sources:[]}:item));continue;
      }
-     if(event.type==="voice-warning"){const stepId=typeof event.stepId==="string"?event.stepId:"";const narration=String(event.text??"");if(narration)enqueueAudio({audio:"",mimeType:"",text:narration,stepId,fallback:true});setNotice(String(event.message??"Cloud voice unavailable — using device voice."));continue;}
+     if(event.type==="voice-error"){const stepId=typeof event.stepId==="string"?event.stepId:"";if(stepId){setCompletedBoardStepIds(current=>current.includes(stepId)?current:[...current,stepId]);setActiveBoardStepId(null);}setNotice(String(event.message??"Gemini teacher voice is unavailable. No device voice was substituted."));continue;}
      if(event.type==="warning"){setNotice(String(event.message??""));continue;}
      if(event.type==="done"){setMessages(current=>current.map(item=>item.id===assistantId?{...item,pending:false}:item));}
     }
@@ -370,10 +358,6 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
    else{audio.pause();setPaused(true);setSpeaking(false);}
    return;
   }
-  if(typeof window!=="undefined"&&window.speechSynthesis){
-   if(window.speechSynthesis.paused){window.speechSynthesis.resume();setPaused(false);setSpeaking(true);}
-   else if(window.speechSynthesis.speaking){window.speechSynthesis.pause();setPaused(true);setSpeaking(false);}
-  }
  };
  const stopLesson=()=>{abortRef.current?.abort();stopAudio();setBusy(false);};
 
@@ -403,11 +387,11 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
           ?<div className="tutor-edu-question-bubble"><p>{item.content||"Please explain the attached file."}</p>{attachments.length>0&&<div className="tutor-edu-attachment-list">{attachments.map((attachment,attachmentIndex)=><span key={attachment.name+attachmentIndex}><FilePlus2 size={13}/>{attachment.name}</span>)}</div>}</div>
           :<div className="tutor-edu-answer-wrap">
             <div className="tutor-edu-answer-body" id={"edu-answer-"+item.id} ref={element=>{currentQuestionRefs.current[item.id]=element;}}>
-             {!item.pending&&item.content?<div className="tutor-edu-markdown"><TutorMarkdown content={item.content}/></div>:item.pending&&!item.edu?.boardSteps?.length?<div className="tutor-edu-writing"><LoaderCircle size={15} className="animate-spin"/> Preparing the first board step…</div>:null}
+             {!item.pending&&item.content?<div className="tutor-edu-markdown"><TutorMarkdown content={item.content}/></div>:item.pending&&!item.edu?.boardSteps?.length?<div className="tutor-edu-writing"><LoaderCircle size={15} className="animate-spin"/> Preparing your lesson and teaching canvas…</div>:null}
              {(item.edu?.boardSteps?.length||item.edu?.boardActions?.length||item.pending)&&<TutorEduBoard steps={item.edu?.boardSteps??[]} actions={item.edu?.boardActions??[]} activeStepId={activeBoardStepId} completedStepIds={completedBoardStepIds} drawing={!!item.pending&&busy||speaking||paused||needsPlayGesture||audioQueueRef.current.length>0} downloading={exportingId===item.id} onExportError={message=>setNotice(message)} onRenderError={message=>setNotice(message)} onDownload={canvasDataUrl=>void (async()=>{
-              const element=currentQuestionRefs.current[item.id]?.querySelector<HTMLElement>(".tutor-edu-board");if(!element)return;
+              const element=currentQuestionRefs.current[item.id];if(!element)return;
               setExportingId(item.id);setNotice("");
-              try{await downloadEduLessonPdf({question:previousQuestion||"Please explain the uploaded material.",answerElement:element,title:history.find(entry=>entry.id===lessonId)?.title||"Tutor Edu Lesson",canvasOnly:true,canvasDataUrl});setNotice("Teaching canvas PDF downloaded.");}
+              try{await downloadEduLessonPdf({question:previousQuestion||"Please explain the uploaded material.",answerElement:element,title:history.find(entry=>entry.id===lessonId)?.title||"Tutor Edu Lesson",canvasDataUrl});setNotice("Full lesson PDF downloaded.");}
               catch(error){setNotice(error instanceof Error?error.message:"Canvas PDF could not be generated.");}
               finally{setExportingId("");}
              })()} title="Lesson canvas"/>}
@@ -422,6 +406,7 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
    </div>
 
    {notice&&<div className="tutor-edu-notice" role="status">{notice}<button type="button" onClick={()=>setNotice("")} aria-label="Dismiss notice"><X size={14}/></button></div>}
+  {busy&&<div className="tutor-edu-progress" role="status" aria-live="polite"><LoaderCircle size={13} className="animate-spin"/><span>{activityLabel}</span></div>}
    {(speaking||needsPlayGesture||paused)&&<div className="tutor-edu-audio-bar">
     <AudioLines size={16}/>
     <span>{needsPlayGesture?"Tap play to hear the teacher":paused?"Teacher voice paused":speaking?"Teacher is explaining…":"Teacher voice ready"}</span>
