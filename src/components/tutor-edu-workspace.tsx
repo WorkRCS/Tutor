@@ -2,7 +2,7 @@
 
 import {useCallback,useEffect,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import {useRouter} from "next/navigation";
-import {ArrowUp,AudioLines,FilePlus2,GraduationCap,LoaderCircle,Menu,Mic,MicOff,Pause,Play,Plus,Square,VolumeX,X,Atom,Calculator,Globe2} from "lucide-react";
+import {ArrowUp,AudioLines,FilePlus2,GraduationCap,LoaderCircle,Menu,Mic,MicOff,Play,Plus,Square,X,Atom,Calculator,Globe2} from "lucide-react";
 import TutorWorkspaceSidebar,{type TutorSidebarItem} from "@/components/tutor-workspace-sidebar";
 import TutorEduBoard from "@/components/tutor-edu-board";
 import TutorMarkdown from "@/components/tutor-markdown";
@@ -57,7 +57,6 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
  const [notice,setNotice]=useState("");
  const [activityLabel,setActivityLabel]=useState("Preparing your lesson…");
  const [speaking,setSpeaking]=useState(false);
- const [paused,setPaused]=useState(false);
  const [needsPlayGesture,setNeedsPlayGesture]=useState(false);
  const [activeBoardStepId,setActiveBoardStepId]=useState<string|null>(null);
  const [completedBoardStepIds,setCompletedBoardStepIds]=useState<string[]>([]);
@@ -145,7 +144,7 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
   audioQueueRef.current=[];audioBusyRef.current=false;
   if(currentAudioRef.current){currentAudioRef.current.pause();currentAudioRef.current.src="";currentAudioRef.current=null;}
   
-  setSpeaking(false);setPaused(false);setNeedsPlayGesture(false);setActiveBoardStepId(null);
+  setSpeaking(false);setNeedsPlayGesture(false);setActiveBoardStepId(null);
  },[]);
  const playNextAudio=useCallback(()=>{
   if(audioBusyRef.current||!audioQueueRef.current.length)return;
@@ -160,12 +159,12 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
   let finished=false;
   const playbackFailed=()=>{
    if(finished)return;
-   finished=true;audioBusyRef.current=false;currentAudioRef.current=null;setSpeaking(false);setPaused(false);
+   finished=true;audioBusyRef.current=false;currentAudioRef.current=null;setSpeaking(false);
    setNotice("Gemini narration audio could not be played on this device. No browser voice was substituted.");
    if(item.stepId){setCompletedBoardStepIds(current=>current.includes(item.stepId!)?current:[...current,item.stepId!]);setActiveBoardStepId(null);}
    playNextAudio();
   };
-  player.onplay=()=>{audioBusyRef.current=true;setSpeaking(true);setPaused(false);setNeedsPlayGesture(false);if(item.stepId)setActiveBoardStepId(item.stepId);};
+  player.onplay=()=>{audioBusyRef.current=true;setSpeaking(true);setNeedsPlayGesture(false);if(item.stepId)setActiveBoardStepId(item.stepId);};
   player.onended=()=>{
    if(finished)return;
    finished=true;audioBusyRef.current=false;currentAudioRef.current=null;setSpeaking(false);setPaused(false);
@@ -336,14 +335,6 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
   }
  }
 
- const togglePause=()=>{
-  const audio=currentAudioRef.current;
-  if(audio){
-   if(audio.paused){void audio.play().then(()=>{setPaused(false);setSpeaking(true);}).catch(()=>setNeedsPlayGesture(true));}
-   else{audio.pause();setPaused(true);setSpeaking(false);}
-   return;
-  }
- };
  const stopLesson=()=>{abortRef.current?.abort();stopAudio();setBusy(false);};
 
  return <main className="tutor-app tutor-edu-app flex h-[100svh] min-w-0 overflow-hidden" data-theme={theme}>
@@ -373,7 +364,7 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
           :<div className="tutor-edu-answer-wrap">
             <div className="tutor-edu-answer-body" id={"edu-answer-"+item.id} ref={element=>{currentQuestionRefs.current[item.id]=element;}}>
              {!item.pending&&item.content?<div className="tutor-edu-markdown"><TutorMarkdown content={item.content} sources={item.sources}/></div>:item.pending&&!item.edu?.boardSteps?.length?<div className="tutor-edu-writing"><LoaderCircle size={15} className="animate-spin"/> Preparing your lesson and teaching canvas…</div>:null}
-             {(item.edu?.boardSteps?.length||item.edu?.boardActions?.length||item.pending)&&<TutorEduBoard steps={item.edu?.boardSteps??[]} actions={item.edu?.boardActions??[]} activeStepId={activeBoardStepId} completedStepIds={completedBoardStepIds} drawing={!!item.pending&&busy||speaking||paused||needsPlayGesture||audioQueueRef.current.length>0} downloading={exportingId===item.id} onExportError={message=>setNotice(message)} onRenderError={message=>setNotice(message)} onDownload={()=>void (async()=>{
+             {(item.edu?.boardSteps?.length||item.edu?.boardActions?.length||item.pending)&&<TutorEduBoard steps={item.edu?.boardSteps??[]} actions={item.edu?.boardActions??[]} activeStepId={activeBoardStepId} completedStepIds={completedBoardStepIds} drawing={!!item.pending&&busy||speaking||needsPlayGesture||audioQueueRef.current.length>0} downloading={exportingId===item.id} onExportError={message=>setNotice(message)} onRenderError={message=>setNotice(message)} onDownload={()=>void (async()=>{
               const element=currentQuestionRefs.current[item.id];if(!element)return;
               setExportingId(item.id);setNotice("");
               try{await downloadEduLessonPdf({question:previousQuestion||"Please explain the uploaded material.",answerElement:element,title:history.find(entry=>entry.id===lessonId)?.title||"Tutor Edu Lesson"});setNotice("Full lesson PDF downloaded.");}
@@ -392,11 +383,10 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
 
    {notice&&<div className="tutor-edu-notice" role="status">{notice}<button type="button" onClick={()=>setNotice("")} aria-label="Dismiss notice"><X size={14}/></button></div>}
   {busy&&<div className="tutor-edu-progress" role="status" aria-live="polite"><LoaderCircle size={13} className="animate-spin"/><span>{activityLabel}</span></div>}
-   {(speaking||needsPlayGesture||paused)&&<div className="tutor-edu-audio-bar">
-    <AudioLines size={16}/>
-    <span>{needsPlayGesture?"Tap play to hear the teacher":paused?"Teacher voice paused":speaking?"Teacher is explaining…":"Teacher voice ready"}</span>
-    <button type="button" onClick={needsPlayGesture?playNextAudio:togglePause} aria-label={paused||needsPlayGesture?"Play teacher voice":"Pause teacher voice"}>{paused||needsPlayGesture?<Play size={15}/>:<Pause size={15}/>}</button>
-    <button type="button" onClick={stopAudio} aria-label="Stop teacher voice"><VolumeX size={15}/></button>
+   {(speaking||needsPlayGesture)&&<div className="tutor-edu-audio-bar" role="status" aria-live="polite">
+    <AudioLines size={15}/>
+    <span>{needsPlayGesture?"Audio needs one tap to start":"Your teacher is explaining the notebook…"}</span>
+    {needsPlayGesture&&<button type="button" onClick={playNextAudio} aria-label="Play teacher narration"><Play size={14}/></button>}
    </div>}
 
    <div className="tutor-edu-composer-dock">
