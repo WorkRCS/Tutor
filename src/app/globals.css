@@ -5902,3 +5902,271 @@ html[data-theme="light"] .tutor-edu-app .tutor-edu-composer{
     animation:none!important;
   }
 }
+
+
+/* Rich, adaptive answer presentation shared by Tutor, Tutor X and Tutor Edu. */
+.message-content,
+.tutor-edu-markdown,
+.code-agent-markdown{
+  min-width:0;
+  overflow-wrap:anywhere;
+  color:var(--ui-text);
+  line-height:1.78;
+}
+.message-content h1,.message-content h2,.message-content h3,.message-content h4,
+.tutor-edu-markdown h1,.tutor-edu-markdown h2,.tutor-edu-markdown h3,.tutor-edu-markdown h4,
+.code-agent-markdown h1,.code-agent-markdown h2,.code-agent-markdown h3,.code-agent-markdown h4{
+  color:var(--ui-text);
+  font-weight:680;
+  letter-spacing:-.022em;
+  line-height:1.35;
+  margin:1.35em 0 .55em;
+  scroll-margin-top:88px;
+}
+.message-content h1,.tutor-edu-markdown h1,.code-agent-markdown h1{font-size:1.45rem}
+.message-content h2,.tutor-edu-markdown h2,.code-agent-markdown h2{font-size:1.24rem}
+.message-content h3,.tutor-edu-markdown h3,.code-agent-markdown h3{font-size:1.08rem}
+.message-content h4,.tutor-edu-markdown h4,.code-agent-markdown h4{font-size:.98rem}
+.message-content p,.tutor-edu-markdown p,.code-agent-markdown p{margin:.55em 0 .9em;line-height:1.78}
+.message-content ul,.message-content ol,
+.tutor-edu-markdown ul,.tutor-edu-markdown ol,
+.code-agent-markdown ul,.code-agent-markdown ol{
+  margin:.55em 0 1em;
+  padding-left:1.55rem;
+}
+.message-content ul,.tutor-edu-markdown ul,.code-agent-markdown ul{list-style:disc}
+.message-content ol,.tutor-edu-markdown ol,.code-agent-markdown ol{list-style:decimal}
+.message-content li,.tutor-edu-markdown li,.code-agent-markdown li{
+  margin:.36em 0;
+  padding-left:.16rem;
+  line-height:1.72;
+}
+.message-content li::marker,.tutor-edu-markdown li::marker,.code-agent-markdown li::marker{color:var(--ui-accent)}
+.tutor-important-text{
+  color:var(--ui-text);
+  font-weight:680;
+  background:color-mix(in srgb,var(--ui-accent) 10%,transparent);
+  border-radius:.24em;
+  padding-inline:.13em;
+  box-decoration-break:clone;
+  -webkit-box-decoration-break:clone;
+}
+.tutor-mark-highlight{
+  color:var(--ui-text);
+  background:linear-gradient(transparent 43%,color-mix(in srgb,var(--ui-accent) 27%,transparent) 43%);
+  border-radius:3px;
+  padding:0 .12em;
+}
+.message-content blockquote,.tutor-edu-markdown blockquote,.code-agent-markdown blockquote{
+  margin:1rem 0;
+  border-left:3px solid var(--ui-accent);
+  border-radius:0 12px 12px 0;
+  background:var(--ui-panel-soft);
+  padding:10px 14px;
+  color:var(--ui-muted);
+}
+.message-content blockquote>:first-child,.tutor-edu-markdown blockquote>:first-child,.code-agent-markdown blockquote>:first-child{margin-top:0}
+.message-content blockquote>:last-child,.tutor-edu-markdown blockquote>:last-child,.code-agent-markdown blockquote>:last-child{margin-bottom:0}
+.message-content hr,.tutor-edu-markdown hr,.code-agent-markdown hr{margin:1.35rem 0;border:0;border-top:1px solid var(--ui-border)}
+.message-content a,.tutor-edu-markdown a,.code-agent-markdown a{
+  color:var(--ui-link,var(--ui-accent));
+  text-decoration:underline;
+  text-decoration-color:color-mix(in srgb,var(--ui-accent) 42%,transparent);
+  text-underline-offset:3px;
+  overflow-wrap:anywhere;
+}
+.message-content a:hover,.tutor-edu-markdown a:hover,.code-agent-markdown a:hover{text-decoration-color:currentColor}
+.tutor-inline-citation{
+  display:inline-flex;
+  min-width:19px;
+  height:19px;
+  align-items:center;
+  justify-content:center;
+  vertical-align:super;
+  margin:0 .08em;
+  border:1px solid color-mix(in srgb,var(--ui-accent) 28%,var(--ui-border));
+  border-radius:6px;
+  background:color-mix(in srgb,var(--ui-accent) 11%,var(--ui-panel));
+  color:var(--ui-accent)!important;
+  font-size:10px;
+  font-weight:750;
+  line-height:1;
+  text-decoration:none!important;
+}
+.tutor-inline-citation:hover{background:color-mix(in srgb,var(--ui-accent) 18%,var(--ui-panel))}
+.tutor-markdown-table-scroll{
+  width:100%;
+  max-width:100%;
+  margin:1rem 0;
+  overflow-x:auto;
+  overscroll-behavior-x:contain;
+  border:1px solid var(--ui-border);
+  border-radius:14px;
+  background:var(--ui-panel);
+  scrollbar-width:thin;
+  -webkit-overflow-scrolling:touch;
+}
+.tutor-markdown-table{
+  width:100%;
+  min-width:440px;
+  border-collapse:separate;
+  border-spacing:0;
+  color:var(--ui-text);
+  font-size:12px;
+  line-height:1.6;
+}
+.tutor-markdown-table th,.tutor-markdown-table td{
+  min-width:92px;
+  border-right:1px solid var(--ui-border);
+  border-bottom:1px solid var(--ui-border);
+  padding:10px 12px;
+  text-align:left;
+  vertical-align:top;
+}
+.tutor-markdown-table th{
+  background:var(--ui-panel-hover);
+  color:var(--ui-text);
+  font-weight:700;
+  white-space:nowrap;
+}
+.tutor-markdown-table tr:last-child td{border-bottom:0}
+.tutor-markdown-table th:last-child,.tutor-markdown-table td:last-child{border-right:0}
+.message-content img,.tutor-edu-markdown img,.code-agent-markdown img{
+  display:block;
+  width:auto;
+  max-width:min(100%,560px);
+  max-height:min(440px,54svh);
+  margin:14px auto;
+  border:1px solid var(--ui-border);
+  border-radius:14px;
+  background:var(--ui-panel);
+  object-fit:contain;
+}
+.tutor-source-number{
+  display:flex;
+  width:29px;
+  height:29px;
+  flex:none;
+  align-items:center;
+  justify-content:center;
+  border:1px solid color-mix(in srgb,var(--ui-accent) 25%,var(--ui-border));
+  border-radius:9px;
+  background:color-mix(in srgb,var(--ui-accent) 10%,var(--ui-panel));
+  color:var(--ui-accent);
+  font-size:11px;
+  font-weight:750;
+  font-variant-numeric:tabular-nums;
+}
+.tutor-source-list{max-width:100%}
+.tutor-source-card{min-height:54px}
+.tutor-edu-sources{
+  align-items:stretch;
+  gap:7px;
+}
+.tutor-edu-sources a{
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+}
+.tutor-edu-sources a>span:first-child,
+.code-agent-sources a>span:first-child{
+  display:inline-flex;
+  width:21px;
+  height:21px;
+  flex:none;
+  align-items:center;
+  justify-content:center;
+  border-radius:7px;
+  background:color-mix(in srgb,var(--ui-accent) 12%,var(--ui-panel));
+  color:var(--ui-accent);
+  font-size:10px;
+  font-weight:750;
+}
+.code-agent-sources{
+  display:grid;
+  gap:7px;
+  min-width:0;
+  border:1px solid var(--code-border);
+  border-radius:13px;
+  background:var(--code-panel);
+  padding:10px;
+}
+.code-agent-sources>p{margin:0 0 2px}
+.code-agent-sources>a{
+  display:flex;
+  min-width:0;
+  align-items:center;
+  gap:9px;
+  border:1px solid var(--code-border);
+  border-radius:10px;
+  background:var(--code-bg);
+  padding:8px 9px;
+  color:var(--code-text);
+  text-decoration:none;
+}
+.code-agent-sources>a:hover{border-color:var(--code-accent);background:var(--code-panel-soft)}
+.code-agent-sources>a>span:nth-child(2){display:block;min-width:0}
+.code-agent-sources>a b,.code-agent-sources>a small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.code-agent-sources>a b{font-size:11px;font-weight:600}
+.code-agent-sources>a small{margin-top:2px;color:var(--code-muted);font-size:10px}
+
+/* Response code is immutable in the conversation: select or copy, never edit in place. */
+.tutor-code-block{max-width:100%;border-radius:14px!important}
+.tutor-code-header{min-height:38px;padding:6px 10px!important}
+.tutor-code-copy{min-height:30px;border:1px solid var(--ui-border);border-radius:9px;background:var(--ui-panel-hover);color:var(--ui-muted)}
+.tutor-code-copy:hover:not(:disabled){border-color:var(--ui-border-strong);background:var(--ui-panel-hover);color:var(--ui-text)}
+.tutor-code-copy:focus-visible,.tutor-inline-citation:focus-visible{outline:2px solid var(--ui-focus);outline-offset:2px}
+.tutor-code-editor{max-width:100%;background:#101720}
+.tutor-code-editor pre{max-width:calc(100% - 44px);overflow-x:auto;overscroll-behavior-x:contain}
+.tutor-code-editor pre code{font-size:12px;line-height:1.68}
+
+/* Generated images should read as supporting media, not dominate the answer. */
+.tutor-generated-image{
+  width:min(100%,560px);
+  max-width:560px!important;
+  margin:16px 0!important;
+  border-color:var(--ui-border)!important;
+  border-radius:16px!important;
+  background:var(--ui-panel)!important;
+  box-shadow:0 9px 26px rgba(0,0,0,.07);
+}
+.tutor-generated-image>div:first-child{display:flex;max-height:min(440px,54svh);align-items:center;justify-content:center;background:var(--ui-panel-soft)}
+.tutor-generated-image img{
+  width:auto!important;
+  max-width:100%!important;
+  height:auto!important;
+  max-height:min(440px,54svh)!important;
+  object-fit:contain!important;
+  margin:0 auto;
+}
+.tutor-chart,.tutor-diagram,.tutor-canvas{max-width:100%;min-width:0}
+.tutor-chart svg,.tutor-diagram svg{height:auto;max-width:100%}
+.tutor-canvas-table{max-width:100%;overflow-x:auto}
+.tutor-edu-markdown,.code-agent-markdown{overflow-x:hidden}
+.code-agent-markdown .tutor-code-block{max-width:100%}
+
+@media(min-width:768px) and (max-width:1100px){
+  .tutor-generated-image{width:min(100%,480px);max-width:480px!important}
+  .tutor-generated-image>div:first-child,.tutor-generated-image img{max-height:min(360px,44svh)!important}
+  .message-content img,.tutor-edu-markdown img,.code-agent-markdown img{max-width:min(100%,480px);max-height:min(360px,44svh)}
+}
+@media(max-width:767px){
+  .message-content h1,.tutor-edu-markdown h1,.code-agent-markdown h1{font-size:1.28rem}
+  .message-content h2,.tutor-edu-markdown h2,.code-agent-markdown h2{font-size:1.14rem}
+  .message-content h3,.tutor-edu-markdown h3,.code-agent-markdown h3{font-size:1.02rem}
+  .tutor-markdown-table{min-width:390px;font-size:11px}
+  .tutor-markdown-table th,.tutor-markdown-table td{padding:8px 9px}
+  .tutor-generated-image{width:100%;max-width:min(100%,420px)!important;margin:13px auto!important}
+  .tutor-generated-image>div:first-child,.tutor-generated-image img{max-height:min(330px,44svh)!important}
+  .message-content img,.tutor-edu-markdown img,.code-agent-markdown img{max-width:min(100%,420px);max-height:min(330px,44svh);border-radius:12px}
+  .tutor-source-list{padding:10px}
+  .tutor-source-card{padding:8px}
+  .tutor-inline-citation{min-width:18px;height:18px;font-size:9px}
+}
+@media(max-width:380px){
+  .tutor-code-header{gap:6px;padding-inline:8px!important}
+  .tutor-code-editor pre{padding-inline:8px!important}
+  .tutor-markdown-table{min-width:350px}
+  .tutor-generated-image>div:first-child,.tutor-generated-image img{max-height:280px!important}
+  .message-content img,.tutor-edu-markdown img,.code-agent-markdown img{max-height:280px}
+}
