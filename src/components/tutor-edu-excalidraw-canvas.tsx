@@ -141,7 +141,7 @@ function NotebookInline({value}:{value:string}){
   return <span key={index}>{token}</span>;
  })}</>;
 }
-function NotebookText({entry,animate,order}:{entry:PlacedText;animate:boolean;order:number}){
+function NotebookText({entry,animate,order}:{entry:PlacedTextWithPage;animate:boolean;order:number}){
  const style:CSSProperties={
   left:(entry.x/PAGE_WIDTH*100)+"%",
   top:(entry.y/entry.pageHeight*100)+"%",
