@@ -6477,3 +6477,13 @@ html[data-theme="light"] .tutor-edu-app .tutor-edu-composer{
 .tutor-edu-notebook-table table{font-size:clamp(6px,.9cqw,11px)}
 .tutor-edu-notebook-chart>b{font-size:clamp(7px,1cqw,10px)}
 .tutor-edu-notebook-chart-legend{font-size:clamp(6px,.8cqw,8px)}
+
+/* Keep the question composer visually focused rather than stretching edge-to-edge. */
+.tutor-app:not(.tutor-edu-app) .tutor-composer-wrap{width:min(100%,760px);max-width:760px}
+.tutor-edu-app .tutor-edu-composer{width:min(100%,760px);max-width:760px;margin-inline:auto}
+.code-workspace .code-composer-shell{width:min(100%,640px);max-width:640px;margin-inline:auto}
+@media(max-width:767px){
+  .tutor-app:not(.tutor-edu-app) .tutor-composer-wrap,
+  .tutor-edu-app .tutor-edu-composer,
+  .code-workspace .code-composer-shell{width:100%;max-width:100%}
+}
