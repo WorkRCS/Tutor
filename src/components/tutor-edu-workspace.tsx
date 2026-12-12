@@ -2,18 +2,18 @@
 
 import {useCallback,useEffect,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import {useRouter} from "next/navigation";
-import {ArrowUp,AudioLines,FilePlus2,GraduationCap,LoaderCircle,Menu,Mic,MicOff,Pause,Play,Plus,Square,Volume2,VolumeX,X,FileDown,Atom,Calculator,Globe2} from "lucide-react";
+import {ArrowUp,AudioLines,FilePlus2,GraduationCap,LoaderCircle,Menu,Mic,MicOff,Pause,Play,Plus,Square,Volume2,VolumeX,X,Atom,Calculator,Globe2} from "lucide-react";
 import TutorWorkspaceSidebar,{type TutorSidebarItem} from "@/components/tutor-workspace-sidebar";
 import TutorEduBoard from "@/components/tutor-edu-board";
 import TutorMarkdown from "@/components/tutor-markdown";
 import TutorSettingsDialog from "@/components/tutor-settings-dialog";
-import type {ChatMessage,ChatSource,EduBoardAction} from "@/lib/types";
+import type {ChatMessage,ChatSource,EduBoardAction,EduBoardStep} from "@/lib/types";
 import {downloadEduLessonPdf} from "@/lib/edu/pdf-export";
 
 type ThemePreference="light"|"dark";
 type EduMessage=ChatMessage&{pending?:boolean};
 type LessonHistory={id:string;title:string;updatedAt?:string};
-type SpeechItem={audio:string;mimeType:string;text:string};
+type SpeechItem={audio:string;mimeType:string;text:string;stepId?:string};
 
 function splitNarration(value:string){
  const marker=String.fromCharCode(96).repeat(3);
@@ -58,6 +58,8 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
  const [speaking,setSpeaking]=useState(false);
  const [paused,setPaused]=useState(false);
  const [needsPlayGesture,setNeedsPlayGesture]=useState(false);
+ const [activeBoardStepId,setActiveBoardStepId]=useState<string|null>(null);
+ const [completedBoardStepIds,setCompletedBoardStepIds]=useState<string[]>([]);
  const [exportingId,setExportingId]=useState("");
  const textareaRef=useRef<HTMLTextAreaElement|null>(null);
  const uploadRef=useRef<HTMLInputElement|null>(null);
@@ -141,16 +143,16 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
  const stopAudio=useCallback(()=>{
   audioQueueRef.current=[];audioBusyRef.current=false;
   if(currentAudioRef.current){currentAudioRef.current.pause();currentAudioRef.current.src="";currentAudioRef.current=null;}
-  setSpeaking(false);setPaused(false);setNeedsPlayGesture(false);
+  setSpeaking(false);setPaused(false);setNeedsPlayGesture(false);setActiveBoardStepId(null);
  },[]);
  const playNextAudio=useCallback(()=>{
   if(audioBusyRef.current||!audioQueueRef.current.length)return;
   const item=audioQueueRef.current.shift();if(!item)return;
   const player=new Audio("data:"+(item.mimeType||"audio/wav")+";base64,"+item.audio);
   player.preload="auto";currentAudioRef.current=player;
-  player.onplay=()=>{audioBusyRef.current=true;setSpeaking(true);setPaused(false);setNeedsPlayGesture(false);};
-  player.onended=()=>{audioBusyRef.current=false;currentAudioRef.current=null;setSpeaking(false);setPaused(false);playNextAudio();};
-  player.onerror=()=>{audioBusyRef.current=false;currentAudioRef.current=null;setSpeaking(false);setNeedsPlayGesture(true);};
+  player.onplay=()=>{audioBusyRef.current=true;setSpeaking(true);setPaused(false);setNeedsPlayGesture(false);if(item.stepId)setActiveBoardStepId(item.stepId);};
+  player.onended=()=>{audioBusyRef.current=false;currentAudioRef.current=null;setSpeaking(false);setPaused(false);if(item.stepId){setCompletedBoardStepIds(current=>current.includes(item.stepId!)?current:[...current,item.stepId!]);setActiveBoardStepId(null);}playNextAudio();};
+  player.onerror=()=>{audioBusyRef.current=false;currentAudioRef.current=null;setSpeaking(false);setActiveBoardStepId(null);setNeedsPlayGesture(true);};
   void player.play().then(()=>{audioBusyRef.current=true;setSpeaking(true);}).catch(()=>{
    audioQueueRef.current.unshift(item);audioBusyRef.current=false;setSpeaking(false);setNeedsPlayGesture(true);
   });
@@ -267,7 +269,7 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
   const selectedFiles=[...files];
   const userId=crypto.randomUUID(),assistantId=crypto.randomUUID();
   const user:EduMessage={id:userId,role:"user",content:question,createdAt:new Date().toISOString(),attachments:selectedFiles.map(file=>({name:file.name,type:file.type,size:file.size}))};
-  const assistant:EduMessage={id:assistantId,role:"assistant",content:"",createdAt:new Date().toISOString(),pending:true,edu:{boardActions:[]}};
+  const assistant:EduMessage={id:assistantId,role:"assistant",content:"",createdAt:new Date().toISOString(),pending:true,edu:{boardActions:[],boardSteps:[]}};
   setMessages(current=>[...current,user,assistant]);setInput("");setFiles([]);
   if(textareaRef.current)textareaRef.current.style.height="auto";
   try{
@@ -284,21 +286,26 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
      if(event.type==="token"){
       const token=String(event.token??"");setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:item.content+token}:item));continue;
      }
+     if(event.type==="board_step"){
+      const step=event.step as EduBoardStep;
+      setMessages(current=>current.map(item=>item.id===assistantId?{...item,edu:{...(item.edu??{}),boardSteps:[...(item.edu?.boardSteps??[]),step],boardActions:[...(item.edu?.boardActions??[]),...step.actions]}}:item));
+      continue;
+     }
      if(event.type==="board"){
       const action=event.action as EduBoardAction;
       setMessages(current=>current.map(item=>item.id===assistantId?{...item,edu:{...(item.edu??{}),boardActions:[...(item.edu?.boardActions??[]),action]}}:item));
       continue;
      }
      if(event.type==="audio"){
-      enqueueAudio({audio:String(event.audio??""),mimeType:String(event.mimeType??"audio/wav"),text:String(event.text??"")});continue;
+      enqueueAudio({audio:String(event.audio??""),mimeType:String(event.mimeType??"audio/wav"),text:String(event.text??""),stepId:typeof event.stepId==="string"?event.stepId:undefined});continue;
      }
      if(event.type==="sources"){
       setMessages(current=>current.map(item=>item.id===assistantId?{...item,sources:(event.sources??[]) as ChatSource[]}:item));continue;
      }
      if(event.type==="reset"){
-      stopAudio();setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:"",edu:{boardActions:[]},sources:[]}:item));continue;
+      stopAudio();setCompletedBoardStepIds([]);setMessages(current=>current.map(item=>item.id===assistantId?{...item,content:"",edu:{boardActions:[],boardSteps:[]},sources:[]}:item));continue;
      }
-     if(event.type==="voice-warning"){setNotice(String(event.message??"Teacher voice is unavailable."));continue;}
+     if(event.type==="voice-warning"){const stepId=typeof event.stepId==="string"?event.stepId:"";if(stepId)setActiveBoardStepId(stepId);setNotice(String(event.message??"Teacher voice is unavailable."));continue;}
      if(event.type==="warning"){setNotice(String(event.message??""));continue;}
      if(event.type==="done"){setMessages(current=>current.map(item=>item.id===assistantId?{...item,pending:false}:item));}
     }
@@ -356,20 +363,17 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
           :<div className="tutor-edu-answer-wrap">
             <div className="tutor-edu-answer-head"><span className="tutor-edu-avatar"><GraduationCap size={16}/></span><span>Teacher</span>{item.pending&&<span className="tutor-edu-thinking"><LoaderCircle size={12}/> Teaching</span>}</div>
             <div className="tutor-edu-answer-body" id={"edu-answer-"+item.id} ref={element=>{currentQuestionRefs.current[item.id]=element;}}>
-             {item.content?<div className="tutor-edu-markdown"><TutorMarkdown content={item.content} isStreaming={!!item.pending}/></div>:item.pending?<div className="tutor-edu-writing"><LoaderCircle size={15} className="animate-spin"/> Preparing the explanation…</div>:null}
-             {(item.edu?.boardActions?.length||item.pending)&&<TutorEduBoard actions={item.edu?.boardActions??[]} drawing={!!item.pending&&busy} title="Teacher's blackboard"/>}
+             {(item.edu?.boardSteps?.length||item.edu?.boardActions?.length||item.pending)&&<TutorEduBoard steps={item.edu?.boardSteps??[]} actions={item.edu?.boardActions??[]} activeStepId={activeBoardStepId} completedStepIds={completedBoardStepIds} drawing={!!item.pending&&busy||speaking||paused||needsPlayGesture||audioQueueRef.current.length>0} downloading={exportingId===item.id} onDownload={()=>void (async()=>{
+              const element=currentQuestionRefs.current[item.id]?.querySelector<HTMLElement>(".tutor-edu-board");if(!element)return;
+              setExportingId(item.id);setNotice("");
+              try{await downloadEduLessonPdf({question:previousQuestion||"Please explain the uploaded material.",answerElement:element,title:history.find(entry=>entry.id===lessonId)?.title||"Tutor Edu Lesson",canvasOnly:true});setNotice("Teaching canvas PDF downloaded.");}
+              catch(error){setNotice(error instanceof Error?error.message:"Canvas PDF could not be generated.");}
+              finally{setExportingId("");}
+             })()} title="Lesson canvas"/>}
+             {!item.pending&&item.content?<div className="tutor-edu-markdown"><TutorMarkdown content={item.content}/></div>:item.pending&&!item.edu?.boardSteps?.length?<div className="tutor-edu-writing"><LoaderCircle size={15} className="animate-spin"/> Preparing the first board step…</div>:null}
              {!!item.sources?.length&&<div className="tutor-edu-sources"><b>References</b>{item.sources.map(source=><a key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.title||source.domain}</a>)}</div>}
             </div>
-            {!item.pending&&<div className="tutor-edu-message-actions">
-             <button type="button" onClick={()=>void replayVoice(item.content)}><Volume2 size={14}/> Play voice</button>
-             <button type="button" disabled={exportingId===item.id||!currentQuestionRefs.current[item.id]} onClick={()=>void (async()=>{
-              const element=currentQuestionRefs.current[item.id];if(!element)return;
-              setExportingId(item.id);setNotice("");
-              try{await downloadEduLessonPdf({question:previousQuestion||"Please explain the uploaded material.",answerElement:element,title:history.find(entry=>entry.id===lessonId)?.title||"Tutor Edu Lesson"});setNotice("Question and answer PDF downloaded.");}
-              catch(error){setNotice(error instanceof Error?error.message:"PDF could not be generated.");}
-              finally{setExportingId("");}
-             })()}>{exportingId===item.id?<LoaderCircle size={14} className="animate-spin"/>:<FileDown size={14}/>} Download PDF</button>
-            </div>}
+            {!item.pending&&<div className="tutor-edu-message-actions"><button type="button" onClick={()=>void replayVoice(item.content)}><Volume2 size={14}/> Replay explanation</button></div>}
            </div>}
         </article>;
        })}

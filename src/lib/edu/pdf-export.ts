@@ -2,7 +2,7 @@
 
 import {toJpeg} from "html-to-image";
 
-type ExportInput={question:string;answerElement:HTMLElement;title?:string};
+type ExportInput={question:string;answerElement:HTMLElement;title?:string;canvasOnly?:boolean};
 
 const A4_WIDTH=595.28,A4_HEIGHT=841.89,PIXEL_WIDTH=1240,PIXEL_HEIGHT=Math.round(PIXEL_WIDTH*A4_HEIGHT/A4_WIDTH);
 const encoder=new TextEncoder();
@@ -48,7 +48,7 @@ function buildPdf(pages:Uint8Array[]){
   return new Blob([concatBytes(parts)],{type:"application/pdf"});
 }
 
-export async function downloadEduLessonPdf({question,answerElement,title="Tutor Edu Lesson"}:ExportInput){
+export async function downloadEduLessonPdf({question,answerElement,title="Tutor Edu Lesson",canvasOnly=false}:ExportInput){
   await document.fonts.ready;
   const now=new Date();
   const timeZone=Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -75,7 +75,7 @@ export async function downloadEduLessonPdf({question,answerElement,title="Tutor 
   questionNode.textContent=question;
   questionNode.style.cssText="white-space:pre-wrap;margin:0 0 24px;padding:14px 16px;border:1px solid #dbe3ed;border-radius:11px;background:#f5f8fc;color:#17243a;";
   const answerHeading=document.createElement("h2");
-  answerHeading.textContent="Teacher explanation";
+  answerHeading.textContent=canvasOnly?"Teacher’s lesson canvas":"Teacher explanation";
   answerHeading.style.cssText="margin:0 0 12px;font-size:15px;color:#24364c;";
   const clone=answerElement.cloneNode(true) as HTMLElement;
   clone.style.cssText+=";display:block;width:100%;max-width:none;overflow:visible;background:#fff;color:#17243a;padding:0;margin:0;border:0;box-shadow:none;";
@@ -87,19 +87,19 @@ export async function downloadEduLessonPdf({question,answerElement,title="Tutor 
     if(!node.closest(".tutor-edu-board"))node.style.setProperty("color","#17243a","important");
   });
   clone.querySelectorAll<HTMLElement>(".tutor-edu-board,.tutor-edu-board-stage").forEach(node=>{
-    node.style.setProperty("background","#20352d","important");
-    node.style.setProperty("border-color","#405a4d","important");
+    node.style.setProperty("background","#111b2b","important");
+    node.style.setProperty("border-color","#40516b","important");
   });
   clone.querySelectorAll<HTMLElement>(".tutor-edu-board-topbar,.tutor-edu-board-foot").forEach(node=>{
-    node.style.setProperty("background","#182a23","important");
-    node.style.setProperty("color","#dce8d7","important");
+    node.style.setProperty("background","#172238","important");
+    node.style.setProperty("color","#e1e9f6","important");
   });
   const style=document.createElement("style");
-  style.textContent=".tutor-edu-pdf-export *{box-sizing:border-box}.tutor-edu-pdf-export p,.tutor-edu-pdf-export li{color:#17243a!important}.tutor-edu-pdf-export pre{white-space:pre-wrap!important;word-break:break-word!important;background:#f2f5f9!important;color:#17243a!important}.tutor-edu-pdf-export table{border-collapse:collapse!important;width:100%!important}.tutor-edu-pdf-export th,.tutor-edu-pdf-export td{border:1px solid #d7e0ea!important;padding:7px!important;color:#17243a!important}.tutor-edu-pdf-export .tutor-edu-board-stage{background:#20352d!important}.tutor-edu-pdf-export .tutor-edu-board-stage text{fill:#f4f0df!important}.tutor-edu-pdf-export .tutor-edu-board-svg{max-width:100%!important}";
+  style.textContent=".tutor-edu-pdf-export *{box-sizing:border-box}.tutor-edu-pdf-export p,.tutor-edu-pdf-export li{color:#17243a!important}.tutor-edu-pdf-export pre{white-space:pre-wrap!important;word-break:break-word!important;background:#f2f5f9!important;color:#17243a!important}.tutor-edu-pdf-export table{border-collapse:collapse!important;width:100%!important}.tutor-edu-pdf-export th,.tutor-edu-pdf-export td{border:1px solid #d7e0ea!important;padding:7px!important;color:#17243a!important}.tutor-edu-pdf-export .tutor-edu-board-stage{background:#111b2b!important}.tutor-edu-pdf-export .tutor-edu-board-stage text{fill:#edf3ff!important}.tutor-edu-pdf-export .tutor-edu-board-formula{color:#edf3ff!important}.tutor-edu-pdf-export .tutor-edu-board-svg{max-width:100%!important}";
   wrapper.append(style,header,questionHeading,questionNode,answerHeading,clone);
   stage.appendChild(wrapper);document.body.appendChild(stage);
   try{
-    const board=answerElement.querySelector<HTMLElement>(".tutor-edu-board");
+    const board=answerElement.matches(".tutor-edu-board")?answerElement:answerElement.querySelector<HTMLElement>(".tutor-edu-board");
     const animationDuration=Number(board?.dataset.animationDuration??0);
     if(animationDuration>0)await new Promise(resolve=>window.setTimeout(resolve,Math.min(animationDuration,8500)+100));
     await Promise.all(Array.from(wrapper.querySelectorAll("img")).map(image=>(image as HTMLImageElement).decode().catch(()=>undefined)));
@@ -121,7 +121,7 @@ export async function downloadEduLessonPdf({question,answerElement,title="Tutor 
     }
     const pdf=buildPdf(pages),fileUrl=URL.createObjectURL(pdf);
     const safeDate=now.toISOString().replace(/[:.]/g,"-").slice(0,19);
-    const link=document.createElement("a");link.href=fileUrl;link.download="Tutor-Edu-Lesson-"+safeDate+".pdf";
+    const link=document.createElement("a");link.href=fileUrl;link.download="Tutor-Edu-"+(canvasOnly?"Canvas":"Lesson")+"-"+safeDate+".pdf";
     document.body.appendChild(link);link.click();link.remove();
     window.setTimeout(()=>URL.revokeObjectURL(fileUrl),30_000);
   }finally{stage.remove();}
