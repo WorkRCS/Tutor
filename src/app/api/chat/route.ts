@@ -320,7 +320,7 @@ export async function POST(request: Request) {
                 send({ type: "status", status: "writing", label: "Writing response" });
               }
               send({ type: "token", token });
-              feedNarration(token);
+              if(workspace!=="edu")feedNarration(token);
             }, (label,kind="switching",detail) => emitStatus(kind,label,detail),
             () => {
               narrationEpoch++;
