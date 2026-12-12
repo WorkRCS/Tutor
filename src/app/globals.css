@@ -5359,3 +5359,31 @@ html[data-theme="light"] .tutor-thinking-trigger.is-active{
 @media(prefers-reduced-motion:reduce){
  .tutor-edu-board-stroke,.tutor-edu-board-ink,.tutor-edu-board-formula,.tutor-edu-ai-pen{animation:none!important;stroke-dashoffset:0!important;opacity:1!important;clip-path:none!important}
 }
+
+
+/* Native Excalidraw teaching board inside Tutor Edu. */
+.tutor-edu-excalidraw-board{width:100%;max-width:none;margin:18px 0 22px;overflow:hidden;border:1px solid var(--ui-border-strong);border-radius:22px;background:linear-gradient(145deg,#111c30,#0b1424);box-shadow:0 18px 54px rgba(0,0,0,.24),inset 0 1px 0 rgba(255,255,255,.07)}
+.tutor-edu-excalidraw-board .tutor-edu-board-topbar{background:linear-gradient(120deg,#16243a,#111b2c);color:#e7effb}
+.tutor-edu-excalidraw-stage{position:relative;width:100%;height:clamp(560px,72svh,920px);min-height:560px;overflow:hidden;background:#0b1424}
+.tutor-edu-excalidraw-stage>.excalidraw{width:100%!important;height:100%!important;min-height:0!important}
+.tutor-edu-excalidraw-stage .excalidraw{--color-primary:#3988e8;--color-primary-darker:#286ec1;--color-primary-darkest:#205d9f;--color-surface-high:#18273d;--color-surface-low:#0e1b2c}
+.tutor-edu-excalidraw-stage .excalidraw.theme--dark{background:#0b1424}
+.tutor-edu-excalidraw-pen{position:absolute;z-index:30;left:0;top:0;display:flex;width:25px;height:25px;align-items:center;justify-content:center;color:#ecf5ff;filter:drop-shadow(0 1px 4px rgba(0,0,0,.9)) drop-shadow(0 0 5px rgba(91,190,255,.65));pointer-events:none;opacity:0;transform:translate(-5px,-18px) rotate(-27deg);transition:opacity .12s ease}
+.tutor-edu-excalidraw-loading{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(11,20,36,.82);color:#bfd0e8;font-size:12px}
+.tutor-edu-excalidraw-board.is-expanded{position:fixed;inset:8px;z-index:130;display:flex;flex-direction:column;margin:0;border-radius:16px;background:#0b1424;box-shadow:0 0 0 100vmax rgba(1,5,13,.86)}
+.tutor-edu-excalidraw-board.is-expanded .tutor-edu-excalidraw-stage{height:auto;min-height:0;flex:1}
+.tutor-edu-excalidraw-board.is-expanded .tutor-edu-board-foot{flex:none}
+.tutor-edu-excalidraw-board .tutor-edu-board-foot{background:#101b2d;color:#93a6bf}
+@media(max-width:700px){
+ .tutor-edu-excalidraw-board{margin:13px 0 17px;border-radius:16px}
+ .tutor-edu-excalidraw-stage{height:clamp(500px,72svh,760px);min-height:500px}
+ .tutor-edu-excalidraw-board .tutor-edu-board-topbar{min-height:46px;gap:6px;padding:6px 8px 6px 11px}
+ .tutor-edu-excalidraw-board .tutor-edu-board-status{max-width:112px;overflow:hidden;text-overflow:ellipsis;font-size:8px}
+ .tutor-edu-excalidraw-board .tutor-edu-board-actions button{width:32px;height:32px}
+ .tutor-edu-excalidraw-board .tutor-edu-board-foot{font-size:8px;padding-inline:9px}
+ .tutor-edu-excalidraw-board.is-expanded{inset:4px;border-radius:12px}
+}
+@media(max-width:410px){
+ .tutor-edu-excalidraw-board .tutor-edu-board-status{max-width:82px}
+ .tutor-edu-excalidraw-board .tutor-edu-board-actions button{width:29px;height:29px}
+}

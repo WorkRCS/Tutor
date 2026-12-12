@@ -86,16 +86,16 @@ export async function downloadEduLessonPdf({question,answerElement,title="Tutor 
     node.style.setProperty("box-shadow","none","important");
     if(!node.closest(".tutor-edu-board"))node.style.setProperty("color","#17243a","important");
   });
-  clone.querySelectorAll<HTMLElement>(".tutor-edu-board,.tutor-edu-board-stage").forEach(node=>{
+  clone.querySelectorAll<HTMLElement>(".tutor-edu-board,.tutor-edu-excalidraw-stage,.tutor-edu-excalidraw-stage .excalidraw").forEach(node=>{
     node.style.setProperty("background","#111b2b","important");
     node.style.setProperty("border-color","#40516b","important");
   });
-  clone.querySelectorAll<HTMLElement>(".tutor-edu-board-topbar,.tutor-edu-board-foot").forEach(node=>{
+  clone.querySelectorAll<HTMLElement>(".tutor-edu-board-topbar,.tutor-edu-board-foot,.tutor-edu-excalidraw-topbar").forEach(node=>{
     node.style.setProperty("background","#172238","important");
     node.style.setProperty("color","#e1e9f6","important");
   });
   const style=document.createElement("style");
-  style.textContent=".tutor-edu-pdf-export *{box-sizing:border-box}.tutor-edu-pdf-export p,.tutor-edu-pdf-export li{color:#17243a!important}.tutor-edu-pdf-export pre{white-space:pre-wrap!important;word-break:break-word!important;background:#f2f5f9!important;color:#17243a!important}.tutor-edu-pdf-export table{border-collapse:collapse!important;width:100%!important}.tutor-edu-pdf-export th,.tutor-edu-pdf-export td{border:1px solid #d7e0ea!important;padding:7px!important;color:#17243a!important}.tutor-edu-pdf-export .tutor-edu-board-stage{background:#111b2b!important}.tutor-edu-pdf-export .tutor-edu-board-stage text{fill:#edf3ff!important}.tutor-edu-pdf-export .tutor-edu-board-formula{color:#edf3ff!important}.tutor-edu-pdf-export .tutor-edu-board-svg{max-width:100%!important}";
+  style.textContent=".tutor-edu-pdf-export *{box-sizing:border-box}.tutor-edu-pdf-export p,.tutor-edu-pdf-export li{color:#17243a!important}.tutor-edu-pdf-export pre{white-space:pre-wrap!important;word-break:break-word!important;background:#f2f5f9!important;color:#17243a!important}.tutor-edu-pdf-export table{border-collapse:collapse!important;width:100%!important}.tutor-edu-pdf-export th,.tutor-edu-pdf-export td{border:1px solid #d7e0ea!important;padding:7px!important;color:#17243a!important}.tutor-edu-pdf-export .tutor-edu-excalidraw-stage{background:#111b2b!important}.tutor-edu-pdf-export .tutor-edu-excalidraw-stage text{fill:#edf3ff!important}.tutor-edu-pdf-export .tutor-edu-board-formula{color:#edf3ff!important}.tutor-edu-pdf-export .tutor-edu-board-svg{max-width:100%!important}";
   wrapper.append(style,header,questionHeading,questionNode,answerHeading,clone);
   stage.appendChild(wrapper);document.body.appendChild(stage);
   try{
