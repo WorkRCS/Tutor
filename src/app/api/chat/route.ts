@@ -255,14 +255,79 @@ export async function POST(request: Request) {
             const modelCandidates = await getAIEngineCandidates(workspace==="edu"?"low":thinkingEnabled);
             const agentTools:StructuredTool[]=webSearchEnabled?[searchTool]:[];
             if(workspace==="edu")agentTools.push(boardTool);
+            let narrationBuffer="";
+            let narrationQueue:Promise<void>=Promise.resolve();
+            let narrationIndex=0;
+            let narrationEpoch=0;
+            let narrationStatusSent=false;
+            const cleanNarration=(value:string)=>value
+              .replace(/\[([^\]]+)\]\([^)]*\)/g,"$1")
+              .replace(/^\s{0,3}#{1,6}\s+/gm,"")
+              .replace(/^\s*[-*+]\s+/gm,"")
+              .replace(/\*\*|__|\*|_/g,"")
+              .replace(/\$\$([\s\S]*?)\$\$/g," $1 ")
+              .replace(/\$([^$]+)\$/g," $1 ")
+              .replaceAll(String.fromCharCode(96),"")
+              .replace(/\s+/g," ").trim();
+            const queueNarrationSegment=(raw:string)=>{
+              const cleaned=cleanNarration(raw);
+              if(!cleaned||narrationIndex>=24)return;
+              const epoch=narrationEpoch,index=narrationIndex++;
+              narrationQueue=narrationQueue.then(async()=>{
+                if(request.signal.aborted||epoch!==narrationEpoch)return;
+                if(!narrationStatusSent){
+                  narrationStatusSent=true;
+                  emitStatus("narrating","Teacher is explaining","Speaking while the lesson and blackboard continue");
+                }
+                try{
+                  const audio=await synthesizeEduSpeech(cleaned,usageOwnerId);
+                  if(!request.signal.aborted&&epoch===narrationEpoch)send({type:"audio",index,text:cleaned,...audio});
+                }catch(error){
+                  if(!request.signal.aborted&&epoch===narrationEpoch){
+                    logTutorError(diagnosticId,"Tutor Edu teacher narration",error);
+                    send({type:"voice-warning",message:"The lesson is available in text and on the blackboard, but teacher voice could not be generated."});
+                  }
+                }
+              });
+            };
+            const feedNarration=(chunk:string,flush=false)=>{
+              if(workspace!=="edu")return;
+              narrationBuffer+=chunk;
+              const boundary=/[.!?।](?:["'”’)]*)\s+/g;
+              let match:RegExpExecArray|null,last=0;
+              while((match=boundary.exec(narrationBuffer))!==null){
+                const end=boundary.lastIndex;
+                queueNarrationSegment(narrationBuffer.slice(last,end));
+                last=end;
+              }
+              if(last)narrationBuffer=narrationBuffer.slice(last);
+              while(narrationBuffer.length>480){
+                const cut=narrationBuffer.lastIndexOf(" ",420);
+                if(cut<180)break;
+                queueNarrationSegment(narrationBuffer.slice(0,cut));
+                narrationBuffer=narrationBuffer.slice(cut+1);
+              }
+              if(flush&&narrationBuffer.trim()){
+                queueNarrationSegment(narrationBuffer);
+                narrationBuffer="";
+              }
+            };
             const agent = createTutorAgent(modelCandidates, agentTools, (token) => {
               if (!writingStatusSent) {
                 writingStatusSent = true;
                 send({ type: "status", status: "writing", label: "Writing response" });
               }
               send({ type: "token", token });
+              feedNarration(token);
             }, (label,kind="switching",detail) => emitStatus(kind,label,detail),
-            () => send({type:"reset"}),undefined,async usage=>{
+            () => {
+              narrationEpoch++;
+              narrationBuffer="";
+              narrationIndex=0;
+              narrationStatusSent=false;
+              narrationQueue=Promise.resolve();
+              send({type:"reset"});
+            },undefined,async usage=>{
               await recordModelUsageEvent({ownerId:usageOwnerId,source:workspace,provider:usage.provider,model:usage.model,usage});
             });
             const invokeTeacher=async():Promise<EduCachedAnswer>=>{
@@ -298,7 +363,11 @@ export async function POST(request: Request) {
                 sources=cachedAnswer.sources;
                 boardActions.push(...cachedAnswer.boardActions);
                 send({type:"status",status:"cache",label:"Reusing a recent lesson",detail:"The same explanation is available in your private lesson cache"});
-                for(let offset=0;offset<answer.length;offset+=72)send({type:"token",token:answer.slice(offset,offset+72)});
+                for(let offset=0;offset<answer.length;offset+=72){
+                  const chunk=answer.slice(offset,offset+72);
+                  send({type:"token",token:chunk});
+                  feedNarration(chunk);
+                }
                 for(const action of boardActions)send({type:"board",action,caption:"Restoring the lesson board"});
                 if(sources.length)send({type:"sources",sources});
               }else{
@@ -327,40 +396,9 @@ export async function POST(request: Request) {
             }
           }
           if(workspace==="edu"){
-            const tripleMarker=String.fromCharCode(96).repeat(3);
-            const spoken=answer.split(tripleMarker).map((part,index)=>index%2===0?part:" ").join(" ")
-              .replace(/\[([^\]]+)\]\([^)]*\)/g,"$1")
-              .replace(/^\s{0,3}#{1,6}\s+/gm,"")
-              .replace(/^\s*[-*+]\s+/gm,"")
-              .replace(/\*\*|__|\*|_/g,"")
-              .replace(/\$\$([\s\S]*?)\$\$/g," $1 ")
-              .replace(/\$([^$]+)\$/g," $1 ")
-              .replaceAll(String.fromCharCode(96),"")
-              .replace(/\s+/g," ").trim();
-            const sentences=spoken.match(/[^.!?।]+[.!?।]?/g)?.map(part=>part.trim()).filter(Boolean)??[];
-            const segments:string[]=[];
-            let current="";
-            for(const sentence of sentences){
-              if(current&&current.length+sentence.length+1>420){segments.push(current);current="";}
-              if(sentence.length>420){
-                for(let offset=0;offset<sentence.length;offset+=400)segments.push(sentence.slice(offset,offset+400));
-              }else current=[current,sentence].filter(Boolean).join(" ");
-            }
-            if(current)segments.push(current);
-            if(segments.length){
-              emitStatus("narrating","Preparing teacher voice","Generating the spoken explanation");
-              for(let index=0;index<segments.length;index++){
-                request.signal.throwIfAborted();
-                try{
-                  const audio=await synthesizeEduSpeech(segments[index],usageOwnerId);
-                  send({type:"audio",index,total:segments.length,text:segments[index],...audio});
-                }catch(error){
-                  logTutorError(diagnosticId,"Tutor Edu teacher narration",error);
-                  send({type:"voice-warning",message:"The written lesson and blackboard are ready, but the teacher voice could not be generated. Use Play voice to try again."});
-                  break;
-                }
-              }
-            }
+            if(!narrationIndex&&answer)feedNarration(answer);
+            feedNarration("",true);
+            await narrationQueue;
           }
           send({ type: "done", conversationId, messageId: assistantMessage.id });
         } catch (error) {
