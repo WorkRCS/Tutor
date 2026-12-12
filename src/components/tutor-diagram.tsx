@@ -94,7 +94,7 @@ export default function TutorDiagram({source,defer=false}:Props){
 
   const current=rendered.source===source?rendered:null;
   return <figure
-    className="tutor-diagram my-4 min-w-0 overflow-x-auto rounded-2xl border border-white/10 bg-[#111720] p-3 sm:p-4"
+    className="tutor-diagram my-4 min-w-0 overflow-x-auto rounded-2xl p-3 sm:p-4"
     data-export-ready={current&&!defer?"true":"false"}
     data-export-error={current?.failed?"true":undefined}
   >
