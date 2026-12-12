@@ -246,15 +246,6 @@ export async function POST(request: Request) {
           emitStatus("preparing","Preparing the response","Starting the selected reasoning mode");
           const identityAnswer = workspace==="chat"&&files.length === 0 ? getTutorIdentityAnswer(message) : null;
           let answer: string;
-          if (identityAnswer) {
-            emitStatus("writing","Answering as Tutor","Using Tutor's canonical identity");
-            send({ type: "token", token: identityAnswer });
-            answer = identityAnswer;
-          } else {
-            let writingStatusSent = false;
-            const modelCandidates = await getAIEngineCandidates(workspace==="edu"?"low":thinkingEnabled);
-            const agentTools:StructuredTool[]=webSearchEnabled?[searchTool]:[];
-            if(workspace==="edu")agentTools.push(boardTool);
             let narrationBuffer="";
             let narrationQueue:Promise<void>=Promise.resolve();
             let narrationIndex=0;
@@ -312,6 +303,15 @@ export async function POST(request: Request) {
                 narrationBuffer="";
               }
             };
+          if (identityAnswer) {
+            emitStatus("writing","Answering as Tutor","Using Tutor's canonical identity");
+            send({ type: "token", token: identityAnswer });
+            answer = identityAnswer;
+          } else {
+            let writingStatusSent = false;
+            const modelCandidates = await getAIEngineCandidates(workspace==="edu"?"low":thinkingEnabled);
+            const agentTools:StructuredTool[]=webSearchEnabled?[searchTool]:[];
+            if(workspace==="edu")agentTools.push(boardTool);
             const agent = createTutorAgent(modelCandidates, agentTools, (token) => {
               if (!writingStatusSent) {
                 writingStatusSent = true;
