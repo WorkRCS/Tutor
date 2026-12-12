@@ -5,7 +5,7 @@ import {FileDown,LoaderCircle} from "lucide-react";
 import {renderToString} from "katex";
 import type {EduBoardAction,EduBoardElement,EduBoardStep} from "@/lib/types";
 
-export type TutorEduExcalidrawBoardProps={
+export type TutorEduNotebookBoardProps={
  steps?:EduBoardStep[];
  actions:EduBoardAction[];
  drawing?:boolean;
@@ -13,8 +13,6 @@ export type TutorEduExcalidrawBoardProps={
  completedStepIds?:string[];
  downloading?:boolean;
  onDownload?:()=>void;
- onExportError?:(message:string)=>void;
- onRenderError?:(message:string)=>void;
  title?:string;
 };
 
@@ -80,7 +78,7 @@ function legacyElements(actions:EduBoardAction[]):EduBoardElement[]{
  });
 }
 function elementsFor(step:EduBoardStep):EduBoardElement[]{return step.elements?.length?step.elements:legacyElements(step.actions??[]);}
-function visualBounds(item:ShapeItem|TableItem|ChartItem,index:number):Box{
+function visualBounds(item:ShapeItem|TableItem|ChartItem):Box{
  const width=Math.min(PAGE_WIDTH-100,Math.max(60,Number(item.width)||220)*.9);
  const x=Math.min(mapX(item.x),PAGE_WIDTH-width-44);
  const height=Math.min(760,Math.max(40,Number(item.height)||160)*.88);
@@ -92,7 +90,7 @@ function layoutPage(step:EduBoardStep):PageLayout{
  const visuals=elements.map((item,index)=>({item,index}))
   .filter((entry):entry is {item:ShapeItem|TableItem|ChartItem;index:number}=>
     entry.item.type==="rectangle"||entry.item.type==="ellipse"||entry.item.type==="diamond"||entry.item.type==="table"||entry.item.type==="chart")
-  .map(({item,index})=>({item,index,...visualBounds(item,index)}));
+  .map(({item,index})=>({item,index,...visualBounds(item)}));
  const occupied:Box[]=visuals.map(({x,y,width,height})=>({x,y,width,height}));
  const textEntries=elements.map((item,index)=>({item,index}))
   .filter((entry):entry is {item:TextItem;index:number}=>entry.item.type==="text"||entry.item.type==="formula")
@@ -240,10 +238,10 @@ function BoardElementLayer({step,layout,animate}:{step:EduBoardStep;layout:PageL
  </div>;
 }
 
-export default function TutorEduExcalidrawBoard({
+export default function TutorEduNotebookBoard({
  steps=[],actions,drawing=false,activeStepId=null,completedStepIds=[],downloading=false,
- onDownload,onExportError,onRenderError,title="Lesson notebook"
-}:TutorEduExcalidrawBoardProps){
+ onDownload,title="Lesson notebook"
+}:TutorEduNotebookBoardProps){
  const visibleSteps=useMemo(()=>steps.length?steps:(actions.length?[{id:"legacy",caption:"Saved lesson",narration:"",actions}]:[]),[steps,actions]);
  const isLive=!!drawing||!!activeStepId;
  const activeIndex=visibleSteps.findIndex(step=>step.id===activeStepId);
