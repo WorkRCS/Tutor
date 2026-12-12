@@ -11,6 +11,6 @@ const TutorEduNotebookBoard=dynamic(
  }
 );
 
-export default function TutorEduBoard(props:TutorEduExcalidrawBoardProps){
- return <TutorEduExcalidrawBoard {...props}/>;
+export default function TutorEduBoard(props:TutorEduNotebookBoardProps){
+ return <TutorEduNotebookBoard {...props}/>;
 }
