@@ -5387,3 +5387,174 @@ html[data-theme="light"] .tutor-thinking-trigger.is-active{
  .tutor-edu-excalidraw-board .tutor-edu-board-status{max-width:82px}
  .tutor-edu-excalidraw-board .tutor-edu-board-actions button{width:29px;height:29px}
 }
+
+
+
+/* Tutor / Tutor Edu visual consistency pass. */
+.tutor-app:not(.code-workspace){
+  background:var(--ui-bg)!important;
+}
+.tutor-app:not(.tutor-edu-app) .tutor-composer-dock{
+  padding-top:10px;
+  background:transparent!important;
+  border-top:0!important;
+  box-shadow:none!important;
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+}
+.tutor-app:not(.tutor-edu-app) .tutor-composer{
+  background:var(--ui-bg)!important;
+  border:1px solid color-mix(in srgb,var(--ui-border-strong) 68%,transparent)!important;
+  border-radius:24px!important;
+  box-shadow:0 12px 34px rgba(0,0,0,.075),inset 0 1px 0 rgba(255,255,255,.025)!important;
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+  transition:border-color .18s ease,box-shadow .18s ease;
+}
+.tutor-app:not(.tutor-edu-app) .tutor-composer:focus-within{
+  border-color:var(--ui-focus)!important;
+  box-shadow:var(--ui-ring),0 12px 34px rgba(0,0,0,.08)!important;
+}
+html[data-theme="light"] .tutor-app:not(.tutor-edu-app) .tutor-composer{
+  background:var(--ui-bg)!important;
+  box-shadow:0 10px 28px rgba(34,55,88,.045)!important;
+}
+.tutor-app:not(.tutor-edu-app) .tutor-input{
+  color:var(--ui-text)!important;
+  caret-color:var(--ui-accent);
+}
+.tutor-app:not(.tutor-edu-app) .tutor-composer .tutor-input::placeholder{
+  color:var(--ui-subtle)!important;
+}
+.tutor-edu-app .tutor-edu-composer-dock{
+  padding-top:10px;
+  border-top:0!important;
+  background:transparent!important;
+  box-shadow:none!important;
+}
+.tutor-edu-app .tutor-edu-composer{
+  background:var(--edu-bg)!important;
+  border-color:color-mix(in srgb,var(--edu-border) 78%,transparent)!important;
+  box-shadow:0 10px 28px rgba(0,0,0,.065),inset 0 1px 0 rgba(255,255,255,.025)!important;
+}
+.tutor-edu-app .tutor-edu-composer:focus-within{
+  border-color:var(--ui-focus)!important;
+  box-shadow:var(--ui-ring),0 10px 28px rgba(0,0,0,.07)!important;
+}
+html[data-theme="light"] .tutor-edu-app .tutor-edu-composer{
+  background:var(--edu-bg)!important;
+  box-shadow:0 10px 28px rgba(34,55,88,.045)!important;
+}
+.tutor-edu-progress{
+  display:flex;align-items:center;gap:9px;
+  width:min(calc(100% - 28px),900px);margin:0 auto 8px;
+  color:var(--edu-muted);font-size:11px;line-height:1.4;
+}
+.tutor-edu-progress svg{flex:none;color:var(--edu-accent)}
+.tutor-edu-app .tutor-edu-markdown{font-size:14px;line-height:1.78}
+.tutor-edu-app .tutor-edu-markdown p{margin-block:0 10px}
+.tutor-edu-app .tutor-edu-markdown h1,
+.tutor-edu-app .tutor-edu-markdown h2,
+.tutor-edu-app .tutor-edu-markdown h3{margin-block:18px 8px}
+.tutor-edu-app .tutor-edu-markdown ul,
+.tutor-edu-app .tutor-edu-markdown ol{margin-block:8px 13px}
+.tutor-edu-app .tutor-edu-sources{margin-top:12px}
+.tutor-app:not(.tutor-edu-app) .tutor-message-stack{gap:1.7rem}
+.tutor-app:not(.tutor-edu-app) .tutor-chat-content{padding-bottom:28px}
+.tutor-app:not(.tutor-edu-app) .tutor-suggestion{
+  border-color:var(--ui-border);
+  background:var(--ui-panel-soft);
+  box-shadow:0 7px 24px rgba(0,0,0,.025);
+}
+.tutor-app:not(.tutor-edu-app) .tutor-suggestion:hover{
+  border-color:var(--ui-border-strong);
+  background:var(--ui-panel-hover);
+}
+.tutor-chart,.tutor-diagram{
+  border:1px solid var(--ui-border)!important;
+  background:var(--ui-panel)!important;
+  box-shadow:0 10px 28px rgba(0,0,0,.04),inset 0 1px 0 rgba(255,255,255,.025);
+}
+.tutor-canvas-metric,.tutor-canvas-card{
+  border-color:var(--ui-border)!important;
+  background:var(--ui-panel)!important;
+}
+.tutor-edu-app .tutor-edu-excalidraw-stage{
+  height:clamp(500px,72svh,820px);
+  min-height:500px;
+  background:#edf1f6!important;
+}
+.tutor-edu-app .tutor-edu-excalidraw-stage>.excalidraw{
+  background:#edf1f6!important;
+}
+.tutor-edu-app .tutor-edu-excalidraw-stage .excalidraw{
+  --color-primary:#486f9f;
+  --color-primary-darker:#365d8a;
+  --color-primary-darkest:#2b4d76;
+  --color-surface-high:#ffffff;
+  --color-surface-low:#f4f6fa;
+}
+.tutor-edu-app .tutor-edu-excalidraw-stage .App-menu_top,
+.tutor-edu-app .tutor-edu-excalidraw-stage .layer-ui__wrapper__top-right,
+.tutor-edu-app .tutor-edu-excalidraw-stage .App-toolbar,
+.tutor-edu-app .tutor-edu-excalidraw-stage .mobile-misc-tools-container,
+.tutor-edu-app .tutor-edu-excalidraw-stage .footer-center{
+  display:none!important;
+}
+.tutor-edu-app .tutor-edu-excalidraw-stage .excalidraw .Island{
+  box-shadow:none!important;
+}
+.tutor-edu-app .tutor-edu-board{
+  border-color:#dce3ed!important;
+  background:#fff!important;
+  box-shadow:0 15px 40px rgba(25,42,67,.08),inset 0 1px 0 rgba(255,255,255,.95)!important;
+}
+.tutor-edu-app .tutor-edu-excalidraw-topbar,
+.tutor-edu-app .tutor-edu-board-foot{
+  background:#fff!important;
+  color:#52647d!important;
+  border-color:#e5eaf1!important;
+}
+.tutor-edu-app .tutor-edu-board-heading{color:#2a3d5a!important}
+.tutor-edu-app .tutor-edu-board-status{
+  border-color:#e0e6ee!important;
+  background:#f6f8fb!important;
+  color:#66758a!important;
+}
+.tutor-edu-app .tutor-edu-board-status.is-writing{
+  border-color:#b8cbe3!important;
+  background:#edf4fc!important;
+  color:#385b86!important;
+}
+.tutor-edu-app .tutor-edu-board-actions button{
+  border-color:#dce4ee!important;
+  background:#f7f9fc!important;
+  color:#526987!important;
+}
+.tutor-edu-app .tutor-edu-excalidraw-pen{color:#385a87!important;filter:drop-shadow(0 1px 2px rgba(30,48,75,.2))}
+.tutor-edu-app .tutor-edu-board-foot span:last-child{color:#7b899b!important}
+.tutor-live-dialog{
+  border-color:var(--ui-border-strong)!important;
+  box-shadow:0 28px 100px rgba(0,0,0,.38)!important;
+}
+.tutor-live-dialog .live-header,
+.tutor-live-dialog .live-footer{
+  border-color:var(--ui-border)!important;
+}
+.tutor-live-dialog .live-stage{
+  border-color:var(--ui-border)!important;
+  background:var(--ui-panel-soft)!important;
+}
+@media(max-width:700px){
+  .tutor-app:not(.tutor-edu-app) .tutor-composer-dock{padding:7px 9px calc(8px + env(safe-area-inset-bottom))}
+  .tutor-app:not(.tutor-edu-app) .tutor-composer{border-radius:21px!important}
+  .tutor-edu-app .tutor-edu-composer-dock{padding:7px 9px max(10px,env(safe-area-inset-bottom))}
+  .tutor-edu-app .tutor-edu-composer{border-radius:21px}
+  .tutor-edu-app .tutor-edu-excalidraw-stage{height:clamp(460px,68svh,720px);min-height:460px}
+  .tutor-edu-app .tutor-edu-board{border-radius:18px}
+}
+@media(max-width:410px){
+  .tutor-app:not(.tutor-edu-app) .tutor-composer{padding:7px!important}
+  .tutor-edu-app .tutor-edu-excalidraw-stage{height:clamp(430px,65svh,620px);min-height:430px}
+  .tutor-edu-progress{width:calc(100% - 20px)}
+}
