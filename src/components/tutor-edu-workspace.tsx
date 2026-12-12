@@ -139,6 +139,17 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
  useEffect(()=>{
   const element=scrollRef.current;if(element)element.scrollTo({top:element.scrollHeight,behavior:"smooth"});
  },[messages.length]);
+ useEffect(()=>{
+  if(!activeBoardStepId)return;
+  const frame=window.requestAnimationFrame(()=>{
+   const container=scrollRef.current;
+   const page=document.getElementById("edu-board-step-"+activeBoardStepId);
+   if(!container||!page)return;
+   const top=page.getBoundingClientRect().top-container.getBoundingClientRect().top+container.scrollTop-16;
+   container.scrollTo({top,behavior:"smooth"});
+  });
+  return()=>window.cancelAnimationFrame(frame);
+ },[activeBoardStepId]);
 
  const stopAudio=useCallback(()=>{
   audioQueueRef.current=[];audioBusyRef.current=false;
@@ -342,7 +353,7 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
   <section className="tutor-edu-main relative flex min-w-0 flex-1 flex-col">
    <button type="button" onClick={()=>setSidebarOpen(true)} className="tutor-edu-sidebar-trigger lg:hidden" aria-label="Open lesson history" title="Open lesson history"><Menu size={18}/></button>
    <div className="tutor-edu-scroll min-h-0 flex-1 overflow-y-auto" ref={scrollRef}>
-    <div className="tutor-edu-content mx-auto w-full max-w-5xl px-3 pb-12 pt-16 sm:px-6 lg:pt-8">
+    <div className="tutor-edu-content mx-auto w-full max-w-none px-3 pb-12 pt-16 sm:px-6 lg:px-8 lg:pt-8 xl:px-10">
      {!messages.length?<section className="tutor-edu-welcome mx-auto max-w-3xl">
        <div className="tutor-edu-welcome-icon"><GraduationCap size={28}/></div>
        <h1>What would you like to learn today?</h1>
@@ -362,8 +373,8 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
          {item.role==="user"
           ?<div className="tutor-edu-question-bubble"><p>{item.content||"Please explain the attached file."}</p>{attachments.length>0&&<div className="tutor-edu-attachment-list">{attachments.map((attachment,attachmentIndex)=><span key={attachment.name+attachmentIndex}><FilePlus2 size={13}/>{attachment.name}</span>)}</div>}</div>
           :<div className="tutor-edu-answer-wrap">
-            <div className="tutor-edu-answer-head"><span className="tutor-edu-avatar"><GraduationCap size={16}/></span><span>Teacher</span>{item.pending&&<span className="tutor-edu-thinking"><LoaderCircle size={12}/> Teaching</span>}</div>
             <div className="tutor-edu-answer-body" id={"edu-answer-"+item.id} ref={element=>{currentQuestionRefs.current[item.id]=element;}}>
+             {!item.pending&&item.content?<div className="tutor-edu-markdown"><TutorMarkdown content={item.content}/></div>:item.pending&&!item.edu?.boardSteps?.length?<div className="tutor-edu-writing"><LoaderCircle size={15} className="animate-spin"/> Preparing the first board step…</div>:null}
              {(item.edu?.boardSteps?.length||item.edu?.boardActions?.length||item.pending)&&<TutorEduBoard steps={item.edu?.boardSteps??[]} actions={item.edu?.boardActions??[]} activeStepId={activeBoardStepId} completedStepIds={completedBoardStepIds} drawing={!!item.pending&&busy||speaking||paused||needsPlayGesture||audioQueueRef.current.length>0} downloading={exportingId===item.id} onDownload={()=>void (async()=>{
               const element=currentQuestionRefs.current[item.id]?.querySelector<HTMLElement>(".tutor-edu-board");if(!element)return;
               setExportingId(item.id);setNotice("");
@@ -371,7 +382,6 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
               catch(error){setNotice(error instanceof Error?error.message:"Canvas PDF could not be generated.");}
               finally{setExportingId("");}
              })()} title="Lesson canvas"/>}
-             {!item.pending&&item.content?<div className="tutor-edu-markdown"><TutorMarkdown content={item.content}/></div>:item.pending&&!item.edu?.boardSteps?.length?<div className="tutor-edu-writing"><LoaderCircle size={15} className="animate-spin"/> Preparing the first board step…</div>:null}
              {!!item.sources?.length&&<div className="tutor-edu-sources"><b>References</b>{item.sources.map(source=><a key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.title||source.domain}</a>)}</div>}
             </div>
             {!item.pending&&<div className="tutor-edu-message-actions"><button type="button" onClick={()=>void replayVoice(item.content)}><Volume2 size={14}/> Replay explanation</button></div>}
