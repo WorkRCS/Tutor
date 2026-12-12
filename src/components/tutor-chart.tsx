@@ -31,7 +31,7 @@ export default function TutorChart({spec}:{spec:ChartSpec}){
     return <figure className="tutor-chart my-5 min-w-0 overflow-hidden rounded-2xl p-3.5 sm:p-5">
       {spec.title&&<figcaption className="mb-3 text-sm font-semibold text-neutral-100">{spec.title}</figcaption>}
       {spec.description&&<p className="mb-3 text-xs text-neutral-400">{spec.description}</p>}
-      <svg viewBox={`0 0 760 ${height}`} className="w-full min-w-[420px]" role="img" aria-label={spec.title||"Process diagram"}>
+      <svg viewBox={`0 0 760 ${height}`} className="w-full min-w-[340px]" role="img" aria-label={spec.title||"Process diagram"}>
         {edges.map((edge,index)=>{const from=positions.get(edge.from),to=positions.get(edge.to);if(!from||!to)return null;const startY=from.y+52,endY=to.y;return <g key={edge.from+"-"+edge.to+"-"+index}><path d={`M ${from.x} ${startY} L ${to.x} ${endY-7}`} stroke="var(--chart-flow-line)" strokeWidth="2" fill="none"/><path d={`M ${to.x-5} ${endY-14} L ${to.x} ${endY-6} L ${to.x+5} ${endY-14}`} stroke="var(--chart-flow-line)" strokeWidth="2" fill="none"/>{edge.label&&<text x={from.x+15} y={(startY+endY)/2} fill="var(--chart-muted)" fontSize="10">{edge.label}</text>}</g>;})}
         {nodes.map((node,index)=>{const point=positions.get(node.id)!;return <g key={node.id}><rect x="175" y={point.y} width="410" height="52" rx="13" fill="var(--chart-node)" stroke="var(--chart-node-border)" strokeOpacity=".5"/><circle cx="198" cy={point.y+26} r="12" fill="var(--chart-index-bg)" fillOpacity=".2"/><text x="198" y={point.y+30} textAnchor="middle" fill="var(--chart-index-text)" fontSize="11">{index+1}</text><text x="380" y={point.y+31} textAnchor="middle" fill="var(--chart-label)" fontSize="13">{node.label.length>48?node.label.slice(0,45)+"…":node.label}</text></g>;})}
       </svg>
@@ -66,7 +66,7 @@ export default function TutorChart({spec}:{spec:ChartSpec}){
         {data.labels.map((label,index)=><div key={label+index} className="flex items-center gap-2 text-xs"><span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{background:palette[index%palette.length]}}/><span className="min-w-0 flex-1 truncate text-neutral-300">{label}</span><span className="tabular-nums text-neutral-100">{data.series[0].values[index]?.toLocaleString()}</span></div>)}
       </div>
     </div>:<div className="w-full overflow-x-auto">
-      <svg viewBox="0 0 760 360" className="min-w-[560px] w-full" role="img" aria-label={spec.title||chartType+" chart"}>
+      <svg viewBox="0 0 760 360" className="min-w-[380px] w-full" role="img" aria-label={spec.title||chartType+" chart"}>
         {[0,1,2,3,4].map(i=>{
           const value=yMin+(yMax-yMin)*i/4;
           return <g key={i}><line x1="74" y1={306-i*61.5} x2="714" y2={306-i*61.5} stroke="var(--chart-grid)" strokeDasharray="4 5"/><text x="62" y={310-i*61.5} fill="var(--chart-axis)" fontSize="10" textAnchor="end">{value.toLocaleString(undefined,{maximumFractionDigits:1})}</text></g>;
