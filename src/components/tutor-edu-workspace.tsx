@@ -167,7 +167,7 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
   player.onplay=()=>{audioBusyRef.current=true;setSpeaking(true);setNeedsPlayGesture(false);if(item.stepId)setActiveBoardStepId(item.stepId);};
   player.onended=()=>{
    if(finished)return;
-   finished=true;audioBusyRef.current=false;currentAudioRef.current=null;setSpeaking(false);setPaused(false);
+   finished=true;audioBusyRef.current=false;currentAudioRef.current=null;setSpeaking(false);
    if(item.stepId){setCompletedBoardStepIds(current=>current.includes(item.stepId!)?current:[...current,item.stepId!]);setActiveBoardStepId(null);}
    playNextAudio();
   };
@@ -364,7 +364,7 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
           :<div className="tutor-edu-answer-wrap">
             <div className="tutor-edu-answer-body" id={"edu-answer-"+item.id} ref={element=>{currentQuestionRefs.current[item.id]=element;}}>
              {!item.pending&&item.content?<div className="tutor-edu-markdown"><TutorMarkdown content={item.content} sources={item.sources}/></div>:item.pending&&!item.edu?.boardSteps?.length?<div className="tutor-edu-writing"><LoaderCircle size={15} className="animate-spin"/> Preparing your lesson and teaching canvas…</div>:null}
-             {(item.edu?.boardSteps?.length||item.edu?.boardActions?.length||item.pending)&&<TutorEduBoard steps={item.edu?.boardSteps??[]} actions={item.edu?.boardActions??[]} activeStepId={activeBoardStepId} completedStepIds={completedBoardStepIds} drawing={!!item.pending&&busy||speaking||needsPlayGesture||audioQueueRef.current.length>0} downloading={exportingId===item.id} onExportError={message=>setNotice(message)} onRenderError={message=>setNotice(message)} onDownload={()=>void (async()=>{
+             {(item.edu?.boardSteps?.length||item.edu?.boardActions?.length||item.pending)&&<TutorEduBoard steps={item.edu?.boardSteps??[]} actions={item.edu?.boardActions??[]} activeStepId={activeBoardStepId} completedStepIds={completedBoardStepIds} drawing={!!item.pending&&busy||speaking||needsPlayGesture||audioQueueRef.current.length>0} downloading={exportingId===item.id} onDownload={()=>void (async()=>{
               const element=currentQuestionRefs.current[item.id];if(!element)return;
               setExportingId(item.id);setNotice("");
               try{await downloadEduLessonPdf({question:previousQuestion||"Please explain the uploaded material.",answerElement:element,title:history.find(entry=>entry.id===lessonId)?.title||"Tutor Edu Lesson"});setNotice("Full lesson PDF downloaded.");}
