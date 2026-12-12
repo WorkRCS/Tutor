@@ -99,7 +99,7 @@ function layoutPage(step:EduBoardStep):PageLayout{
  let bottom=BASE_PAGE_HEIGHT;
  for(const {item,index} of textEntries){
   const x=Math.min(mapX(item.x),850),fontSize=Math.max(15,Math.min(34,item.fontSize??(item.type==="formula"?27:22)));
-  const width=Math.max(145,Math.min(910-x,930-x));
+  const width=Math.max(145,Math.min(930-x,930));
   const maxChars=Math.max(12,Math.floor(width/(fontSize*.54)));
   const value=item.type==="formula"?item.latex:item.text;
   const lines=item.type==="formula"?[value]:wrapText(value,maxChars);
@@ -107,7 +107,7 @@ function layoutPage(step:EduBoardStep):PageLayout{
   const height=Math.max(lineHeight*1.25,lines.length*lineHeight+6);
   let y=mapY(item.y);
   let candidate:Box={x,y,width,height};
-  for(let attempt=0;attempt<12;attempt++){
+  for(let attempt=0;attempt<occupied.length+1;attempt++){
    const collision=occupied.find(box=>intersects(candidate,box,12));
    if(!collision)break;
    y=collision.y+collision.height+18;
@@ -117,7 +117,7 @@ function layoutPage(step:EduBoardStep):PageLayout{
   texts.push(placed);occupied.push(candidate);bottom=Math.max(bottom,y+height+36);
  }
  for(const visual of visuals)bottom=Math.max(bottom,visual.y+visual.height+55);
- return {texts,visuals,height:Math.min(1660,Math.max(BASE_PAGE_HEIGHT,bottom))};
+ return {texts,visuals,height:Math.min(2200,Math.max(BASE_PAGE_HEIGHT,bottom))};
 }
 
 function renderMath(latex:string,displayMode=false){
@@ -146,7 +146,7 @@ function NotebookText({entry,animate,order}:{entry:PlacedTextWithPage;animate:bo
   top:(entry.y/entry.pageHeight*100)+"%",
   width:(entry.width/PAGE_WIDTH*100)+"%",
   color:entry.color,
-  fontSize:entry.fontSize+"px",
+  fontSize:"clamp(8px,"+(entry.fontSize/PAGE_WIDTH*100)+"cqw,24px)",
   lineHeight:1.48,
   animationDelay:animate?(order*.12)+"s":"0s"
  };
