@@ -87,15 +87,24 @@ export async function downloadEduLessonPdf({question,answerElement,title="Tutor 
     if(!node.closest(".tutor-edu-board"))node.style.setProperty("color","#17243a","important");
   });
   clone.querySelectorAll<HTMLElement>(".tutor-edu-board,.tutor-edu-excalidraw-stage,.tutor-edu-excalidraw-stage .excalidraw").forEach(node=>{
-    node.style.setProperty("background","#111b2b","important");
-    node.style.setProperty("border-color","#40516b","important");
+    node.style.setProperty("background","#f1f4f8","important");
+    node.style.setProperty("border-color","#d7e0e9","important");
   });
   clone.querySelectorAll<HTMLElement>(".tutor-edu-board-topbar,.tutor-edu-board-foot,.tutor-edu-excalidraw-topbar").forEach(node=>{
-    node.style.setProperty("background","#172238","important");
-    node.style.setProperty("color","#e1e9f6","important");
+    node.style.setProperty("background","#ffffff","important");
+    node.style.setProperty("color","#24364c","important");
   });
+  const canvasStage=clone.querySelector<HTMLElement>(".tutor-edu-excalidraw-stage");
+  if(canvasStage&&canvasDataUrl){
+    const image=document.createElement("img");
+    image.src=canvasDataUrl;
+    image.alt="AI-generated lesson notebook";
+    image.style.cssText="display:block;width:100%;height:auto;object-fit:contain;background:#fffefb;";
+    canvasStage.replaceChildren(image);
+    canvasStage.style.cssText+=";height:auto;min-height:0;overflow:visible;background:#f1f4f8;";
+  }
   const style=document.createElement("style");
-  style.textContent=".tutor-edu-pdf-export *{box-sizing:border-box}.tutor-edu-pdf-export p,.tutor-edu-pdf-export li{color:#17243a!important}.tutor-edu-pdf-export pre{white-space:pre-wrap!important;word-break:break-word!important;background:#f2f5f9!important;color:#17243a!important}.tutor-edu-pdf-export table{border-collapse:collapse!important;width:100%!important}.tutor-edu-pdf-export th,.tutor-edu-pdf-export td{border:1px solid #d7e0ea!important;padding:7px!important;color:#17243a!important}.tutor-edu-pdf-export .tutor-edu-excalidraw-stage{background:#111b2b!important}.tutor-edu-pdf-export .tutor-edu-excalidraw-stage text{fill:#edf3ff!important}.tutor-edu-pdf-export .tutor-edu-board-formula{color:#edf3ff!important}.tutor-edu-pdf-export .tutor-edu-board-svg{max-width:100%!important}";
+  style.textContent=".tutor-edu-pdf-export *{box-sizing:border-box}.tutor-edu-pdf-export p,.tutor-edu-pdf-export li{color:#17243a!important}.tutor-edu-pdf-export pre{white-space:pre-wrap!important;word-break:break-word!important;background:#f2f5f9!important;color:#17243a!important}.tutor-edu-pdf-export table{border-collapse:collapse!important;width:100%!important}.tutor-edu-pdf-export th,.tutor-edu-pdf-export td{border:1px solid #d7e0ea!important;padding:7px!important;color:#17243a!important}.tutor-edu-pdf-export .tutor-edu-excalidraw-stage{background:#f1f4f8!important;height:auto!important;min-height:0!important}.tutor-edu-pdf-export .tutor-edu-excalidraw-stage img{display:block;width:100%;height:auto;object-fit:contain}.tutor-edu-pdf-export .tutor-edu-board{break-inside:avoid;border:1px solid #d6dfeb!important;border-radius:12px!important}.tutor-edu-pdf-export .tutor-edu-board-topbar,.tutor-edu-pdf-export .tutor-edu-board-foot{break-inside:avoid}";
   wrapper.append(style,header);
   if(!canvasOnly)wrapper.append(questionHeading,questionNode);
   wrapper.append(answerHeading,clone);
@@ -105,7 +114,7 @@ export async function downloadEduLessonPdf({question,answerElement,title="Tutor 
     const animationDuration=Number(board?.dataset.animationDuration??0);
     if(animationDuration>0)await new Promise(resolve=>window.setTimeout(resolve,Math.min(animationDuration,8500)+100));
     await Promise.all(Array.from(wrapper.querySelectorAll("img")).map(image=>(image as HTMLImageElement).decode().catch(()=>undefined)));
-    const dataUrl=canvasDataUrl??await toJpeg(wrapper,{quality:.94,pixelRatio:1.8,backgroundColor:"#fff",cacheBust:true,width:800});
+    const dataUrl=await toJpeg(wrapper,{quality:.96,pixelRatio:2,backgroundColor:"#fff",cacheBust:true,width:800});
     const image=await imageFromDataUrl(dataUrl);
     const scale=PIXEL_WIDTH/image.naturalWidth;
     const scaledHeight=Math.ceil(image.naturalHeight*scale);
