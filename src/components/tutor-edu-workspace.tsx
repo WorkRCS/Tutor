@@ -135,7 +135,7 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
  useEffect(()=>()=>{abortRef.current?.abort();recognitionRef.current?.stop();recorderRef.current?.stop();streamRef.current?.getTracks().forEach(track=>track.stop());currentAudioRef.current?.pause();},[]);
  useEffect(()=>{
   const element=textareaRef.current;if(!element)return;
-  element.style.height="auto";element.style.height=Math.min(element.scrollHeight,180)+"px";
+  element.style.height="auto";element.style.height=Math.min(element.scrollHeight,112)+"px";
  },[input]);
  useEffect(()=>{
   const element=scrollRef.current;if(element)element.scrollTo({top:element.scrollHeight,behavior:"smooth"});
