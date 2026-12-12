@@ -373,7 +373,6 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
              })()} title="Lesson notebook"/>}
              {!!item.sources?.length&&<div className="tutor-edu-sources"><b>References</b>{item.sources.map((source,sourceIndex)=><a key={source.url} href={source.url} target="_blank" rel="noreferrer" aria-label={"Reference "+(sourceIndex+1)+": "+(source.title||source.domain)}><span>{sourceIndex+1}</span>{source.title||source.domain}</a>)}</div>}
             </div>
-            {!item.pending&&}
            </div>}
         </article>;
        })}
