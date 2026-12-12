@@ -419,14 +419,15 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
      {files.length>0&&<div className="tutor-edu-file-preview">{files.map((file,index)=><span key={file.name+file.lastModified+index}><FilePlus2 size={13}/>{file.name}<small>{sizeLabel(file.size)}</small><button type="button" onClick={()=>setFiles(current=>current.filter((_,i)=>i!==index))} aria-label={"Remove "+file.name}><X size={12}/></button></span>)}</div>}
      {recording&&<div className="tutor-edu-recording"><span/>Listening — speak your question naturally</div>}
      {transcribing&&<div className="tutor-edu-transcribing"><LoaderCircle size={13} className="animate-spin"/>Converting speech to text with Whisper…</div>}
-     <textarea ref={textareaRef} value={input} onChange={event=>setInput(event.target.value)} onKeyDown={handleKeyDown} rows={1} maxLength={12000} aria-label="Ask your teacher" placeholder="Ask your teacher anything…" className="tutor-edu-input"/>
+     <textarea ref={textareaRef} value={input} onChange={event=>setInput(event.target.value)} onKeyDown={handleKeyDown} rows={1} maxLength={12000} aria-label="Ask your teacher" aria-describedby="tutor-edu-input-hint" enterKeyHint="send" autoComplete="off" autoCorrect="on" spellCheck placeholder="Ask your teacher anything…" className="tutor-edu-input"/>
      <div className="tutor-edu-composer-toolbar">
       <div className="flex min-w-0 items-center gap-1.5">
        <input ref={uploadRef} type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx,.txt,.md,.csv" className="hidden" onChange={event=>{addFiles(event.target.files);event.target.value="";}}/>
        <button type="button" className="tutor-edu-tool" onClick={()=>uploadRef.current?.click()} disabled={busy} title="Attach a question or study file" aria-label="Attach a question or study file"><Plus size={17}/></button>
        <button type="button" className={"tutor-edu-tool"+(recording?" is-recording":"")} onClick={()=>void startDictation()} disabled={busy||transcribing} aria-label={recording?"Stop voice input":"Speak your question"} title={recording?"Finish voice input":"Speak your question"}>{recording?<MicOff size={17}/>:transcribing?<LoaderCircle size={16} className="animate-spin"/>:<Mic size={17}/>}</button>
       </div>
-      <button type="button" className="tutor-edu-send" onClick={()=>busy?stopLesson():void sendLesson()} disabled={!busy&&!input.trim()&&!files.length} aria-label={busy?"Stop lesson":"Send question"}>{busy?<Square size={13} fill="currentColor"/>:<ArrowUp size={18}/>}</button>
+      <span className="tutor-edu-composer-hint" id="tutor-edu-input-hint">Enter to send · Shift + Enter for a new line</span>
+      <button type="button" className="tutor-edu-send" onClick={()=>busy?stopLesson():void sendLesson()} disabled={!busy&&!input.trim()&&!files.length} aria-label={busy?"Stop lesson":"Send question"} title={busy?"Stop lesson":"Send question"}>{busy?<Square size={13} fill="currentColor"/>:<ArrowUp size={18}/>}</button>
      </div>
     </div>
     <p className="tutor-edu-composer-disclaimer">Tutor Edu can make mistakes. Check important academic work.</p>
