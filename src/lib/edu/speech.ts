@@ -31,14 +31,21 @@ export async function synthesizeEduSpeech(text:string,ownerId:string):Promise<Ed
   const normalized=text.replace(/\s+/g," ").trim().slice(0,700);
   if(!normalized)throw new Error("Narration text is empty.");
   const apiKey=requireEnv(env.geminiApiKey,"GEMINI_API_KEY");
-  const model=env.geminiTtsModel||"gemini-3.8-flash-lite-tts";
-  const voice="Kore";
-  return cached(cacheKey(ownerId,normalized,voice,model),24*60*60,async()=>{
-    const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",{
+  const voice="Aoede";
+  const candidates=Array.from(new Set([
+    env.geminiTtsModel||"gemini-3.8-flash-lite-tts",
+    "gemini-3.8-flash-tts",
+    "gemini-3.8-flash-lite-tts"
+  ]));
+  let lastError:unknown;
+  for(const model of candidates){
+    try{
+      return await cached(cacheKey(ownerId,normalized,voice,model),24*60*60,async()=>{
+        const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",{
       method:"POST",
       headers:{"Content-Type":"application/json","x-goog-api-key":apiKey},
       body:JSON.stringify({
-        contents:[{role:"user",parts:[{text:normalized,speechMetadata:{style:"A patient, warm, natural classroom teacher. Explain clearly and gently, with measured pacing and accurate pronunciation. Automatically speak the language and script used in the provided text. Read mathematical and scientific notation naturally rather than announcing punctuation."}}]}],
+        contents:[{role:"user",parts:[{text:normalized,speechMetadata:{style:"A warm, natural, expressive feminine classroom narrator with a clear, reassuring, human-sounding voice. Speak the language and script of the supplied transcript naturally, with fluent regional pronunciation, gentle emphasis, varied sentence melody and unhurried but lively pacing. Explain scientific and mathematical terms clearly. Keep the same voice identity throughout every lesson."}}]}],
         generationConfig:{
           responseModalities:["AUDIO"],
           speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:voice}}}
@@ -62,6 +69,17 @@ export async function synthesizeEduSpeech(text:string,ownerId:string):Promise<Ed
         response_metadata:{usageMetadata:payload.usageMetadata}
       })
     });
-    return normalizeAudio(part.inlineData.data,part.inlineData.mimeType||"audio/wav");
-  });
+        return normalizeAudio(part.inlineData.data,part.inlineData.mimeType||"audio/wav");
+      });
+    }catch(error){
+      lastError=error;
+      const status=Number((error as {status?:number;statusCode?:number}|null)?.status
+        ??(error as {statusCode?:number}|null)?.statusCode??0);
+      const message=error instanceof Error?error.message.toLowerCase():"";
+      const retryable=[400,404,408,409,429,500,502,503,504].includes(status)
+        ||/model.*(not found|unavailable|unsupported|not enabled)|rate.?limit|quota|resource exhausted|overloaded|capacity|temporarily unavailable|deadline exceeded/.test(message);
+      if(!retryable)throw error;
+    }
+  }
+  throw lastError instanceof Error?lastError:new Error("All Gemini teacher-voice models are unavailable.");
 }
