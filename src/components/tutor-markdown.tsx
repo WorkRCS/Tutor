@@ -17,6 +17,13 @@ import TutorCanvas from "@/components/tutor-canvas";
 const REMARK_PLUGINS=[remarkGfm,remarkMath];
 const REHYPE_PLUGINS=[rehypeKatex];
 
+function normalizeImportantHighlights(markdown:string){
+  // Support a lightweight ==highlight== marker while leaving inline/fenced code untouched.
+  return markdown.split(/(```[\\s\\S]*?```|`[^`\\n]*`)/g)
+    .map((part,index)=>index%2===0?part.replace(/==([^=\\n]+)==/g,"**$1**"):part)
+    .join("");
+}
+
 function VisualizationPending({label}:{label:string}){
   return <div className="tutor-visualization-pending my-4 flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.025] px-4 py-4 text-xs text-neutral-400" role="status">
     <LoaderCircle size={15} className="animate-spin text-sky-300"/>{label}
@@ -117,11 +124,12 @@ function TutorMarkdownView({content,isStreaming=false,sources=[]}:{content:strin
     }
   }),[isStreaming,sources]);
 
+  const renderedContent=useMemo(()=>normalizeImportantHighlights(content),[content]);
   return <ReactMarkdown
     remarkPlugins={REMARK_PLUGINS}
     rehypePlugins={REHYPE_PLUGINS}
     components={components}
-  >{content}</ReactMarkdown>;
+  >{renderedContent}</ReactMarkdown>;
 }
 const TutorMarkdown=memo(TutorMarkdownView);
 export default TutorMarkdown;
