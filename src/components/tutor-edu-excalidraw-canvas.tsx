@@ -1,33 +1,75 @@
 "use client";
 
-import {useCallback,useEffect,useMemo,useRef,useState,type ComponentProps} from "react";
-import {Excalidraw,CaptureUpdateAction,convertToExcalidrawElements,exportToCanvas,sceneCoordsToViewportCoords} from "@excalidraw/excalidraw";
-import "@excalidraw/excalidraw/index.css";
-import {FileDown,Maximize2,Minimize2,PenLine} from "lucide-react";
-import type {EduBoardAction,EduBoardElement,EduBoardLineElement,EduBoardStep} from "@/lib/types";
+import {useId,useMemo,type CSSProperties} from "react";
+import {FileDown,LoaderCircle} from "lucide-react";
+import {renderToString} from "katex";
+import type {EduBoardAction,EduBoardElement,EduBoardStep} from "@/lib/types";
 
-type ExcalidrawApi=Parameters<NonNullable<ComponentProps<typeof Excalidraw>["excalidrawAPI"]>>[0];
-type Layout={width:number;height:number;marginX:number;contentWidth:number;contentTop:number;contentHeight:number};
-type Point={x:number;y:number};
-type NativeResult={skeleton:Record<string,unknown>;route:Point[];duration:number};
 export type TutorEduExcalidrawBoardProps={
- steps?:EduBoardStep[];actions:EduBoardAction[];drawing?:boolean;activeStepId?:string|null;completedStepIds?:string[];
- downloading?:boolean;onDownload?:(canvasDataUrl:string)=>void;onExportError?:(message:string)=>void;onRenderError?:(message:string)=>void;title?:string
+ steps?:EduBoardStep[];
+ actions:EduBoardAction[];
+ drawing?:boolean;
+ activeStepId?:string|null;
+ completedStepIds?:string[];
+ downloading?:boolean;
+ onDownload?:()=>void;
+ onExportError?:(message:string)=>void;
+ onRenderError?:(message:string)=>void;
+ title?:string;
 };
 
-const DESKTOP_LAYOUT:Layout={width:1500,height:900,marginX:64,contentWidth:1372,contentTop:140,contentHeight:700};
-const MOBILE_LAYOUT:Layout={width:720,height:960,marginX:34,contentWidth:652,contentTop:170,contentHeight:720};
-const palette:Record<string,string>={chalk:"#26354e",cyan:"#287da8",blue:"#365f9a",yellow:"#a66b1c",green:"#2d805b",red:"#b94d5c",violet:"#7957a2"};
-const paletteFill:Record<string,string>={chalk:"#f1f3f6",cyan:"#e5f3f8",blue:"#e9effb",yellow:"#fbf2df",green:"#e7f3e9",red:"#fae9e8",violet:"#f0ebf7"};
-const emptyInitialData={elements:[],appState:{viewBackgroundColor:"#edf1f6"}};
+type Point={x:number;y:number};
+type Box={x:number;y:number;width:number;height:number};
+type TextItem=Extract<EduBoardElement,{type:"text"|"formula"}>;
+type ShapeItem=Extract<EduBoardElement,{type:"rectangle"|"ellipse"|"diamond"}>;
+type TableItem=Extract<EduBoardElement,{type:"table"}>;
+type ChartItem=Extract<EduBoardElement,{type:"chart"}>;
+type PlacedText={item:TextItem;x:number;y:number;width:number;height:number;lines:string[];fontSize:number;color:string;index:number};
+type PageLayout={texts:PlacedText[];height:number;visuals:Array<{item:ShapeItem|TableItem|ChartItem;x:number;y:number;width:number;height:number;index:number}>};
 
+const PAGE_WIDTH=1000;
+const BASE_PAGE_HEIGHT=1180;
+const INK:Record<string,string>={
+ chalk:"#273b58",blue:"#386da8",cyan:"#2786a6",green:"#38865c",
+ yellow:"#ae7b28",red:"#c3545e",violet:"#7656a2"
+};
+const FILL:Record<string,string>={
+ chalk:"#e9eef5",blue:"#e9f0fb",cyan:"#e4f3f6",green:"#e8f4e9",
+ yellow:"#fbf3df",red:"#fae9e9",violet:"#f1ebf8"
+};
+
+function safeText(value:unknown,max=500){
+ return (typeof value==="string"||typeof value==="number"?String(value):"").slice(0,max);
+}
+function clamp(value:number,min=0,max=1000){return Math.max(min,Math.min(max,Number.isFinite(value)?value:min));}
+function mapX(value:number){return 48+clamp(value)*.9;}
+function mapY(value:number){return 150+clamp(value)*.88;}
+function wrapText(value:string,maxChars:number){
+ const lines:string[]=[];
+ for(const paragraph of value.split(/\r?\n/)){
+  const words=paragraph.split(/\s+/).filter(Boolean);let line="";
+  for(const word of words){
+   if(line&&line.length+word.length+1>maxChars){lines.push(line);line="";}
+   if(word.length>maxChars){
+    if(line){lines.push(line);line="";}
+    for(let index=0;index<word.length;index+=maxChars)lines.push(word.slice(index,index+maxChars));
+   }else line=[line,word].filter(Boolean).join(" ");
+  }
+  if(line)lines.push(line);
+  if(!words.length)lines.push("");
+ }
+ return lines.length?lines:[""];
+}
+function intersects(a:Box,b:Box,gap=10){
+ return a.x<b.x+b.width+gap&&a.x+a.width+gap>b.x&&a.y<b.y+b.height+gap&&a.y+a.height+gap>b.y;
+}
 function legacyFormula(value:string){
- return value.replace(/\\(?:left|right|displaystyle|text)\b/g,"").replace(/\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g,"($1)/($2)").replace(/\\sqrt\s*\{([^{}]+)\}/g,"√($1)").replace(/\\times/g,"×").replace(/\\cdot/g,"·").replace(/\\pi/g,"π").replace(/\\theta/g,"θ").replace(/\\alpha/g,"α").replace(/\\beta/g,"β").replace(/\\Delta/g,"Δ").replace(/[{}]/g,"").replace(/\\/g,"").trim();
+ return value.replace(/\$\$?/g,"").replace(/\\(?:left|right|displaystyle|text)\b/g,"").replace(/\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g,"\\frac{$1}{$2}").replace(/\\times/g,"\\times").trim();
 }
 function legacyElements(actions:EduBoardAction[]):EduBoardElement[]{
  return actions.map(action=>{
   if(action.type==="text")return {type:"text",x:action.x,y:action.y,text:action.text,fontSize:action.size??22,color:action.color??"chalk"};
-  if(action.type==="formula")return {type:"text",x:action.x,y:action.y,text:legacyFormula(action.text),fontSize:action.size??22,color:action.color??"chalk"};
+  if(action.type==="formula")return {type:"formula",x:action.x,y:action.y,latex:legacyFormula(action.text),fontSize:action.size??26,color:action.color??"blue"};
   if(action.type==="rect")return {type:"rectangle",x:action.x,y:action.y,width:action.width,height:action.height,color:action.color??"chalk",fill:!!action.fill,strokeWidth:action.strokeWidth??2};
   if(action.type==="circle")return {type:"ellipse",x:action.x-action.r,y:action.y-action.r,width:action.r*2,height:action.r*2,color:action.color??"chalk",fill:!!action.fill,strokeWidth:action.width??2};
   if(action.type==="line")return {type:"line",points:[{x:action.x,y:action.y},{x:action.x2,y:action.y2}],color:action.color??"chalk",strokeWidth:action.width??2};
@@ -37,208 +79,206 @@ function legacyElements(actions:EduBoardAction[]):EduBoardElement[]{
   return {type:"ellipse",x:0,y:0,width:16,height:16,color:"cyan",fill:true};
  });
 }
-function pageElements(step:EduBoardStep):EduBoardElement[]{return step.elements?.length?step.elements:legacyElements(step.actions??[]);}
-function mappedPoint(x:number,y:number,pageTop:number,layout:Layout):Point{
- return {x:layout.marginX+Math.max(0,Math.min(1000,x))/1000*layout.contentWidth,y:pageTop+layout.contentTop+Math.max(0,Math.min(1000,y))/1000*layout.contentHeight};
+function elementsFor(step:EduBoardStep):EduBoardElement[]{return step.elements?.length?step.elements:legacyElements(step.actions??[]);}
+function visualBounds(item:ShapeItem|TableItem|ChartItem,index:number):Box{
+ const x=mapX(item.x),y=mapY(item.y);
+ const width=Math.max(60,Number(item.width)||220)*.9;
+ const height=Math.max(40,Number(item.height)||160)*.88;
+ return {x,y,width,height};
 }
-function pageSkeletons(step:EduBoardStep,index:number,layout:Layout){
- const y=index*(layout.height+160);
- const rules=Array.from({length:Math.floor((layout.height-170)/34)},(_,line)=>({
-  type:"line",x:38,y:y+128+line*34,width:layout.width-76,height:1,
-  points:[[0,0],[layout.width-76,0]],strokeColor:"#e8edf4",strokeWidth:1,roughness:0,locked:true
- }));
- return [
-  {type:"rectangle",x:0,y,width:layout.width,height:layout.height,strokeColor:"#d7dfe9",backgroundColor:"#fffefb",fillStyle:"solid",strokeWidth:1,roughness:0,locked:true},
-  {type:"line",x:92,y:y+112,width:1,height:layout.height-142,points:[[0,0],[0,layout.height-142]],strokeColor:"#f0d8d8",strokeWidth:1,roughness:0,locked:true},
-  ...rules,
-  {type:"text",x:48,y:y+34,text:step.caption||"Lesson concept "+(index+1),fontSize:32,fontFamily:1,strokeColor:"#2d4264",locked:true},
-  {type:"line",x:42,y:y+103,width:layout.width-84,height:1,points:[[0,0],[layout.width-84,0]],strokeColor:"#d6e2ef",strokeWidth:1,roughness:0,locked:true}
- ];
-}
-function durationFor(route:Point[]){
- let distance=0;for(let index=1;index<route.length;index++)distance+=Math.hypot(route[index].x-route[index-1].x,route[index].y-route[index-1].y);
- return Math.max(24,Math.min(110,25+distance/5.5));
-}
-function strokePart(a:Point,b:Point,color:string,width:number,arrow=false,label?:string):NativeResult{
- const left=Math.min(a.x,b.x),top=Math.min(a.y,b.y);
- const skeleton:Record<string,unknown>={
-  type:arrow?"arrow":"line",x:left,y:top,width:Math.max(1,Math.abs(b.x-a.x)),height:Math.max(1,Math.abs(b.y-a.y)),
-  points:[[a.x-left,a.y-top],[b.x-left,b.y-top]],strokeColor:color,strokeWidth:width,roughness:.65
- };
- if(arrow)skeleton.endArrowhead="arrow";
- if(label)skeleton.label={text:label,fontSize:15,fontFamily:1};
- const route=[a,b];return {skeleton,route,duration:durationFor(route)};
-}
-function lineParts(item:EduBoardLineElement|Extract<EduBoardElement,{type:"arrow"}>,pageTop:number,layout:Layout):NativeResult[]{
- const points=item.points.map(point=>mappedPoint(point.x,point.y,pageTop,layout));
- return points.slice(1).map((point,index)=>strokePart(points[index],point,palette[item.color??"chalk"]??palette.chalk,item.strokeWidth??2,item.type==="arrow"&&index===points.length-2,index===points.length-2?item.label:undefined));
-}
-function textParts(text:string,origin:Point,fontSize:number,color:string,maxWidth:number):NativeResult[]{
- const maxChars=Math.max(10,Math.min(110,Math.floor(maxWidth/(fontSize*.56))));
- const lines:string[]=[];
- for(const paragraph of text.split(/\r?\n/)){
-  const words=paragraph.split(/\s+/).filter(Boolean);let current="";
-  for(const word of words){
-   if(current&&current.length+word.length+1>maxChars){lines.push(current);current="";}
-   if(word.length>maxChars){
-    if(current){lines.push(current);current="";}
-    for(let offset=0;offset<word.length;offset+=maxChars)lines.push(word.slice(offset,offset+maxChars));
-   }else current=[current,word].filter(Boolean).join(" ");
+function layoutPage(step:EduBoardStep):PageLayout{
+ const elements=elementsFor(step);
+ const visuals=elements.map((item,index)=>({item,index}))
+  .filter((entry):entry is {item:ShapeItem|TableItem|ChartItem;index:number}=>
+    entry.item.type==="rectangle"||entry.item.type==="ellipse"||entry.item.type==="diamond"||entry.item.type==="table"||entry.item.type==="chart")
+  .map(({item,index})=>({item,index,...visualBounds(item,index)}));
+ const occupied:Box[]=visuals.map(({x,y,width,height})=>({x,y,width,height}));
+ const textEntries=elements.map((item,index)=>({item,index}))
+  .filter((entry):entry is {item:TextItem;index:number}=>entry.item.type==="text"||entry.item.type==="formula")
+  .sort((a,b)=>a.item.y-b.item.y||a.item.x-b.item.x);
+ const texts:PlacedText[]=[];
+ let bottom=BASE_PAGE_HEIGHT;
+ for(const {item,index} of textEntries){
+  const x=mapX(item.x),fontSize=Math.max(15,Math.min(34,item.fontSize??(item.type==="formula"?27:22)));
+  const width=Math.max(145,Math.min(910-x,930-x));
+  const maxChars=Math.max(12,Math.floor(width/(fontSize*.54)));
+  const value=item.type==="formula"?item.latex:item.text;
+  const lines=item.type==="formula"?[value]:wrapText(value,maxChars);
+  const lineHeight=fontSize*1.52;
+  const height=Math.max(lineHeight*1.25,lines.length*lineHeight+6);
+  let y=mapY(item.y);
+  let candidate:Box={x,y,width,height};
+  for(let attempt=0;attempt<12;attempt++){
+   const collision=occupied.find(box=>intersects(candidate,box,12));
+   if(!collision)break;
+   y=collision.y+collision.height+18;
+   candidate={...candidate,y};
   }
-  if(current)lines.push(current);
+  const placed:PlacedText={item,x,y,width,height,lines,fontSize,color:INK[item.color??"chalk"]??INK.chalk,index};
+  texts.push(placed);occupied.push(candidate);bottom=Math.max(bottom,y+height+36);
  }
- const result:NativeResult[]=[];
- lines.forEach((line,lineIndex)=>{
-  const lineY=origin.y+lineIndex*fontSize*1.45;
-  for(let offset=0;offset<line.length;offset+=4){
-   const chunk=line.slice(offset,offset+4),start={x:origin.x+offset*fontSize*.55,y:lineY};
-   const end={x:start.x+Math.max(12,chunk.length*fontSize*.55),y:start.y};
-   result.push({skeleton:{type:"text",x:start.x,y:start.y,text:chunk,fontSize,fontFamily:1,strokeColor:color,roughness:1},route:[start,end],duration:durationFor([start,end])});
-  }
- });
- return result;
-}
-function shapeParts(item:Extract<EduBoardElement,{type:"rectangle"|"ellipse"|"diamond"}>,pageTop:number,layout:Layout):NativeResult[]{
- const origin=mappedPoint(item.x,item.y,pageTop,layout);
- const width=item.width/1000*layout.contentWidth,height=item.height/1000*layout.contentHeight;
- const color=palette[item.color??"chalk"]??palette.chalk;
- const result:NativeResult[]=[];
- if(item.fill){
-  const fillColor=paletteFill[item.fillColor??item.color??"blue"]??paletteFill.blue;
-  result.push({skeleton:{type:item.type,x:origin.x,y:origin.y,width,height,strokeColor:fillColor,backgroundColor:fillColor,fillStyle:"solid",strokeWidth:1,roughness:0,opacity:35},route:[],duration:0});
- }
- let points:Point[];
- if(item.type==="ellipse"){
-  const centerX=origin.x+width/2,centerY=origin.y+height/2;
-  points=Array.from({length:33},(_,index)=>({x:centerX+Math.cos(index/32*Math.PI*2)*width/2,y:centerY+Math.sin(index/32*Math.PI*2)*height/2}));
- }else if(item.type==="diamond"){
-  points=[{x:origin.x+width/2,y:origin.y},{x:origin.x+width,y:origin.y+height/2},{x:origin.x+width/2,y:origin.y+height},{x:origin.x,y:origin.y+height/2},{x:origin.x+width/2,y:origin.y}];
- }else{
-  points=[origin,{x:origin.x+width,y:origin.y},{x:origin.x+width,y:origin.y+height},{x:origin.x,y:origin.y+height},origin];
- }
- for(let index=1;index<points.length;index++)result.push(strokePart(points[index-1],points[index],color,item.strokeWidth??2));
- if(item.label){
-  const labelWidth=item.label.length*9;
-  const labelOrigin={x:origin.x+width/2-labelWidth/2,y:origin.y+height/2-9};
-  result.push(...textParts(item.label,labelOrigin,18,color,Math.max(24,width-20)));
- }
- return result;
-}
-function nativeParts(item:EduBoardElement,pageTop:number,layout:Layout):NativeResult[]{
- if(item.type==="line"||item.type==="arrow")return lineParts(item,pageTop,layout);
- if(item.type==="text"){
-  const origin=mappedPoint(item.x,item.y,pageTop,layout),size=item.fontSize??24,color=palette[item.color??"chalk"]??palette.chalk;
-  return textParts(item.text,origin,size,color,layout.marginX+layout.contentWidth-origin.x-16);
- }
- return shapeParts(item,pageTop,layout);
-}
-function convertNative<T extends object>(elements:T[]){return convertToExcalidrawElements(elements as never,{regenerateIds:true});}
-function appendNative(api:ExcalidrawApi,elements:ReturnType<typeof convertNative>){
- if(elements.length)api.updateScene({elements:[...api.getSceneElements(),...elements],captureUpdate:CaptureUpdateAction.EVENTUALLY});
+ for(const visual of visuals)bottom=Math.max(bottom,visual.y+visual.height+55);
+ return {texts,visuals,height:Math.min(1660,Math.max(BASE_PAGE_HEIGHT,bottom))};
 }
 
-export default function TutorEduExcalidrawBoard({steps=[],actions,drawing=false,activeStepId=null,completedStepIds=[],downloading=false,onDownload,onExportError,onRenderError,title="Teaching board"}:TutorEduExcalidrawBoardProps){
- const [apiReady,setApiReady]=useState(false),[mobile,setMobile]=useState(false),[layoutReady,setLayoutReady]=useState(false),[expanded,setExpanded]=useState(false),[renderedCount,setRenderedCount]=useState(0);
- const boardRef=useRef<HTMLElement|null>(null),penRef=useRef<HTMLDivElement|null>(null),apiRef=useRef<ExcalidrawApi|null>(null);
- const renderedRef=useRef(new Set<string>()),queueRef=useRef<Promise<void>>(Promise.resolve()),lastPenRef=useRef<Point|null>(null);
- const visibleSteps=useMemo(()=>steps.length?steps:(actions.length?[{id:"legacy",caption:"Saved lesson",narration:"",actions}]:[]),[steps,actions]);
- const layout=mobile?MOBILE_LAYOUT:DESKTOP_LAYOUT;
- const attachApi=useCallback((api:ExcalidrawApi)=>{apiRef.current=api;setApiReady(true);},[]);
- useEffect(()=>{
-  const element=boardRef.current;if(!element)return;
-  const observer=new ResizeObserver(observations=>{
-   const width=observations[0]?.contentRect.width??element.getBoundingClientRect().width;
-   if(renderedRef.current.size===0)setMobile(width<680);
-   setLayoutReady(true);
-  });
-  observer.observe(element);return()=>observer.disconnect();
- },[]);
- const animatePen=useCallback((route:Point[],api:ExcalidrawApi,duration:number)=>{
-  const pen=penRef.current;if(!pen||!route.length)return Promise.resolve();
-  const points=[...(lastPenRef.current?[lastPenRef.current]:[]),...route],lengths:number[]=[];let total=0;
-  for(let index=1;index<points.length;index++){const length=Math.hypot(points[index].x-points[index-1].x,points[index].y-points[index-1].y);lengths.push(length);total+=length;}
-  total=Math.max(1,total);pen.style.opacity="1";
-  return new Promise<void>(resolve=>{
-   let start=0;
-   const frame=(time:number)=>{
-    if(!penRef.current){resolve();return;}
-    if(!start)start=time;
-    const progress=Math.min(1,(time-start)/duration),travel=total*(1-Math.pow(1-progress,3));
-    let left=travel,pos=points[points.length-1];
-    for(let index=0;index<lengths.length;index++){
-     if(left<=lengths[index]||index===lengths.length-1){
-      const part=lengths[index]===0?1:Math.min(1,left/lengths[index]);
-      pos={x:points[index].x+(points[index+1].x-points[index].x)*part,y:points[index].y+(points[index+1].y-points[index].y)*part};break;
-     }
-     left-=lengths[index];
-    }
-    const state=api.getAppState(),view=sceneCoordsToViewportCoords({sceneX:pos.x,sceneY:pos.y},state);
-    penRef.current.style.left=(view.x-state.offsetLeft)+"px";penRef.current.style.top=(view.y-state.offsetTop)+"px";
-    if(progress<1)window.requestAnimationFrame(frame);else{lastPenRef.current=route[route.length-1];resolve();}
-   };
-   window.requestAnimationFrame(frame);
-  });
- },[]);
- const renderStep=useCallback(async(step:EduBoardStep,index:number,animate:boolean)=>{
-  const api=apiRef.current;if(!api||renderedRef.current.has(step.id))return;
-  renderedRef.current.add(step.id);
-  const pageTop=index*(layout.height+160),frame=convertNative(pageSkeletons(step,index,layout));
-  appendNative(api,frame);
-  if(frame[0])api.scrollToContent(frame[0],{fitToContent:true,animate:true,duration:520});
-  lastPenRef.current={x:layout.marginX+24,y:pageTop+layout.contentTop-18};
-  for(const item of pageElements(step))for(const part of nativeParts(item,pageTop,layout)){
-   if(part.route.length&&animate)await animatePen(part.route,api,part.duration);
-   if(penRef.current&&part.route.length&&!animate)penRef.current.style.opacity="0";
-   appendNative(api,convertNative([part.skeleton]));
+function renderMath(latex:string,displayMode=false){
+ try{
+  const clean=latex.replace(/^\$\$?/, "").replace(/\$\$?$/, "");
+  return renderToString(clean,{throwOnError:false,strict:"ignore",trust:false,displayMode,output:"html"});
+ }catch{return null;}
+}
+function NotebookInline({value}:{value:string}){
+ const tokens=value.split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$|==[^=\n]+==|\*\*[^*\n]+\*\*|\*[^*\n]+\*|\x60[^\x60\n]+\x60)/g).filter(Boolean);
+ return <>{tokens.map((token,index)=>{
+  if(token.startsWith("$$")||token.startsWith("$")){
+   const html=renderMath(token,token.startsWith("$$"));
+   return html?<span key={index} className="tutor-edu-notebook-math" dangerouslySetInnerHTML={{__html:html}}/>:<span key={index}>{token}</span>;
   }
-  if(penRef.current)penRef.current.style.opacity="0";
-  setRenderedCount(renderedRef.current.size);
- },[layout,animatePen]);
- useEffect(()=>{
-  if(!apiReady||!layoutReady||!activeStepId)return;
-  const index=visibleSteps.findIndex(step=>step.id===activeStepId);
-  if(index<0||renderedRef.current.has(activeStepId))return;
-  const step=visibleSteps[index];
-  queueRef.current=queueRef.current.then(()=>renderStep(step,index,true)).catch(error=>{renderedRef.current.delete(step.id);if(penRef.current)penRef.current.style.opacity="0";onRenderError?.(error instanceof Error?error.message:"The Excalidraw page could not be drawn.");});
- },[apiReady,layoutReady,activeStepId,visibleSteps,renderStep,onRenderError]);
- useEffect(()=>{
-  if(!apiReady||!layoutReady||drawing||activeStepId||!visibleSteps.length)return;
-  const pending=visibleSteps.map((step,index)=>({step,index})).filter(item=>!renderedRef.current.has(item.step.id));
-  if(!pending.length)return;
-  queueRef.current=queueRef.current.then(async()=>{
-   for(const item of pending)await renderStep(item.step,item.index,false);
-   const api=apiRef.current,elements=api?.getSceneElements()??[];
-   if(api&&elements.length)api.scrollToContent(elements,{fitToContent:true,animate:true,duration:520});
-  }).catch(error=>onRenderError?.(error instanceof Error?error.message:"The saved Excalidraw scene could not be restored."));
- },[apiReady,layoutReady,drawing,activeStepId,visibleSteps,renderStep,onRenderError]);
- const handleDownload=useCallback(async()=>{
-  const api=apiRef.current;
-  if(!api||!onDownload){onExportError?.("The Excalidraw scene is not ready to export yet.");return;}
-  try{
-   const elements=api.getSceneElements();
-   if(!elements.length){onExportError?.("There is no lesson drawing to export yet.");return;}
-   const appState=api.getAppState();
-   const canvas=await exportToCanvas({elements,appState:{...appState,exportBackground:true,exportWithDarkMode:true},files:api.getFiles(),exportPadding:42});
-   onDownload(canvas.toDataURL("image/png"));
-  }catch(error){onExportError?.(error instanceof Error?error.message:"The full teaching canvas could not be exported.");}
- },[onDownload,onExportError]);
- const isLive=!!drawing||!!activeStepId,actionCount=visibleSteps.reduce((sum,step)=>sum+pageElements(step).length,0);
- return (
-  <section ref={boardRef} className={"tutor-edu-board tutor-edu-excalidraw-board"+(expanded?" is-expanded":"")} aria-label={title} data-animation-duration={drawing?Math.min(actionCount*120,9000):0}>
-   <div className="tutor-edu-board-topbar tutor-edu-excalidraw-topbar">
-    <div className="tutor-edu-board-heading"><span className={"tutor-edu-board-live-dot"+(isLive?" is-live":"")}/><span>{title}</span></div>
-    <div className="tutor-edu-board-actions">
-     <span className={"tutor-edu-board-status"+(isLive?" is-writing":"")}>{isLive?"Writing and explaining":renderedCount?"Lesson board ready":"Waiting for the lesson"}</span>
-     <button type="button" onClick={()=>void handleDownload()} disabled={!onDownload||downloading||isLive||!renderedCount} aria-label="Download full lesson PDF" title="Export lesson PDF">{downloading?<span className="tutor-edu-board-spinner"/>:<FileDown size={14}/>}</button>
-     <button type="button" onClick={()=>setExpanded(value=>!value)} aria-label={expanded?"Exit full screen":"Expand canvas"} title={expanded?"Exit full screen":"Expand canvas"}>{expanded?<Minimize2 size={14}/>:<Maximize2 size={14}/>}</button>
-    </div>
+  if(token.startsWith("=="))return <mark key={index} className="tutor-edu-notebook-mark">{token.slice(2,-2)}</mark>;
+  if(token.startsWith("**"))return <strong key={index}>{token.slice(2,-2)}</strong>;
+  if(token.startsWith("*"))return <em key={index}>{token.slice(1,-1)}</em>;
+  if(token.startsWith("`"))return <code key={index}>{token.slice(1,-1)}</code>;
+  return <span key={index}>{token}</span>;
+ })}</>;
+}
+function NotebookText({entry,animate,order}:{entry:PlacedText;animate:boolean;order:number}){
+ const style:CSSProperties={
+  left:(entry.x/PAGE_WIDTH*100)+"%",
+  top:(entry.y/entry.pageHeight*100)+"%",
+  width:(entry.width/PAGE_WIDTH*100)+"%",
+  color:entry.color,
+  fontSize:entry.fontSize+"px",
+  lineHeight:1.48,
+  animationDelay:animate?(order*.12)+"s":"0s"
+ };
+ if(entry.item.type==="formula"){
+  const html=renderMath(entry.item.latex,true);
+  return <div className={"tutor-edu-notebook-formula"+(animate?" is-writing":"")} style={style} aria-label={"Formula "+entry.item.latex}>
+   {html?<span dangerouslySetInnerHTML={{__html:html}}/>:<span>{entry.item.latex}</span>}
+  </div>;
+ }
+ return <div className={"tutor-edu-notebook-text"+(animate?" is-writing":"")} style={style}>
+  {entry.lines.map((line,index)=><span className="tutor-edu-notebook-line" key={index} style={{animationDelay:animate?(order*.12+index*.16)+"s":"0s"}}><NotebookInline value={line}/></span>)}
+ </div>;
+}
+type PlacedTextWithPage=PlacedText&{pageHeight:number};
+
+function pointString(points:Point[]){return points.map(point=>mapX(point.x)+","+mapY(point.y)).join(" ");}
+function piePath(cx:number,cy:number,r:number,start:number,end:number){
+ const a=(start-90)*Math.PI/180,b=(end-90)*Math.PI/180;
+ const x1=cx+r*Math.cos(a),y1=cy+r*Math.sin(a),x2=cx+r*Math.cos(b),y2=cy+r*Math.sin(b);
+ return "M "+cx+" "+cy+" L "+x1+" "+y1+" A "+r+" "+r+" 0 "+(end-start>180?1:0)+" 1 "+x2+" "+y2+" Z";
+}
+function NotebookChart({item,x,y,width,height,animate,order}:{item:ChartItem;x:number;y:number;width:number;height:number;animate:boolean;order:number}){
+ const labels=item.labels.slice(0,10),series=item.series.slice(0,4);
+ const values=series.flatMap(entry=>entry.values.slice(0,labels.length));
+ const max=Math.max(1,...values),min=Math.min(0,...values),colors=["#3978ae","#39946b","#c58b35","#875fa8"];
+ const chartWidth=600,chartHeight=300;
+ return <div className={"tutor-edu-notebook-chart"+(animate?" is-writing":"")} style={{left:x/PAGE_WIDTH*100+"%",top:y/height*100+"%",width:width/PAGE_WIDTH*100+"%",height:Math.max(120, (item.height||190)*.88)/height*100+"%",animationDelay:(order*.12)+"s"}}>
+  {item.title&&<b>{item.title}</b>}
+  <svg viewBox={"0 0 "+chartWidth+" "+chartHeight} role="img" aria-label={item.title||item.chartType+" chart"}>
+   <defs><marker id={"notebook-chart-arrow-"+order} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#6a7d94"/></marker></defs>
+   {item.chartType==="pie"?(()=>{
+    const data=series[0]?.values.slice(0,labels.length)??[],total=data.reduce((sum,value)=>sum+Math.max(0,value),0)||1;
+    let start=0;
+    return <g>{data.map((value,index)=>{const angle=Math.max(0,value)/total*360,path=piePath(150,145,112,start,start+angle);start+=angle;return <path key={index} d={path} fill={colors[index%colors.length]} stroke="#fff" strokeWidth="3" className={animate?"tutor-edu-notebook-stroke":""}/>})}</g>;
+   })():<>
+    {[0,1,2,3,4].map(tick=><line key={tick} x1="58" x2="580" y1={248-tick*52} y2={248-tick*52} stroke="#e5ebf2" strokeWidth="1"/>)}
+    <path d="M58 18 V248 H584" fill="none" stroke="#8798ab" strokeWidth="2"/>
+    {item.chartType==="bar"?series.map((entry,seriesIndex)=><g key={entry.name}>{entry.values.slice(0,labels.length).map((value,index)=>{
+     const groupWidth=500/Math.max(1,labels.length),barWidth=Math.min(30,groupWidth/(series.length+1));
+     const x0=68+index*groupWidth+(groupWidth-series.length*barWidth)/2+seriesIndex*barWidth;
+     const barHeight=Math.max(1,(value-min)/(max-min||1)*205);
+     return <rect key={index} x={x0} y={248-barHeight} width={barWidth*.84} height={barHeight} rx="4" fill={colors[seriesIndex%colors.length]} className={animate?"tutor-edu-notebook-stroke":""}/>;
+    })}</g>):series.map((entry,index)=><g key={entry.name}>
+     <polyline points={entry.values.slice(0,labels.length).map((value,i)=>(68+i*(500/Math.max(1,labels.length-1))+","+ (248-(value-min)/(max-min||1)*205)).join(" ")).join(" ")} fill="none" stroke={colors[index%colors.length]} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" className={animate?"tutor-edu-notebook-stroke":""}/>
+     {entry.values.slice(0,labels.length).map((value,i)=><circle key={i} cx={68+i*(500/Math.max(1,labels.length-1))} cy={248-(value-min)/(max-min||1)*205} r="5" fill={colors[index%colors.length]}/>)}
+    </g>)}
+    {labels.map((label,index)=><text key={label+index} x={68+index*(500/Math.max(1,labels.length-1))} y="270" textAnchor="middle" fontSize="12" fill="#53667d">{label.slice(0,12)}</text>)}
+   </>}
+  </svg>
+  <div className="tutor-edu-notebook-chart-legend">{series.map((entry,index)=><span key={entry.name}><i style={{background:colors[index%colors.length]}}/>{entry.name}</span>)}</div>
+ </div>;
+}
+
+function BoardElementLayer({step,layout,animate}:{step:EduBoardStep;layout:PageLayout;animate:boolean}){
+ const markerId="edu-arrow-"+useId().replace(/[^a-zA-Z0-9_-]/g,"");
+ const elements=elementsFor(step);
+ const strokes=elements.map((item,index)=>{
+  if(item.type==="line"||item.type==="arrow"){
+   const color=INK[item.color??"chalk"]??INK.chalk;
+   return <polyline key={index} points={pointString(item.points)} fill="none" stroke={color} strokeWidth={item.strokeWidth??3} strokeLinecap="round" strokeLinejoin="round" markerEnd={item.type==="arrow"?"url(#"+markerId+")":undefined} className={animate?"tutor-edu-notebook-draw":""} style={{animationDelay:(index*.14)+"s"}}/>;
+  }
+  if(item.type==="rectangle"||item.type==="ellipse"||item.type==="diamond"){
+   const x=mapX(item.x),y=mapY(item.y),w=Math.max(10,item.width*.9),h=Math.max(10,item.height*.88);
+   const stroke=INK[item.color??"chalk"]??INK.chalk,fill=item.fill?(FILL[item.fillColor??item.color??"blue"]??FILL.blue):"rgba(255,255,255,0)";
+   const className=animate?"tutor-edu-notebook-draw":"";
+   const shape=item.type==="rectangle"
+    ?<rect x={x} y={y} width={w} height={h} rx="8" stroke={stroke} fill={fill} strokeWidth={item.strokeWidth??3} className={className} style={{animationDelay:(index*.14)+"s"}}/>
+    :item.type==="ellipse"
+     ?<ellipse cx={x+w/2} cy={y+h/2} rx={w/2} ry={h/2} stroke={stroke} fill={fill} strokeWidth={item.strokeWidth??3} className={className} style={{animationDelay:(index*.14)+"s"}}/>
+     :<polygon points={(x+w/2)+","+y+" "+(x+w)+","+(y+h/2)+" "+(x+w/2)+","+(y+h)+" "+x+","+(y+h/2)} stroke={stroke} fill={fill} strokeWidth={item.strokeWidth??3} className={className} style={{animationDelay:(index*.14)+"s"}}/>;
+   return <g key={index}>{shape}{item.label&&<text x={x+w/2} y={y+h/2} dominantBaseline="middle" textAnchor="middle" fontSize="21" fontWeight="600" fill={stroke}>{item.label}</text>}</g>;
+  }
+  return null;
+ });
+ const tables=layout.visuals.filter(({item})=>item.type==="table").map(({item,x,y,width,height,index})=>{
+  const table=item as TableItem;
+  return <div key={index} className={"tutor-edu-notebook-table"+(animate?" is-writing":"")} style={{left:x/PAGE_WIDTH*100+"%",top:y/layout.height*100+"%",width:width/PAGE_WIDTH*100+"%",animationDelay:(index*.14)+"s"}}>
+   <table><thead><tr>{table.columns.map((column,columnIndex)=><th key={columnIndex}>{column}</th>)}</tr></thead><tbody>{table.rows.map((row,rowIndex)=><tr key={rowIndex}>{table.columns.map((_,columnIndex)=><td key={columnIndex}>{row[columnIndex]??"—"}</td>)}</tr>)}</tbody></table>
+  </div>;
+ });
+ const charts=layout.visuals.filter(({item})=>item.type==="chart").map(({item,x,y,width,index})=><NotebookChart key={index} item={item as ChartItem} x={x} y={y} width={width} height={layout.height} animate={animate} order={index}/>);
+ return <div className="tutor-edu-notebook-ink">
+  <svg className="tutor-edu-notebook-svg" viewBox={"0 0 "+PAGE_WIDTH+" "+layout.height} preserveAspectRatio="none" aria-hidden="true">
+   <defs><marker id={markerId} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#536d8b"/></marker></defs>
+   {strokes}
+  </svg>
+  {layout.texts.map((entry,index)=><NotebookText key={entry.index} entry={{...entry,pageHeight:layout.height}} animate={animate} order={index}/>)}
+  {tables}{charts}
+ </div>;
+}
+
+export default function TutorEduExcalidrawBoard({
+ steps=[],actions,drawing=false,activeStepId=null,completedStepIds=[],downloading=false,
+ onDownload,onExportError,onRenderError,title="Lesson notebook"
+}:TutorEduExcalidrawBoardProps){
+ const visibleSteps=useMemo(()=>steps.length?steps:(actions.length?[{id:"legacy",caption:"Saved lesson",narration:"",actions}]:[]),[steps,actions]);
+ const isLive=!!drawing||!!activeStepId;
+ const activeIndex=visibleSteps.findIndex(step=>step.id===activeStepId);
+ const status=activeIndex>=0?"Writing page "+(activeIndex+1)+" of "+visibleSteps.length:isLive?"Preparing lesson":completedStepIds.length?"Lesson ready":visibleSteps.length?"Lesson notes":"Waiting for your question";
+ const totalDuration=visibleSteps.reduce((total,step)=>total+elementsFor(step).length*140,0);
+ return <section className="tutor-edu-board tutor-edu-notebook" aria-label={title} data-animation-duration={isLive?Math.min(totalDuration,9000):0}>
+  <header className="tutor-edu-notebook-header">
+   <div className="tutor-edu-notebook-heading">
+    <span className={"tutor-edu-board-live-dot"+(isLive?" is-live":"")}/>
+    <div><strong>{title}</strong><small>{status}</small></div>
    </div>
-   <div className="tutor-edu-excalidraw-stage">
-    <Excalidraw excalidrawAPI={attachApi} initialData={emptyInitialData} theme="light" gridModeEnabled={false} viewModeEnabled={true} autoFocus={false} UIOptions={{canvasActions:{changeViewBackgroundColor:false,clearCanvas:false,export:false,loadScene:false,saveAsImage:false,saveToActiveFile:false,toggleTheme:false}}}/>
-    <div ref={penRef} className="tutor-edu-excalidraw-pen" aria-hidden="true"><PenLine size={20}/></div>
-    {!apiReady&&<div className="tutor-edu-excalidraw-loading">Starting the interactive teaching canvas…</div>}
+   <div className="tutor-edu-notebook-tools">
+    {isLive&&<span className="tutor-edu-notebook-writing"><LoaderCircle size={12} className="animate-spin"/> Teaching</span>}
+    <span className="tutor-edu-notebook-page-count">{visibleSteps.length} {visibleSteps.length===1?"page":"pages"}</span>
+    {onDownload&&<button type="button" onClick={onDownload} disabled={downloading||isLive||!visibleSteps.length} title="Download complete lesson PDF" aria-label="Download complete lesson PDF">{downloading?<LoaderCircle size={15} className="animate-spin"/>:<FileDown size={15}/>}</button>}
    </div>
-   <div className="tutor-edu-board-foot"><span>{visibleSteps.length?visibleSteps.length+" concept page(s)":"Ready for the lesson"}</span><span>AI-written lesson · read-only notebook</span></div>
-  </section>
- );
+  </header>
+  <div className="tutor-edu-notebook-pages">
+   {!visibleSteps.length
+    ?<div className="tutor-edu-notebook-empty">Your teacher’s notes will appear here, one page at a time.</div>
+    :visibleSteps.map((step,index)=>{
+     const layout=layoutPage(step);
+     const isCurrent=step.id===activeStepId||(isLive&&activeStepId==null&&index===visibleSteps.length-1);
+     const isComplete=completedStepIds.includes(step.id)||(!isLive&&index<visibleSteps.length);
+     return <article key={step.id} className="tutor-edu-notebook-page" data-writing={isCurrent?"true":"false"} data-complete={isComplete?"true":"false"} style={{aspectRatio:PAGE_WIDTH+"/"+layout.height}}>
+      <div className="tutor-edu-notebook-margin"/>
+      <div className="tutor-edu-notebook-paper-head">
+       <span className="tutor-edu-notebook-kicker">TUTOR EDU · CLASS NOTES</span>
+       <h3>{step.caption||"Lesson notes"}</h3>
+       <span className="tutor-edu-notebook-page-no">PAGE {String(index+1).padStart(2,"0")}</span>
+      </div>
+      <BoardElementLayer step={step} layout={layout} animate={isCurrent}/>
+      <div className="tutor-edu-notebook-paper-foot"><span>Read · understand · practise</span><span>{String(index+1).padStart(2,"0")} / {String(visibleSteps.length).padStart(2,"0")}</span></div>
+     </article>;
+    })}
+  </div>
+  <footer className="tutor-edu-notebook-footer"><span>AI-written · learner read-only</span><span>One complete lesson, page by page</span></footer>
+ </section>;
 }
