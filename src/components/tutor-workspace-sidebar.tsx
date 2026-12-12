@@ -59,7 +59,7 @@ export default function TutorWorkspaceSidebar({mode,expanded,items,selectedId,on
        <span className="workspace-sidebar-menu-icon is-code"><Code2 size={16}/></span><span><b>Tutor X</b><small>Agentic code workspace</small></span>{mode==="code"?<Check size={14}/>:<ChevronRight size={14}/>}
       </button>
       <button type="button" role="menuitem" onClick={()=>{onModeChange("edu");setModeMenuOpen(false);}} aria-current={mode==="edu"?"page":undefined}>
-       <span className="workspace-sidebar-menu-icon is-edu"><GraduationCap size={16}/></span><span><b>Tutor Edu</b><small>Personal AI teacher</small></span>{mode==="edu"?<Check size={14}/>:<ChevronRight size={14}/>}
+       <span className="workspace-sidebar-menu-icon is-edu"><GraduationCap size={16}/></span><span><b>Tutor Edu</b><small>Lessons and practice</small></span>{mode==="edu"?<Check size={14}/>:<ChevronRight size={14}/>}
       </button>
      </div>}
     </div>

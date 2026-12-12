@@ -5038,13 +5038,9 @@ html[data-theme="light"] .tutor-thinking-clear:hover{background:rgba(126,91,190,
 
 /* Tutor Edu — a focused teaching workspace with a responsive chalkboard. */
 .tutor-edu-app{
-  --edu-bg:#101713;--edu-panel:#151f19;--edu-panel-soft:#1b2820;--edu-border:rgba(204,224,207,.12);
-  --edu-text:#eef4ec;--edu-muted:#9eaea1;--edu-subtle:#748479;--edu-accent:#a9d5ae;
-  background:var(--edu-bg);color:var(--edu-text);
-}
-.tutor-edu-app[data-theme="light"]{
-  --edu-bg:#f4f7f5;--edu-panel:#fff;--edu-panel-soft:#f3f7f3;--edu-border:rgba(39,67,51,.13);
-  --edu-text:#182a20;--edu-muted:#5b6f62;--edu-subtle:#7a8b80;--edu-accent:#477b56;
+  /* Tutor, Tutor X and Tutor Edu share one neutral blue-grey theme system. */
+  --edu-bg:var(--ui-bg);--edu-panel:var(--ui-panel);--edu-panel-soft:var(--ui-panel-soft);--edu-border:var(--ui-border);
+  --edu-text:var(--ui-text);--edu-muted:var(--ui-muted);--edu-subtle:var(--ui-subtle);--edu-accent:var(--ui-accent);
   background:var(--edu-bg);color:var(--edu-text);
 }
 .tutor-edu-app .workspace-sidebar{background:var(--edu-panel);border-color:var(--edu-border);color:var(--edu-text)}
@@ -5058,19 +5054,15 @@ html[data-theme="light"] .tutor-thinking-clear:hover{background:rgba(126,91,190,
 .tutor-edu-app .workspace-sidebar-menu{background:var(--edu-panel);border-color:var(--edu-border);box-shadow:0 18px 50px rgba(0,0,0,.25)}
 .tutor-edu-app .workspace-sidebar-menu button{color:var(--edu-text)}
 .tutor-edu-app .workspace-sidebar-menu button:hover{background:var(--edu-panel-soft)}
-.tutor-edu-app .workspace-sidebar-menu-icon.is-edu{background:rgba(116,169,127,.14);color:var(--edu-accent)}
+.tutor-edu-app .workspace-sidebar-menu-icon.is-edu{background:color-mix(in srgb,var(--edu-accent) 12%,transparent);color:var(--edu-accent)}
 .tutor-edu-main{background:var(--edu-bg);color:var(--edu-text)}
-.tutor-edu-topbar{background:var(--edu-panel);border-color:var(--edu-border);color:var(--edu-text)}
-.tutor-edu-brand-mark{display:flex;width:32px;height:32px;align-items:center;justify-content:center;border:1px solid color-mix(in srgb,var(--edu-accent) 24%,var(--edu-border));border-radius:11px;background:color-mix(in srgb,var(--edu-accent) 12%,var(--edu-panel));color:var(--edu-accent)}
-.tutor-edu-header-sub{margin-left:5px;color:var(--edu-subtle);font-size:10px}
-.tutor-edu-auto-search{display:inline-flex;min-height:30px;align-items:center;gap:6px;border:1px solid color-mix(in srgb,#7ea98a 25%,var(--edu-border));border-radius:999px;background:color-mix(in srgb,#7ea98a 9%,var(--edu-panel));padding:0 10px;color:var(--edu-muted);font-size:10px;white-space:nowrap}
-.tutor-edu-icon-button{display:inline-flex;width:36px;height:36px;align-items:center;justify-content:center;border:1px solid var(--edu-border);border-radius:11px;background:var(--edu-panel);color:var(--edu-muted);transition:background .15s ease,border-color .15s ease,color .15s ease}
-.tutor-edu-icon-button:hover{border-color:color-mix(in srgb,var(--edu-accent) 35%,var(--edu-border));background:var(--edu-panel-soft);color:var(--edu-text)}
+.tutor-edu-sidebar-trigger{position:absolute;top:13px;left:13px;z-index:25;display:flex;width:38px;height:38px;align-items:center;justify-content:center;border:1px solid var(--edu-border);border-radius:11px;background:var(--edu-panel);color:var(--edu-muted);box-shadow:0 5px 18px rgba(0,0,0,.12);transition:background .15s ease,border-color .15s ease,color .15s ease}
+.tutor-edu-sidebar-trigger:hover{border-color:var(--ui-border-strong);background:var(--edu-panel-soft);color:var(--edu-text)}
+@media(min-width:1024px){.tutor-edu-sidebar-trigger{display:none}}
 .tutor-edu-scroll{overscroll-behavior:contain;scrollbar-gutter:stable}
 .tutor-edu-content{min-height:100%;display:flex;flex-direction:column}
 .tutor-edu-welcome{width:100%;padding:clamp(28px,6vh,70px) 0 30px;text-align:center}
 .tutor-edu-welcome-icon{display:flex;width:66px;height:66px;align-items:center;justify-content:center;margin:0 auto 22px;border:1px solid color-mix(in srgb,var(--edu-accent) 23%,var(--edu-border));border-radius:23px;background:color-mix(in srgb,var(--edu-accent) 10%,var(--edu-panel));color:var(--edu-accent);box-shadow:0 10px 35px rgba(0,0,0,.1)}
-.tutor-edu-eyebrow{margin-bottom:11px;color:var(--edu-accent);font-size:9px;font-weight:800;letter-spacing:.19em}
 .tutor-edu-welcome h1{max-width:700px;margin:0 auto;color:var(--edu-text);font-size:clamp(27px,4.3vw,43px);font-weight:680;letter-spacing:-.045em;line-height:1.13}
 .tutor-edu-welcome-copy{max-width:590px;margin:16px auto 0;color:var(--edu-muted);font-size:13px;line-height:1.8}
 .tutor-edu-subject-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:670px;margin:34px auto 0;text-align:left}
@@ -5148,7 +5140,7 @@ html[data-theme="light"] .tutor-thinking-clear:hover{background:rgba(126,91,190,
 .tutor-edu-tool:disabled{opacity:.38;cursor:not-allowed}
 .tutor-edu-tool.is-recording{border-color:rgba(223,112,112,.38);background:rgba(223,112,112,.1);color:#e99090}
 .tutor-edu-composer-hint{overflow:hidden;color:var(--edu-subtle);font-size:9px;text-overflow:ellipsis;white-space:nowrap}
-.tutor-edu-send{display:flex;width:37px;height:37px;flex:none;align-items:center;justify-content:center;border-radius:12px;background:var(--edu-accent);color:#142118;transition:transform .14s ease,opacity .14s ease,filter .14s ease}
+.tutor-edu-send{display:flex;width:37px;height:37px;flex:none;align-items:center;justify-content:center;border-radius:12px;background:var(--edu-accent);color:var(--edu-bg);transition:transform .14s ease,opacity .14s ease,filter .14s ease}
 .tutor-edu-send:hover:not(:disabled){filter:brightness(1.06);transform:translateY(-1px)}
 .tutor-edu-send:disabled{background:var(--edu-panel-soft);color:var(--edu-subtle);cursor:not-allowed}
 .tutor-edu-composer-disclaimer{max-width:900px;margin:7px auto 0;color:var(--edu-subtle);font-size:9px;text-align:center}
@@ -5166,12 +5158,10 @@ html[data-theme="light"] .tutor-thinking-clear:hover{background:rgba(126,91,190,
 .tutor-edu-audio-bar button{display:flex;width:29px;height:29px;align-items:center;justify-content:center;border:1px solid var(--edu-border);border-radius:9px;color:var(--edu-muted)}
 .tutor-edu-audio-bar button:hover{background:var(--edu-panel-soft);color:var(--edu-text)}
 html[data-theme="light"] .tutor-edu-app .tutor-edu-board{box-shadow:0 14px 36px rgba(21,45,28,.1)}
-html[data-theme="light"] .tutor-edu-app .tutor-edu-question-bubble{background:#eaf1eb;color:#1c3024}
+html[data-theme="light"] .tutor-edu-app .tutor-edu-question-bubble{background:var(--edu-panel-soft);color:var(--edu-text)}
 html[data-theme="light"] .tutor-edu-app .tutor-edu-markdown pre{background:#f1f4f6;color:#213044}
 html[data-theme="light"] .tutor-edu-app .workspace-sidebar-footer p{color:var(--edu-subtle)}
 @media(max-width:700px){
- .tutor-edu-topbar{height:57px;padding-inline:10px}
- .tutor-edu-header-sub,.tutor-edu-auto-search{display:none}
  .tutor-edu-welcome{padding-top:30px}
  .tutor-edu-subject-grid{gap:7px;margin-top:25px}
  .tutor-edu-subject-grid button{min-height:66px;gap:9px;padding:10px}

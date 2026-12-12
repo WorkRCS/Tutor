@@ -2,7 +2,7 @@
 
 import {useCallback,useEffect,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import {useRouter} from "next/navigation";
-import {ArrowUp,AudioLines,FilePlus2,GraduationCap,LoaderCircle,Menu,Mic,MicOff,Moon,Pause,Play,Plus,Square,Sun,Volume2,VolumeX,X,FileDown,Atom,Calculator,Globe2} from "lucide-react";
+import {ArrowUp,AudioLines,FilePlus2,GraduationCap,LoaderCircle,Menu,Mic,MicOff,Pause,Play,Plus,Square,Volume2,VolumeX,X,FileDown,Atom,Calculator,Globe2} from "lucide-react";
 import TutorWorkspaceSidebar,{type TutorSidebarItem} from "@/components/tutor-workspace-sidebar";
 import TutorEduBoard from "@/components/tutor-edu-board";
 import TutorMarkdown from "@/components/tutor-markdown";
@@ -329,29 +329,16 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
  };
  const stopLesson=()=>{abortRef.current?.abort();stopAudio();setBusy(false);};
 
- return <main className="tutor-app tutor-edu-app flex h-[100svh] min-w-0 overflow-hidden bg-[#101810] text-neutral-100" data-theme={theme}>
+ return <main className="tutor-app tutor-edu-app flex h-[100svh] min-w-0 overflow-hidden text-neutral-100" data-theme={theme}>
   <TutorWorkspaceSidebar mode="edu" expanded={sidebarOpen} items={history.map(item=>({id:item.id,title:item.title||"New lesson",meta:item.updatedAt?new Date(item.updatedAt).toLocaleDateString():""} as TutorSidebarItem))} selectedId={lessonId} onToggle={()=>setSidebarOpen(value=>!value)} onModeChange={onWorkspaceChange} onNew={newLesson} onSelect={selectLesson} onDelete={id=>void deleteLesson(id)} onSettings={()=>setSettingsOpen(true)}/>
   <section className="tutor-edu-main relative flex min-w-0 flex-1 flex-col">
-   <header className="tutor-edu-topbar flex h-16 shrink-0 items-center justify-between gap-3 border-b px-3 sm:px-5">
-    <div className="flex min-w-0 items-center gap-2">
-     <button type="button" onClick={()=>setSidebarOpen(true)} className="tutor-edu-icon-button lg:hidden" aria-label="Open lesson history"><Menu size={18}/></button>
-     <span className="tutor-edu-brand-mark"><GraduationCap size={17}/></span>
-     <span className="truncate text-sm font-semibold">{lessonId?history.find(item=>item.id===lessonId)?.title||"Tutor Edu Lesson":"Tutor Edu"}</span>
-     <span className="tutor-edu-header-sub hidden sm:inline">Personal AI teacher</span>
-    </div>
-    <div className="flex shrink-0 items-center gap-1.5">
-     <span className="tutor-edu-auto-search"><Globe2 size={13}/> Web search ready</span>
-     <button type="button" onClick={()=>changeTheme(theme==="dark"?"light":"dark")} className="tutor-edu-icon-button" aria-label={"Switch to "+(theme==="dark"?"light":"dark")+" mode"} title="Change theme">{theme==="dark"?<Sun size={16}/>:<Moon size={16}/>}</button>
-    </div>
-   </header>
-
+   <button type="button" onClick={()=>setSidebarOpen(true)} className="tutor-edu-sidebar-trigger lg:hidden" aria-label="Open lesson history" title="Open lesson history"><Menu size={18}/></button>
    <div className="tutor-edu-scroll min-h-0 flex-1 overflow-y-auto" ref={scrollRef}>
-    <div className="tutor-edu-content mx-auto w-full max-w-5xl px-3 pb-12 pt-6 sm:px-6 sm:pt-8">
+    <div className="tutor-edu-content mx-auto w-full max-w-5xl px-3 pb-12 pt-16 sm:px-6 sm:pt-8">
      {!messages.length?<section className="tutor-edu-welcome mx-auto max-w-3xl">
        <div className="tutor-edu-welcome-icon"><GraduationCap size={28}/></div>
-       <p className="tutor-edu-eyebrow">YOUR PERSONAL AI TEACHER</p>
        <h1>What would you like to learn today?</h1>
-       <p className="tutor-edu-welcome-copy">Ask a question, speak it through the microphone, or upload a page from your book. Your teacher will explain it and use the blackboard when a drawing helps.</p>
+       <p className="tutor-edu-welcome-copy">Ask a question, use your microphone, or upload a page from a book. You’ll get a step-by-step explanation with diagrams when useful.</p>
        <div className="tutor-edu-subject-grid">
         <button type="button" onClick={()=>setInput("Explain Newton's second law of motion with a force diagram.")}><Atom size={18}/><span><b>Physics</b><small>Forces, motion and diagrams</small></span></button>
         <button type="button" onClick={()=>setInput("Explain atomic structure and draw protons, neutrons and electrons.")}><Atom size={18}/><span><b>Chemistry</b><small>Atoms, bonds and reactions</small></span></button>
@@ -409,7 +396,6 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
        <input ref={uploadRef} type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx,.txt,.md,.csv" className="hidden" onChange={event=>{addFiles(event.target.files);event.target.value="";}}/>
        <button type="button" className="tutor-edu-tool" onClick={()=>uploadRef.current?.click()} disabled={busy} title="Attach a question or study file" aria-label="Attach a question or study file"><Plus size={17}/></button>
        <button type="button" className={"tutor-edu-tool"+(recording?" is-recording":"")} onClick={()=>void startDictation()} disabled={busy||transcribing} aria-label={recording?"Stop voice input":"Speak your question"} title={recording?"Finish voice input":"Speak your question"}>{recording?<MicOff size={17}/>:transcribing?<LoaderCircle size={16} className="animate-spin"/>:<Mic size={17}/>}</button>
-       <span className="tutor-edu-composer-hint hidden sm:inline">Whisper voice · Vision files · automatic web search</span>
       </div>
       <button type="button" className="tutor-edu-send" onClick={()=>busy?stopLesson():void sendLesson()} disabled={!busy&&!input.trim()&&!files.length} aria-label={busy?"Stop lesson":"Send question"}>{busy?<Square size={13} fill="currentColor"/>:<ArrowUp size={18}/>}</button>
      </div>
