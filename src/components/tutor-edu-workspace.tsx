@@ -352,9 +352,10 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
        {messages.map((item,index)=>{
         const previousUser=messages.slice(0,index).reverse().find(message=>message.role==="user");
         const previousQuestion=previousUser?.content.trim()||previousUser?.attachments?.map(file=>file.name).join(", ")||"";
+        const attachments=item.attachments??[];
         return <article key={item.id} className={"tutor-edu-message "+(item.role==="user"?"is-question":"is-answer")}>
          {item.role==="user"
-          ?<div className="tutor-edu-question-bubble"><p>{item.content||"Please explain the attached file."}</p>{item.attachments?.length>0&&<div className="tutor-edu-attachment-list">{item.attachments.map((attachment,attachmentIndex)=><span key={attachment.name+attachmentIndex}><FilePlus2 size={13}/>{attachment.name}</span>)}</div>}</div>
+          ?<div className="tutor-edu-question-bubble"><p>{item.content||"Please explain the attached file."}</p>{attachments.length>0&&<div className="tutor-edu-attachment-list">{attachments.map((attachment,attachmentIndex)=><span key={attachment.name+attachmentIndex}><FilePlus2 size={13}/>{attachment.name}</span>)}</div>}</div>
           :<div className="tutor-edu-answer-wrap">
             <div className="tutor-edu-answer-head"><span className="tutor-edu-avatar"><GraduationCap size={16}/></span><span>Teacher</span>{item.pending&&<span className="tutor-edu-thinking"><LoaderCircle size={12}/> Teaching</span>}</div>
             <div className="tutor-edu-answer-body" id={"edu-answer-"+item.id} ref={element=>{currentQuestionRefs.current[item.id]=element;}}>

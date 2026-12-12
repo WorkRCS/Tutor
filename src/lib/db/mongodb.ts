@@ -1,5 +1,5 @@
 import "server-only";
-import {MongoClient,GridFSBucket,ObjectId,type Db,type Collection,type Document} from "mongodb";
+import {MongoClient,GridFSBucket,ObjectId,type Db,type Collection,type Document,type Filter} from "mongodb";
 import {env,requireEnv} from "@/lib/config/env";
 import type {ChatMessage,GeneratedImage} from "@/lib/types";
 
@@ -12,7 +12,7 @@ interface ConversationDocument extends Document {
   updatedAt?:Date;
 }
 export type ConversationWorkspace="chat"|"edu";
-function workspaceFilter(workspace:ConversationWorkspace){
+function workspaceFilter(workspace:ConversationWorkspace):Filter<ConversationDocument>{
   return workspace==="edu"?{workspace:"edu"}:{$or:[{workspace:"chat"},{workspace:{$exists:false}}]};
 }
 interface GeneratedImageDocument extends Document,GeneratedImage {
@@ -107,7 +107,7 @@ export async function loadConversation(id:string,workspace:ConversationWorkspace
 }
 export async function truncateConversationFromMessage(id:string,messageId:string,workspace:ConversationWorkspace="chat"){
   const collection=await conversationsCollection();
-  const filter={id,...workspaceFilter(workspace)};
+  const filter:Filter<ConversationDocument>={id,...workspaceFilter(workspace)};
   const conversation=await collection.findOne(filter,{projection:{messages:1}});
   if(!conversation)return false;
   const index=(conversation.messages??[]).findIndex(message=>message.id===messageId);

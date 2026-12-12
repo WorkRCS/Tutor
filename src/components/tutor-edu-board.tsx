@@ -53,7 +53,8 @@ export default function TutorEduBoard({actions,drawing=false,onClear,title="Teac
        const d=action.points.map((point,i)=>(i?"L":"M")+" "+safe(point.x)+" "+boardY(point.y)).join(" ");
        return <path key={replay+"-"+index} d={d} fill="none" stroke={color} strokeWidth={action.width??6} strokeLinecap="round" strokeLinejoin="round" className="tutor-edu-board-stroke" pathLength={1} style={style}/>;
       }
-      return <g key={replay+"-"+index} className="tutor-edu-board-ink" style={style}><circle cx={safe(action.x)} cy={boardY(action.y)} r="9" fill={color}/>{action.label&&<text x={safe(action.x)+15} y={boardY(action.y)-12} fill={color} fontSize="23">{action.label}</text>}</g>;
+      if(action.type==="dot")return <g key={replay+"-"+index} className="tutor-edu-board-ink" style={style}><circle cx={safe(action.x)} cy={boardY(action.y)} r="9" fill={color}/>{action.label&&<text x={safe(action.x)+15} y={boardY(action.y)-12} fill={color} fontSize="23">{action.label}</text>}</g>;
+      return null;
      })}
     </svg>
     {drawing&&actions.map((action,index)=>{
