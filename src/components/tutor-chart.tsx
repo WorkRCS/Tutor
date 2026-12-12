@@ -91,10 +91,11 @@ export default function TutorChart({spec}:{spec:ChartSpec}){
           const groupWidth=630/data.labels.length;
           return <text key={label+index} x={chartType==="bar"?74+index*groupWidth+groupWidth/2:x(index)} y="330" fill="var(--chart-axis)" fontSize="10" textAnchor="middle">{label.length>12?label.slice(0,11)+"…":label}</text>;
         })}
+        {spec.yLabel&&<text transform="translate(17 184) rotate(-90)" textAnchor="middle" fill="var(--chart-axis)" fontSize="10">{spec.yLabel}</text>}
       </svg>
     </div>}
     {spec.xLabel&&<p className="mt-1 text-center text-[10px] text-neutral-500">{spec.xLabel}</p>}
     {data.series.length>1&&<div className="mt-3 flex flex-wrap gap-x-4 gap-y-2">{data.series.map((item,index)=><span key={item.name+index} className="inline-flex items-center gap-2 text-[11px] text-neutral-400"><span className="h-2 w-2 rounded-full" style={{background:palette[index%palette.length]}}/>{item.name}</span>)}</div>}
-    {spec.yLabel&&<p className="mt-2 text-[10px] text-neutral-500">{spec.yLabel}</p>}
+
   </figure>;
 }
