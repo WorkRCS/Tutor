@@ -14,16 +14,43 @@ import TutorChart from "@/components/tutor-chart";
 import TutorDiagram from "@/components/tutor-diagram";
 import TutorCanvas from "@/components/tutor-canvas";
 
-const REMARK_PLUGINS=[remarkGfm,remarkMath];
-const REHYPE_PLUGINS=[rehypeKatex];
+type MarkerNode={type:string;value?:string;children?:MarkerNode[];data?:{hName?:string;hProperties?:Record<string,string>}};
 const EMPTY_SOURCES:ChatSource[]=[];
 
-function normalizeImportantHighlights(markdown:string){
-  // Support a lightweight ==highlight== marker while leaving inline/fenced code untouched.
-  return markdown.split(/(```[\s\S]*?```|`[^`\n]*`)/g)
-    .map((part,index)=>index%2===0?part.replace(/==([^=\n]+)==/g,"**$1**"):part)
-    .join("");
+function remarkTutorMarkers(){
+  return (tree:MarkerNode)=>{
+    const visit=(parent:MarkerNode)=>{
+      if(!Array.isArray(parent.children))return;
+      const next:MarkerNode[]=[];
+      for(const node of parent.children){
+        if(node.type==="text"&&typeof node.value==="string"){
+          const pattern=/(==[^=\n]+==|!![^!\n]+!!|\+\+[^+\n]+\+\+|\^\^[^^\n]+\^\^)/g;
+          let cursor=0,match:RegExpExecArray|null;
+          while((match=pattern.exec(node.value))!==null){
+            if(match.index>cursor)next.push({type:"text",value:node.value.slice(cursor,match.index)});
+            const token=match[0],body=token.slice(2,-2);
+            if(token.startsWith("^^")){
+              next.push({type:"emphasis",data:{hName:"u",hProperties:{"data-tutor-underline":"true"}},children:[{type:"text",value:body}]});
+            }else{
+              const tone=token.startsWith("!!")?"red":token.startsWith("++")?"green":"yellow";
+              next.push({type:"strong",data:{hName:"mark",hProperties:{"data-tone":tone}},children:[{type:"text",value:body}]});
+            }
+            cursor=match.index+token.length;
+          }
+          if(cursor<node.value.length)next.push({type:"text",value:node.value.slice(cursor)});
+          if(cursor===0)next.push(node);
+        }else{
+          visit(node);
+          next.push(node);
+        }
+      }
+      parent.children=next;
+    };
+    visit(tree);
+  };
 }
+const REMARK_PLUGINS=[remarkGfm,remarkMath,remarkTutorMarkers];
+const REHYPE_PLUGINS=[rehypeKatex];
 
 function VisualizationPending({label}:{label:string}){
   return <div className="tutor-visualization-pending my-4 flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.025] px-4 py-4 text-xs text-neutral-400" role="status">
@@ -82,8 +109,13 @@ function TutorMarkdownView({content,isStreaming=false,sources=EMPTY_SOURCES}:{co
     strong({children}){
       return <strong className="tutor-important-text">{children}</strong>;
     },
-    mark({children}){
-      return <mark className="tutor-mark-highlight">{children}</mark>;
+    mark({children,...props}){
+      const tone=(props as {"data-tone"?:string})["data-tone"];
+      const safeTone=tone==="red"||tone==="green"?"is-"+tone:"is-yellow";
+      return <mark className={"tutor-mark-highlight "+safeTone}>{children}</mark>;
+    },
+    u({children}){
+      return <u className="tutor-mark-underline">{children}</u>;
     },
     a({href,children}){
       const sourceIndex=sources.findIndex(source=>source.url===href);
@@ -103,6 +135,23 @@ function TutorMarkdownView({content,isStreaming=false,sources=EMPTY_SOURCES}:{co
         const props=child.props as {className?:string;children?:ReactNode};
         const language=/language-([a-zA-Z0-9_-]+)/.exec(props.className??"")?.[1]??"";
         const source=String(props.children??"").replace(/\n$/,"");
+        if(language==="json"||language==="jsonc"){
+          if(isStreaming)return <CodeBlock language={language} code={source} isStreaming/>;
+          try{
+            const parsed:unknown=JSON.parse(source);
+            if(parsed&&typeof parsed==="object"&&!Array.isArray(parsed)){
+              const record=parsed as Record<string,unknown>;
+              if(Array.isArray(record.blocks))return <TutorCanvas value={parsed}/>;
+              const chartType=record.type;
+              if((chartType==="bar"||chartType==="line"||chartType==="area"||chartType==="pie"||chartType==="flow")&&Array.isArray(record.labels)&&Array.isArray(record.series)){
+                return <TutorChart spec={record as never}/>;
+              }
+              if((record.chartType==="bar"||record.chartType==="line"||record.chartType==="area"||record.chartType==="pie")&&Array.isArray(record.labels)&&Array.isArray(record.series)){
+                return <TutorChart spec={{...record,type:record.chartType} as never}/>;
+              }
+            }
+          }catch{/* Ordinary JSON remains a copyable code block. */}
+        }
         if(language==="chart"){
           if(isStreaming)return <VisualizationPending label="Building chart…"/>;
           try{return <TutorChart spec={JSON.parse(source)}/>;}
@@ -125,7 +174,7 @@ function TutorMarkdownView({content,isStreaming=false,sources=EMPTY_SOURCES}:{co
     }
   }),[isStreaming,sources]);
 
-  const renderedContent=useMemo(()=>normalizeImportantHighlights(content),[content]);
+  const renderedContent=content;
   return <ReactMarkdown
     remarkPlugins={REMARK_PLUGINS}
     rehypePlugins={REHYPE_PLUGINS}
