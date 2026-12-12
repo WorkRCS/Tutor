@@ -279,7 +279,7 @@ export async function POST(request: Request) {
                 }catch(error){
                   if(!request.signal.aborted&&epoch===narrationEpoch){
                     logTutorError(diagnosticId,"Tutor Edu teacher narration",error);
-                    send({type:"voice-warning",stepId,text:cleaned,message:"The cloud voice is unavailable for this step; switching to your device voice."});
+                    send({type:"voice-error",stepId,message:"Gemini teacher voice could not generate this narration step after trying the available TTS models. No device voice was substituted; the written lesson and board are still available."});
                   }
                 }
               });
