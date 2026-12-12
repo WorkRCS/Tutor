@@ -28,7 +28,7 @@ export default function TutorChart({spec}:{spec:ChartSpec}){
     const nodes=spec.nodes.slice(0,9),height=nodes.length*78+30;
     const positions=new Map(nodes.map((node,index)=>[node.id,{x:380,y:28+index*78}]));
     const edges:FlowEdge[]=spec.edges?.length?spec.edges:nodes.slice(1).map((node,index)=>({from:nodes[index].id,to:node.id}));
-    return <figure className="tutor-chart my-5 overflow-hidden rounded-2xl border border-white/10 bg-[#141a23] p-3.5 sm:p-5">
+    return <figure className="tutor-chart my-5 min-w-0 overflow-hidden rounded-2xl p-3.5 sm:p-5">
       {spec.title&&<figcaption className="mb-3 text-sm font-semibold text-neutral-100">{spec.title}</figcaption>}
       {spec.description&&<p className="mb-3 text-xs text-neutral-400">{spec.description}</p>}
       <svg viewBox={`0 0 760 ${height}`} className="w-full min-w-[420px]" role="img" aria-label={spec.title||"Process diagram"}>
@@ -45,7 +45,7 @@ export default function TutorChart({spec}:{spec:ChartSpec}){
   const y=(value:number)=>306-((value-yMin)/(yMax-yMin||1))*246;
   const x=(index:number)=>74+index*(630/Math.max(1,data.labels.length-1));
   const chartType=spec.type??"bar";
-  return <figure className="tutor-chart my-5 overflow-hidden rounded-2xl border border-white/10 bg-[#141a23] p-3.5 sm:p-5" aria-label={spec.title||"Data visualization"} data-chart-type={chartType}>
+  return <figure className="tutor-chart my-5 min-w-0 overflow-hidden rounded-2xl p-3.5 sm:p-5" aria-label={spec.title||"Data visualization"} data-chart-type={chartType}>
     <figcaption className="mb-3">
       {spec.title&&<h3 className="text-sm font-semibold text-neutral-100">{spec.title}</h3>}
       {spec.description&&<p className="mt-1 text-xs leading-5 text-neutral-400">{spec.description}</p>}
