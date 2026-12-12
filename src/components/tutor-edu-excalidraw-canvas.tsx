@@ -194,6 +194,8 @@ function NotebookChart({item,x,y,width,height,animate,order}:{item:ChartItem;x:n
      {entry.values.slice(0,labels.length).map((value,i)=><circle key={i} cx={68+i*(500/Math.max(1,labels.length-1))} cy={248-(value-min)/(max-min||1)*205} r="5" fill={colors[index%colors.length]}/>)}
     </g>)}
     {labels.map((label,index)=><text key={label+index} x={68+index*(500/Math.max(1,labels.length-1))} y="270" textAnchor="middle" fontSize="12" fill="#53667d">{label.slice(0,12)}</text>)}
+    {item.xAxisLabel&&<text x="320" y="292" textAnchor="middle" fontSize="13" fill="#455d78">{item.xAxisLabel}</text>}
+    {item.yAxisLabel&&<text transform="translate(18 145) rotate(-90)" textAnchor="middle" fontSize="13" fill="#455d78">{item.yAxisLabel}</text>}
    </>}
   </svg>
   <div className="tutor-edu-notebook-chart-legend">{series.map((entry,index)=><span key={entry.name}><i style={{background:colors[index%colors.length]}}/>{entry.name}</span>)}</div>
@@ -206,7 +208,11 @@ function BoardElementLayer({step,layout,animate}:{step:EduBoardStep;layout:PageL
  const strokes=elements.map((item,index)=>{
   if(item.type==="line"||item.type==="arrow"){
    const color=INK[item.color??"chalk"]??INK.chalk;
-   return <polyline key={index} points={pointString(item.points)} pathLength={1} fill="none" stroke={color} strokeWidth={item.strokeWidth??3} strokeLinecap="round" strokeLinejoin="round" markerEnd={item.type==="arrow"?"url(#"+markerId+")":undefined} className={animate?"tutor-edu-notebook-draw":""} style={{animationDelay:(index*.14)+"s"}}/>;
+   const middle=item.points[Math.floor((item.points.length-1)/2)]??item.points[0];
+   return <g key={index}>
+    <polyline points={pointString(item.points)} pathLength={1} fill="none" stroke={color} strokeWidth={item.strokeWidth??3} strokeLinecap="round" strokeLinejoin="round" markerEnd={item.type==="arrow"?"url(#"+markerId+")":undefined} className={animate?"tutor-edu-notebook-draw":""} style={{animationDelay:(index*.14)+"s"}}/>
+    {item.label&&<text x={mapX(middle.x)} y={mapY(middle.y)-12} textAnchor="middle" fontSize="18" fontStyle="italic" fontFamily="Segoe Print, Comic Sans MS, cursive" fill={color}>{item.label}</text>}
+   </g>;
   }
   if(item.type==="rectangle"||item.type==="ellipse"||item.type==="diamond"){
    const w=Math.min(850,Math.max(10,item.width*.9)),h=Math.min(700,Math.max(10,item.height*.88)),x=Math.min(mapX(item.x),PAGE_WIDTH-w-42),y=mapY(item.y);
