@@ -7,7 +7,7 @@ const TutorEduExcalidrawBoard=dynamic(
  ()=>import("./tutor-edu-excalidraw-canvas"),
  {
   ssr:false,
-  loading:()=> <div className="tutor-edu-board tutor-edu-excalidraw-loading" role="status">Preparing the Excalidraw teaching board…</div>
+  loading:()=> <div className="tutor-edu-board tutor-edu-excalidraw-loading" role="status">Preparing your lesson notebook…</div>
  }
 );
 
