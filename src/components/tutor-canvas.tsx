@@ -8,7 +8,7 @@ type CanvasBlock=
   |{type:"cards";items:Array<{title:string;description?:string;value?:string;label?:string}>}
   |{type:"table";columns:string[];rows:Array<Array<string|number>>}
   |{type:"steps";items:Array<string|{title:string;description?:string}>}
-  |{type:"callout";title?:string;text:string;tone?:"info"|"success"|"warning"}
+  |{type:"callout";title?:string;text:string;tone?:"info"|"success"|"warning"|"danger"}
   |{type:"chart";spec:ChartSpec}
   |{type:"diagram";source:string};
 type CanvasSpec={title?:string;subtitle?:string;blocks:CanvasBlock[]};
@@ -40,7 +40,7 @@ function normalize(value:unknown):CanvasSpec|null{
       const items=item.items.slice(0,10).map(step=>record(step)?{title:textValue(step.title,120),description:textValue(step.description,220)}:textValue(step,220)).filter(step=>typeof step==="string"?!!step:!!step.title);
       if(items.length)blocks.push({type:"steps",items});
     }else if(item.type==="callout"&&textValue(item.text)){
-      const tone=item.tone==="success"||item.tone==="warning"?item.tone:"info";
+      const tone=item.tone==="success"||item.tone==="warning"||item.tone==="danger"?item.tone:"info";
       blocks.push({type:"callout",title:textValue(item.title,100),text:textValue(item.text,500),tone});
     }else if(item.type==="chart"&&record(item.spec)){
       blocks.push({type:"chart",spec:item.spec as ChartSpec});
@@ -91,7 +91,7 @@ export default function TutorCanvas({value,defer=false}:{value:unknown;defer?:bo
             </li>;
           })}
         </ol>;
-        if(block.type==="callout")return <aside key={index} className={"tutor-canvas-callout rounded-2xl border p-4 "+(block.tone==="success"?"border-emerald-300/20 bg-emerald-300/[0.07]":block.tone==="warning"?"border-amber-300/20 bg-amber-300/[0.07]":"border-sky-300/20 bg-sky-300/[0.07]")}>
+        if(block.type==="callout")return <aside key={index} className={"tutor-canvas-callout rounded-2xl border p-4 "+(block.tone==="success"?"border-emerald-300/20 bg-emerald-300/[0.07]":block.tone==="danger"?"border-rose-300/25 bg-rose-300/[0.08]":block.tone==="warning"?"border-amber-300/20 bg-amber-300/[0.07]":"border-sky-300/20 bg-sky-300/[0.07]")}>
           {block.title&&<h4 className="mb-1 text-xs font-semibold text-neutral-100">{block.title}</h4>}
           <p className="text-xs leading-5 text-neutral-300">{block.text}</p>
         </aside>;
