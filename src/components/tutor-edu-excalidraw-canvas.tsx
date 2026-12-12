@@ -17,9 +17,9 @@ export type TutorEduExcalidrawBoardProps={
 
 const DESKTOP_LAYOUT:Layout={width:1500,height:900,marginX:64,contentWidth:1372,contentTop:140,contentHeight:700};
 const MOBILE_LAYOUT:Layout={width:720,height:960,marginX:34,contentWidth:652,contentTop:170,contentHeight:720};
-const palette:Record<string,string>={chalk:"#edf4ff",cyan:"#79d9ff",blue:"#78aaff",yellow:"#ffd36e",green:"#9ce7ad",red:"#ff9b9b",violet:"#c2adff"};
-const paletteFill:Record<string,string>={chalk:"#31405a",cyan:"#143c4c",blue:"#1a365b",yellow:"#50401f",green:"#1b4130",red:"#4a252d",violet:"#3a2e58"};
-const emptyInitialData={elements:[],appState:{viewBackgroundColor:"#0b1424"}};
+const palette:Record<string,string>={chalk:"#26354e",cyan:"#287da8",blue:"#365f9a",yellow:"#a66b1c",green:"#2d805b",red:"#b94d5c",violet:"#7957a2"};
+const paletteFill:Record<string,string>={chalk:"#f1f3f6",cyan:"#e5f3f8",blue:"#e9effb",yellow:"#fbf2df",green:"#e7f3e9",red:"#fae9e8",violet:"#f0ebf7"};
+const emptyInitialData={elements:[],appState:{viewBackgroundColor:"#edf1f6"}};
 
 function legacyFormula(value:string){
  return value.replace(/\\(?:left|right|displaystyle|text)\b/g,"").replace(/\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g,"($1)/($2)").replace(/\\sqrt\s*\{([^{}]+)\}/g,"√($1)").replace(/\\times/g,"×").replace(/\\cdot/g,"·").replace(/\\pi/g,"π").replace(/\\theta/g,"θ").replace(/\\alpha/g,"α").replace(/\\beta/g,"β").replace(/\\Delta/g,"Δ").replace(/[{}]/g,"").replace(/\\/g,"").trim();
@@ -43,10 +43,16 @@ function mappedPoint(x:number,y:number,pageTop:number,layout:Layout):Point{
 }
 function pageSkeletons(step:EduBoardStep,index:number,layout:Layout){
  const y=index*(layout.height+160);
+ const rules=Array.from({length:Math.floor((layout.height-170)/34)},(_,line)=>({
+  type:"line",x:38,y:y+128+line*34,width:layout.width-76,height:1,
+  points:[[0,0],[layout.width-76,0]],strokeColor:"#e8edf4",strokeWidth:1,roughness:0,locked:true
+ }));
  return [
-  {type:"rectangle",x:0,y,width:layout.width,height:layout.height,strokeColor:"#506887",backgroundColor:"#101c30",fillStyle:"solid",strokeWidth:2,roughness:0,locked:true},
-  {type:"text",x:44,y:y+35,text:step.caption||"Lesson concept "+(index+1),fontSize:26,fontFamily:1,strokeColor:"#86d6ff",locked:true},
-  {type:"line",x:42,y:y+96,width:layout.width-84,height:1,points:[[0,0],[layout.width-84,0]],strokeColor:"#3c5879",strokeWidth:1,roughness:0,locked:true}
+  {type:"rectangle",x:0,y,width:layout.width,height:layout.height,strokeColor:"#d7dfe9",backgroundColor:"#fffefb",fillStyle:"solid",strokeWidth:1,roughness:0,locked:true},
+  {type:"line",x:92,y:y+112,width:1,height:layout.height-142,points:[[0,0],[0,layout.height-142]],strokeColor:"#f0d8d8",strokeWidth:1,roughness:0,locked:true},
+  ...rules,
+  {type:"text",x:48,y:y+34,text:step.caption||"Lesson concept "+(index+1),fontSize:32,fontFamily:1,strokeColor:"#2d4264",locked:true},
+  {type:"line",x:42,y:y+103,width:layout.width-84,height:1,points:[[0,0],[layout.width-84,0]],strokeColor:"#d6e2ef",strokeWidth:1,roughness:0,locked:true}
  ];
 }
 function durationFor(route:Point[]){
@@ -228,11 +234,11 @@ export default function TutorEduExcalidrawBoard({steps=[],actions,drawing=false,
     </div>
    </div>
    <div className="tutor-edu-excalidraw-stage">
-    <Excalidraw excalidrawAPI={attachApi} initialData={emptyInitialData} theme="dark" gridModeEnabled={false} viewModeEnabled={!!drawing} autoFocus={false} UIOptions={{canvasActions:{changeViewBackgroundColor:false,clearCanvas:false,export:false,loadScene:false,saveAsImage:false,saveToActiveFile:false,toggleTheme:false}}}/>
+    <Excalidraw excalidrawAPI={attachApi} initialData={emptyInitialData} theme="light" gridModeEnabled={false} viewModeEnabled={true} autoFocus={false} UIOptions={{canvasActions:{changeViewBackgroundColor:false,clearCanvas:false,export:false,loadScene:false,saveAsImage:false,saveToActiveFile:false,toggleTheme:false}}}/>
     <div ref={penRef} className="tutor-edu-excalidraw-pen" aria-hidden="true"><PenLine size={20}/></div>
     {!apiReady&&<div className="tutor-edu-excalidraw-loading">Starting the interactive teaching canvas…</div>}
    </div>
-   <div className="tutor-edu-board-foot"><span>{visibleSteps.length?visibleSteps.length+" concept page(s)":"Ready for the lesson"}</span><span>Excalidraw · editable diagrams · animated pen</span></div>
+   <div className="tutor-edu-board-foot"><span>{visibleSteps.length?visibleSteps.length+" concept page(s)":"Ready for the lesson"}</span><span>AI-written lesson · read-only notebook</span></div>
   </section>
  );
 }
