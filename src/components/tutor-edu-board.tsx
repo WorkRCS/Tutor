@@ -27,7 +27,7 @@ export default function TutorEduBoard({steps=[],actions,drawing=false,activeStep
  const [replay,setReplay]=useState(0),[expanded,setExpanded]=useState(false),[showAllNotes,setShowAllNotes]=useState(false);
  const visibleSteps=steps.length?steps:(actions.length?[{id:"legacy",caption:"Saved lesson",narration:"",actions}]:[]);
  const entries=useMemo(()=>visibleSteps.flatMap((step,stepIndex)=>step.actions.map((action,actionIndex)=>({step,stepIndex,action,actionIndex,key:step.id+":"+actionIndex}))),[visibleSteps]);
- const formulas=useMemo(()=>new Map(entries.filter(entry=>entry.action.type==="formula").map(entry=>[entry.key,formulaMarkup(entry.action.text)])),[entries]);
+ const formulas=useMemo(()=>{const result=new Map<string,string|null>();for(const entry of entries){if(entry.action.type==="formula")result.set(entry.key,formulaMarkup(entry.action.text));}return result;},[entries]);
  const activeStep=visibleSteps.find(step=>step.id===activeStepId);
  const allNotes=showAllNotes?visibleSteps:visibleSteps.slice(-2);
  const animationDuration=drawing?Math.min(entries.length*420+1400,32000):0;
