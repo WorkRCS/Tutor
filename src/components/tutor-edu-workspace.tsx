@@ -387,7 +387,7 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
           ?<div className="tutor-edu-question-bubble"><p>{item.content||"Please explain the attached file."}</p>{attachments.length>0&&<div className="tutor-edu-attachment-list">{attachments.map((attachment,attachmentIndex)=><span key={attachment.name+attachmentIndex}><FilePlus2 size={13}/>{attachment.name}</span>)}</div>}</div>
           :<div className="tutor-edu-answer-wrap">
             <div className="tutor-edu-answer-body" id={"edu-answer-"+item.id} ref={element=>{currentQuestionRefs.current[item.id]=element;}}>
-             {!item.pending&&item.content?<div className="tutor-edu-markdown"><TutorMarkdown content={item.content}/></div>:item.pending&&!item.edu?.boardSteps?.length?<div className="tutor-edu-writing"><LoaderCircle size={15} className="animate-spin"/> Preparing your lesson and teaching canvas…</div>:null}
+             {!item.pending&&item.content?<div className="tutor-edu-markdown"><TutorMarkdown content={item.content} sources={item.sources}/></div>:item.pending&&!item.edu?.boardSteps?.length?<div className="tutor-edu-writing"><LoaderCircle size={15} className="animate-spin"/> Preparing your lesson and teaching canvas…</div>:null}
              {(item.edu?.boardSteps?.length||item.edu?.boardActions?.length||item.pending)&&<TutorEduBoard steps={item.edu?.boardSteps??[]} actions={item.edu?.boardActions??[]} activeStepId={activeBoardStepId} completedStepIds={completedBoardStepIds} drawing={!!item.pending&&busy||speaking||paused||needsPlayGesture||audioQueueRef.current.length>0} downloading={exportingId===item.id} onExportError={message=>setNotice(message)} onRenderError={message=>setNotice(message)} onDownload={canvasDataUrl=>void (async()=>{
               const element=currentQuestionRefs.current[item.id];if(!element)return;
               setExportingId(item.id);setNotice("");
@@ -395,7 +395,7 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
               catch(error){setNotice(error instanceof Error?error.message:"Canvas PDF could not be generated.");}
               finally{setExportingId("");}
              })()} title="Lesson notebook"/>}
-             {!!item.sources?.length&&<div className="tutor-edu-sources"><b>References</b>{item.sources.map(source=><a key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.title||source.domain}</a>)}</div>}
+             {!!item.sources?.length&&<div className="tutor-edu-sources"><b>References</b>{item.sources.map((source,sourceIndex)=><a key={source.url} href={source.url} target="_blank" rel="noreferrer" aria-label={"Reference "+(sourceIndex+1)+": "+(source.title||source.domain)}><span>{sourceIndex+1}</span>{source.title||source.domain}</a>)}</div>}
             </div>
             {!item.pending&&<div className="tutor-edu-message-actions"><button type="button" onClick={()=>void replayVoice(item.content)}><Volume2 size={14}/> Replay explanation</button></div>}
            </div>}
