@@ -33,7 +33,8 @@ function legacyElements(actions:EduBoardAction[]):EduBoardElement[]{
   if(action.type==="line")return {type:"line",points:[{x:action.x,y:action.y},{x:action.x2,y:action.y2}],color:action.color??"chalk",strokeWidth:action.width??2};
   if(action.type==="arrow")return {type:"arrow",points:[{x:action.x,y:action.y},{x:action.x2,y:action.y2}],color:action.color??"chalk",strokeWidth:action.width??2};
   if(action.type==="path")return {type:"line",points:action.points.map(point=>({x:point.x,y:point.y})),color:action.color??"chalk",strokeWidth:action.width??3};
-  return {type:"ellipse",x:action.x-8,y:action.y-8,width:16,height:16,label:action.label,color:action.color??"cyan",fill:true};
+  if(action.type==="dot")return {type:"ellipse",x:action.x-8,y:action.y-8,width:16,height:16,label:action.label,color:action.color??"cyan",fill:true};
+  return {type:"ellipse",x:0,y:0,width:16,height:16,color:"cyan",fill:true};
  });
 }
 function pageElements(step:EduBoardStep):EduBoardElement[]{return step.elements?.length?step.elements:legacyElements(step.actions??[]);}
