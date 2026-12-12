@@ -6487,3 +6487,61 @@ html[data-theme="light"] .tutor-edu-app .tutor-edu-composer{
   .tutor-edu-app .tutor-edu-composer,
   .code-workspace .code-composer-shell{width:100%;max-width:100%}
 }
+
+
+/* Semantic emphasis: yellow = note, red = risk/error, green = confirmed/positive. */
+.tutor-mark-highlight{
+  display:inline;
+  border-radius:.24em;
+  padding:.035em .16em .075em;
+  color:inherit!important;
+  -webkit-box-decoration-break:clone;
+  box-decoration-break:clone;
+  font-weight:650;
+}
+.tutor-mark-highlight.is-yellow{
+  background:linear-gradient(transparent 34%,rgba(245,205,83,.34) 34%);
+  box-shadow:inset 0 -1px 0 rgba(211,158,39,.34);
+}
+.tutor-mark-highlight.is-red{
+  background:linear-gradient(transparent 32%,rgba(239,91,100,.22) 32%);
+  box-shadow:inset 0 -1px 0 rgba(220,69,79,.4);
+}
+.tutor-mark-highlight.is-green{
+  background:linear-gradient(transparent 32%,rgba(66,185,124,.23) 32%);
+  box-shadow:inset 0 -1px 0 rgba(43,153,98,.38);
+}
+.tutor-mark-underline{
+  color:inherit;
+  text-decoration-line:underline;
+  text-decoration-color:var(--ui-focus);
+  text-decoration-thickness:1.5px;
+  text-underline-offset:3px;
+  text-decoration-skip-ink:auto;
+}
+.tutor-edu-notebook-mark{
+  display:inline;
+  border-radius:3px;
+  color:inherit;
+  padding:0 .08em;
+  -webkit-box-decoration-break:clone;
+  box-decoration-break:clone;
+}
+.tutor-edu-notebook-mark.is-yellow{
+  background:linear-gradient(transparent 42%,rgba(246,216,108,.58) 42%);
+}
+.tutor-edu-notebook-mark.is-red{
+  background:linear-gradient(transparent 42%,rgba(236,106,112,.3) 42%);
+  color:#923b45;
+}
+.tutor-edu-notebook-mark.is-green{
+  background:linear-gradient(transparent 42%,rgba(91,185,126,.32) 42%);
+  color:#246b49;
+}
+.tutor-edu-notebook-underline{
+  color:inherit;
+  text-decoration:underline;
+  text-decoration-color:#4b80ad;
+  text-decoration-thickness:1.4px;
+  text-underline-offset:3px;
+}
