@@ -273,6 +273,11 @@ export default function CodeWorkspace({onNavigate,theme,onChangeTheme}:Props){
  const [,startHistoryTransition]=useTransition();
  const historyRequestIdRef=useRef(0),historyAbortRef=useRef<AbortController|null>(null);
  useEffect(()=>()=>{historyRequestIdRef.current+=1;historyAbortRef.current?.abort();},[]);
+ useEffect(()=>{
+  const field=taskInputRef.current;if(!field)return;
+  field.style.height="auto";
+  field.style.height=Math.min(field.scrollHeight,220)+"px";
+ },[task]);
   useEffect(()=>{
    const feed=agentFeedRef.current;
    if(!feed||(!busy&&!agentFeedPinned.current))return;
@@ -1070,9 +1075,10 @@ export default function CodeWorkspace({onNavigate,theme,onChangeTheme}:Props){
       {attachments.length>0&&<div className="code-upload-previews">{attachments.map((file,i)=><WorkspaceAttachment key={file.name+i} file={file} onRemove={()=>setAttachments(current=>current.filter((_,index)=>index!==i))}/>)}</div>}
       {recording&&<div className="code-composer-recording"><span/>Listening — words will appear in the task box. Press the microphone to finish.</div>}
       {transcribing&&<div className="code-composer-recording is-transcribing"><LoaderCircle size={13} className="animate-spin"/>Transcribing voice input…</div>}
-      <textarea ref={taskInputRef} value={task} onChange={event=>setTask(event.target.value)} onKeyDown={event=>{if(event.key==="Enter"&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();void send();}}} placeholder={folder?"Ask Tutor X to inspect, build, or change this project…":"Choose a project folder to get started…"} aria-label="Coding task prompt" rows={1} className="code-task-input"/>
+      <textarea ref={taskInputRef} value={task} onChange={event=>setTask(event.target.value)} onKeyDown={event=>{if(event.key==="Enter"&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();void send();}}} placeholder={folder?"Ask Tutor X to inspect, build, or change this project…":"Choose a project folder to get started…"} aria-label="Coding task prompt" aria-describedby="code-composer-input-hint" enterKeyHint="send" autoComplete="off" autoCorrect="on" spellCheck rows={1} className="code-task-input"/>
+      <div className="code-composer-input-hint" id="code-composer-input-hint">Enter to send · Shift + Enter for a new line</div>
       <div className="code-composer-toolbar">
-       <div className="code-composer-controls flex min-w-0 flex-1 flex-nowrap items-center gap-1.5">
+       <div className="code-composer-controls flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
         <input ref={uploadRef} type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx,.txt,.md,.markdown,.csv" className="hidden" onChange={e=>{addAttachments(e.target.files);e.target.value="";}}/>
         <button type="button" onClick={onLocationClick} disabled={scanning||busy} aria-pressed={Boolean(folder&&!folderPermissionRequired)} data-folder-state={folderPermissionRequired?"restore":folder?"selected":"idle"} className={"code-composer-tool code-folder-picker "+(folder&&!folderPermissionRequired?"is-active":folderPermissionRequired?"is-restore":"")} title={folderPermissionRequired?"Restore saved project folder access":folder?"Selected: "+folder+" · Click to change folder":"Choose project folder"} aria-label={folderPermissionRequired?"Restore saved project folder access":folder?"Change selected project folder":"Choose project folder"}><FolderOpen size={15}/></button>
         <button type="button" onClick={()=>uploadRef.current?.click()} disabled={busy} aria-pressed={attachments.length>0} data-upload-state={attachments.length>0?"selected":"idle"} className={"code-composer-tool code-vision-upload "+(attachments.length>0?"is-active":"")} title={attachments.length?attachments.length+" attachment(s) ready for vision analysis":"Attach images and documents for AI vision analysis"} aria-label={attachments.length?attachments.length+" attachments selected for AI vision analysis":"Attach images and documents for AI vision analysis"}><Paperclip size={15}/>{attachments.length>0&&<span className="code-upload-count">{attachments.length}</span>}</button>
@@ -1080,8 +1086,11 @@ export default function CodeWorkspace({onNavigate,theme,onChangeTheme}:Props){
         <label className="code-composer-effort code-composer-effort--reasoning" title="Reasoning effort"><SlidersHorizontal size={14}/><span>Effort</span><select value={effort} onChange={event=>setEffort(event.target.value as "low"|"medium"|"high")} aria-label="Reasoning effort"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
         <label className="code-composer-effort code-composer-effort--access" title="Project permissions: Full applies file deletions after verification inside the selected folder; Restricted auto-saves writes but stages deletions; Ask waits for your Apply action."><ShieldCheck size={14}/><span>Access</span><select value={permissionMode} onChange={event=>setPermissionMode(event.target.value as "full"|"restricted"|"ask")} aria-label="Project access mode"><option value="restricted">Restricted</option><option value="full">Full</option><option value="ask">Ask</option></select></label>
        </div>
-       <button type="button" onClick={()=>{const next=!previewPaneOpen;setPreviewPaneOpen(next);if(next){setWorkspaceView("preview");setMobileTab("editor");}else setMobileTab("agent");}} className="code-view-toggle" title={previewPaneOpen?"Hide workspace preview":"Open workspace preview"} aria-label={previewPaneOpen?"Hide workspace preview":"Open workspace preview"} aria-pressed={previewPaneOpen}><Eye size={17}/></button>
-       <button disabled={!task.trim()||busy||!folder||folderPermissionRequired} onClick={()=>void send()} className="code-send-button" aria-label="Send coding task">{busy?<LoaderCircle size={16} className="animate-spin"/>:<ArrowUp size={17}/>}</button>
+              </div>
+       <div className="code-composer-actions">
+        <button type="button" onClick={()=>{const next=!previewPaneOpen;setPreviewPaneOpen(next);if(next){setWorkspaceView("preview");setMobileTab("editor");}else setMobileTab("agent");}} className="code-view-toggle" title={previewPaneOpen?"Hide workspace preview":"Open workspace preview"} aria-label={previewPaneOpen?"Hide workspace preview":"Open workspace preview"} aria-pressed={previewPaneOpen}><Eye size={17}/></button>
+       <button type="button" disabled={!task.trim()||busy||!folder||folderPermissionRequired} onClick={()=>void send()} className="code-send-button" aria-label="Send coding task" title={folderPermissionRequired?"Restore project folder access":!folder?"Choose a project folder":busy?"Task is running":"Send coding task"}>{busy?<LoaderCircle size={16} className="animate-spin"/>:<ArrowUp size={17}/>}</button>
+       </div>
       </div>
      </div>
     </div>
