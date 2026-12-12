@@ -6121,6 +6121,7 @@ html[data-theme="light"] .tutor-edu-app .tutor-edu-composer{
 .tutor-code-editor pre code{font-size:12px;line-height:1.68}
 
 /* Generated images should read as supporting media, not dominate the answer. */
+.tutor-image-skeleton{width:min(100%,560px);max-width:560px}
 .tutor-generated-image{
   width:min(100%,560px);
   max-width:560px!important;
@@ -6147,6 +6148,7 @@ html[data-theme="light"] .tutor-edu-app .tutor-edu-composer{
 
 @media(min-width:768px) and (max-width:1100px){
   .tutor-generated-image{width:min(100%,480px);max-width:480px!important}
+  .tutor-image-skeleton{width:min(100%,480px);max-width:480px}
   .tutor-generated-image>div:first-child,.tutor-generated-image img{max-height:min(360px,44svh)!important}
   .message-content img,.tutor-edu-markdown img,.code-agent-markdown img{max-width:min(100%,480px);max-height:min(360px,44svh)}
 }
@@ -6157,6 +6159,7 @@ html[data-theme="light"] .tutor-edu-app .tutor-edu-composer{
   .tutor-markdown-table{min-width:390px;font-size:11px}
   .tutor-markdown-table th,.tutor-markdown-table td{padding:8px 9px}
   .tutor-generated-image{width:100%;max-width:min(100%,420px)!important;margin:13px auto!important}
+  .tutor-image-skeleton{width:min(100%,420px);max-width:420px}
   .tutor-generated-image>div:first-child,.tutor-generated-image img{max-height:min(330px,44svh)!important}
   .message-content img,.tutor-edu-markdown img,.code-agent-markdown img{max-width:min(100%,420px);max-height:min(330px,44svh);border-radius:12px}
   .tutor-source-list{padding:10px}
