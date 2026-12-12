@@ -6453,3 +6453,27 @@ html[data-theme="light"] .tutor-edu-app .tutor-edu-composer{
   .tutor-edu-notebook-page[data-writing="true"] .tutor-edu-notebook-draw,
   .tutor-edu-notebook-text.is-writing .tutor-edu-notebook-line{animation:none!important;clip-path:none!important;stroke-dashoffset:0!important}
 }
+
+
+/* Scale the ruled paper, handwriting and labels with the notebook page itself. */
+.tutor-edu-notebook-page{
+  container-type:inline-size;
+  background-image:repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 3.0cqw,
+    #e7edf4 3.08cqw,
+    #e7edf4 3.2cqw
+  );
+}
+.tutor-edu-notebook-margin{width:max(1px,.12cqw)}
+.tutor-edu-notebook-kicker{font-size:clamp(6px,.85cqw,8px)}
+.tutor-edu-notebook-paper-head h3{font-size:clamp(13px,2.3cqw,28px)}
+.tutor-edu-notebook-page-no{font-size:clamp(6px,.85cqw,8px)}
+.tutor-edu-notebook-text,.tutor-edu-notebook-formula{
+  font-size:clamp(8px,2.2cqw,24px)!important;
+}
+.tutor-edu-notebook-paper-foot{font-size:clamp(6px,.82cqw,8px)}
+.tutor-edu-notebook-table table{font-size:clamp(6px,.9cqw,11px)}
+.tutor-edu-notebook-chart>b{font-size:clamp(7px,1cqw,10px)}
+.tutor-edu-notebook-chart-legend{font-size:clamp(6px,.8cqw,8px)}
