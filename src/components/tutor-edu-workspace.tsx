@@ -361,7 +361,7 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
  };
  const stopLesson=()=>{abortRef.current?.abort();stopAudio();setBusy(false);};
 
- return <main className="tutor-app tutor-edu-app flex h-[100svh] min-w-0 overflow-hidden text-neutral-100" data-theme={theme}>
+ return <main className="tutor-app tutor-edu-app flex h-[100svh] min-w-0 overflow-hidden" data-theme={theme}>
   <TutorWorkspaceSidebar mode="edu" expanded={sidebarOpen} items={history.map(item=>({id:item.id,title:item.title||"New lesson",meta:item.updatedAt?new Date(item.updatedAt).toLocaleDateString():""} as TutorSidebarItem))} selectedId={lessonId} onToggle={()=>setSidebarOpen(value=>!value)} onModeChange={onWorkspaceChange} onNew={newLesson} onSelect={selectLesson} onDelete={id=>void deleteLesson(id)} onSettings={()=>setSettingsOpen(true)}/>
   <section className="tutor-edu-main relative flex min-w-0 flex-1 flex-col">
    <button type="button" onClick={()=>setSidebarOpen(true)} className="tutor-edu-sidebar-trigger lg:hidden" aria-label="Open lesson history" title="Open lesson history"><Menu size={18}/></button>
