@@ -5558,3 +5558,347 @@ html[data-theme="light"] .tutor-edu-app .tutor-edu-composer{
   .tutor-edu-app .tutor-edu-excalidraw-stage{height:clamp(430px,65svh,620px);min-height:430px}
   .tutor-edu-progress{width:calc(100% - 20px)}
 }
+
+
+/* Unified prompt-composer polish for Tutor, Tutor X and Tutor Edu. */
+.tutor-composer-dock{
+  flex:none;
+  padding-top:10px;
+  padding-bottom:max(12px,env(safe-area-inset-bottom));
+}
+.tutor-composer{
+  border:1px solid var(--ui-border-strong)!important;
+  border-radius:25px!important;
+  padding:10px 12px 9px!important;
+  background:var(--ui-bg)!important;
+  box-shadow:0 14px 38px rgba(0,0,0,.075),inset 0 1px 0 rgba(255,255,255,.035)!important;
+  transition:border-color .18s ease,box-shadow .18s ease,background-color .18s ease;
+}
+.tutor-composer:focus-within{
+  border-color:var(--ui-focus)!important;
+  box-shadow:var(--ui-ring),0 16px 42px rgba(0,0,0,.09)!important;
+}
+.tutor-composer .tutor-input{
+  display:block;
+  width:100%;
+  min-height:52px;
+  max-height:min(32svh,220px);
+  height:auto;
+  overflow-x:hidden;
+  overflow-y:auto;
+  resize:none;
+  padding:12px 10px 10px!important;
+  border:0;
+  border-radius:12px;
+  background:transparent;
+  color:var(--ui-text)!important;
+  font-size:15px;
+  line-height:1.68;
+  caret-color:var(--ui-accent);
+  scrollbar-width:thin;
+}
+.tutor-composer .tutor-input:focus{outline:none;box-shadow:none}
+.tutor-composer .tutor-input::placeholder{color:var(--ui-subtle)!important;opacity:1}
+.tutor-composer-toolbar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:8px;
+  min-height:44px;
+  border-top:1px solid var(--ui-border);
+  padding-top:8px;
+}
+.tutor-composer-toolbar>div:first-child{
+  display:flex;
+  min-width:0;
+  flex:1 1 auto;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px;
+  overflow:visible;
+}
+.tutor-composer-primary-tools{gap:6px!important;flex-wrap:wrap}
+.tutor-composer-toolbar>div:last-child{
+  display:flex;
+  flex:none;
+  align-items:center;
+  gap:6px;
+  margin-left:auto;
+}
+.tutor-composer-toolbar button{
+  min-width:40px;
+  min-height:40px;
+  border-radius:13px;
+}
+.tutor-composer-toolbar>div:last-child>button[aria-label="Send message"],
+.tutor-composer-toolbar>div:last-child>button[aria-label="Stop response"]{
+  width:42px;
+  height:42px;
+  min-width:42px;
+  min-height:42px;
+  border-radius:15px;
+}
+.tutor-composer-meta{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  margin:7px 4px 0;
+  color:var(--ui-subtle);
+  font-size:10px;
+  line-height:1.4;
+}
+.tutor-composer-meta>span:first-child{white-space:nowrap}
+.tutor-composer-meta>span:last-child{text-align:right}
+
+/* Education composer keeps its teaching-specific upload and dictation actions. */
+.tutor-edu-composer-dock{
+  flex:none;
+  padding:10px 16px max(13px,env(safe-area-inset-bottom));
+  background:transparent!important;
+  border-top:0!important;
+}
+.tutor-edu-composer{
+  width:min(100%,920px);
+  border:1px solid var(--edu-border);
+  border-radius:24px;
+  padding:10px 12px 9px;
+  background:var(--edu-panel);
+  box-shadow:0 14px 36px rgba(0,0,0,.085),inset 0 1px 0 rgba(255,255,255,.035);
+  transition:border-color .18s ease,box-shadow .18s ease;
+}
+.tutor-edu-composer:focus-within{
+  border-color:var(--ui-focus);
+  box-shadow:var(--ui-ring),0 15px 40px rgba(0,0,0,.09);
+}
+.tutor-edu-input{
+  min-height:52px;
+  max-height:min(32svh,220px);
+  height:auto;
+  overflow-y:auto;
+  padding:12px 10px;
+  color:var(--edu-text);
+  font-size:15px;
+  line-height:1.68;
+  caret-color:var(--edu-accent);
+  scrollbar-width:thin;
+}
+.tutor-edu-input::placeholder{color:var(--edu-subtle);opacity:1}
+.tutor-edu-composer-toolbar{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:9px;
+  min-height:44px;
+  padding-top:8px;
+}
+.tutor-edu-composer-toolbar>div:first-child{flex:none;gap:6px}
+.tutor-edu-composer-hint{
+  min-width:0;
+  margin-left:auto;
+  color:var(--edu-subtle);
+  font-size:10px;
+  line-height:1.4;
+  text-align:right;
+  white-space:nowrap;
+}
+.tutor-edu-tool{
+  width:40px;
+  height:40px;
+  border-radius:13px;
+  border:1px solid var(--edu-border);
+  background:var(--edu-bg);
+  color:var(--edu-muted);
+  transition:background-color .16s ease,border-color .16s ease,color .16s ease;
+}
+.tutor-edu-tool:hover:not(:disabled){
+  border-color:var(--ui-border-strong);
+  background:var(--ui-panel-hover);
+  color:var(--ui-text);
+}
+.tutor-edu-send{
+  width:43px;
+  height:43px;
+  min-width:43px;
+  border-radius:15px;
+}
+.tutor-edu-composer-disclaimer{
+  margin-top:7px;
+  text-align:center;
+  font-size:10px;
+}
+
+/* Tutor X: keep the project context visible, but let its controls reflow. */
+.code-composer{
+  flex:none;
+  padding:10px 12px max(12px,env(safe-area-inset-bottom));
+  border-top:0;
+  background:transparent;
+}
+.code-composer-shell{
+  display:flex;
+  flex-direction:column;
+  gap:7px;
+  border:1px solid var(--code-border);
+  border-radius:23px;
+  padding:10px 12px 9px;
+  background:var(--code-bg);
+  box-shadow:0 12px 34px rgba(0,0,0,.08),inset 0 1px 0 rgba(255,255,255,.025);
+  transition:border-color .18s ease,box-shadow .18s ease;
+}
+.code-composer-shell:focus-within{
+  border-color:color-mix(in srgb,var(--code-accent) 62%,var(--code-border));
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--code-accent) 13%,transparent),0 14px 36px rgba(0,0,0,.1);
+}
+.code-project-location{
+  min-width:0;
+  border:0;
+  border-bottom:1px solid var(--code-border);
+  border-radius:0;
+  background:transparent;
+  padding:2px 3px 9px;
+}
+.code-project-location code{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.code-task-input{
+  display:block;
+  width:100%;
+  min-height:52px;
+  max-height:min(32svh,220px);
+  height:auto!important;
+  overflow-x:hidden;
+  overflow-y:auto;
+  resize:none!important;
+  border:0!important;
+  border-radius:12px;
+  background:transparent!important;
+  padding:11px 9px!important;
+  color:var(--code-text);
+  font-size:14px;
+  line-height:1.68;
+  caret-color:var(--code-accent);
+  scrollbar-width:thin;
+}
+.code-task-input:focus{outline:none!important;box-shadow:none!important}
+.code-task-input::placeholder{color:var(--code-muted);opacity:.9}
+.code-composer-input-hint{
+  padding:0 9px 5px;
+  color:var(--code-muted);
+  font-size:10px;
+  line-height:1.4;
+}
+.code-composer-toolbar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:8px;
+  border-top:1px solid var(--code-border);
+  padding-top:8px;
+}
+.code-composer-controls{
+  min-width:0;
+  flex:1 1 auto;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px!important;
+}
+.code-composer-actions{
+  display:flex;
+  flex:none;
+  align-items:center;
+  gap:7px;
+  margin-left:auto;
+}
+.code-composer-tool{
+  width:39px;
+  height:39px;
+  flex:0 0 39px;
+  border-radius:12px;
+}
+.code-composer-effort{
+  min-height:39px;
+  border-radius:12px;
+  padding-inline:10px;
+}
+.code-composer-effort select{font-size:11px}
+.code-view-toggle,.code-send-button{
+  width:40px;
+  height:40px;
+  min-width:40px;
+  border-radius:13px;
+}
+.code-send-button{
+  width:43px;
+  height:43px;
+  min-width:43px;
+  background:var(--code-accent);
+  color:white;
+  box-shadow:0 5px 16px color-mix(in srgb,var(--code-accent) 23%,transparent);
+}
+.code-send-button:disabled{
+  opacity:.42;
+  cursor:not-allowed;
+  box-shadow:none;
+}
+.code-send-button:hover:not(:disabled){filter:brightness(1.08);transform:translateY(-1px)}
+
+@media(max-width:767px){
+  .tutor-composer-dock{padding:7px 9px max(10px,env(safe-area-inset-bottom))}
+  .tutor-composer{border-radius:22px!important;padding:8px 9px!important}
+  .tutor-composer .tutor-input{
+    min-height:50px;
+    max-height:26svh;
+    padding:10px 8px!important;
+    font-size:16px;
+  }
+  .tutor-composer-toolbar{gap:6px;padding-top:7px}
+  .tutor-composer-toolbar>div:first-child{flex:1 1 100%;width:100%;gap:5px}
+  .tutor-composer-toolbar>div:last-child{margin-left:auto}
+  .tutor-composer-meta{gap:4px;margin-top:6px;font-size:9px}
+  .tutor-composer-meta>span:first-child{white-space:normal}
+  .tutor-edu-composer-dock{padding:7px 9px max(10px,env(safe-area-inset-bottom))}
+  .tutor-edu-composer{border-radius:22px;padding:8px 9px}
+  .tutor-edu-input{min-height:50px;max-height:26svh;font-size:16px;padding:10px 8px}
+  .tutor-edu-composer-toolbar{gap:6px;padding-top:7px}
+  .tutor-edu-composer-hint{display:none}
+  .tutor-edu-tool{width:39px;height:39px}
+  .tutor-edu-composer-disclaimer{font-size:9px}
+  .code-composer{padding:7px 9px max(10px,env(safe-area-inset-bottom))}
+  .code-composer-shell{gap:6px;border-radius:20px;padding:9px}
+  .code-project-location{padding-bottom:8px}
+  .code-task-input{min-height:50px;max-height:26svh;font-size:16px;padding:9px 7px!important}
+  .code-composer-input-hint{display:none}
+  .code-composer-toolbar{gap:7px;padding-top:7px}
+  .code-composer-controls{flex:1 1 100%;width:100%;gap:5px!important}
+  .code-composer-actions{margin-left:auto}
+  .code-composer-tool{width:38px;height:38px;flex-basis:38px}
+  .code-composer-effort{min-height:38px}
+}
+@media(max-width:420px){
+  .tutor-composer-dock{padding-inline:7px}
+  .tutor-composer-toolbar>div:first-child{column-gap:4px}
+  .tutor-composer-toolbar>div:last-child{gap:4px}
+  .tutor-composer-meta{align-items:flex-start;flex-direction:column}
+  .tutor-composer-meta>span:last-child{text-align:left}
+  .tutor-edu-composer-dock,.code-composer{padding-inline:7px}
+  .tutor-edu-composer,.code-composer-shell{border-radius:18px;padding:8px}
+  .code-composer-controls{column-gap:4px!important}
+  .code-composer-effort{padding-inline:7px}
+  .code-composer-effort select{max-width:66px}
+}
+@media(max-width:360px){
+  .tutor-composer-toolbar button{min-width:36px;min-height:36px}
+  .tutor-composer-toolbar>div:last-child>button[aria-label="Send message"],
+  .tutor-composer-toolbar>div:last-child>button[aria-label="Stop response"]{width:40px;height:40px;min-width:40px;min-height:40px}
+  .code-composer-controls{gap:3px!important}
+  .code-composer-tool{width:35px;height:35px;flex-basis:35px}
+  .code-composer-effort{padding-inline:5px}
+  .code-composer-effort select{max-width:58px}
+}
+@media(prefers-reduced-motion:reduce){
+  .tutor-composer,.tutor-composer-toolbar button,.tutor-edu-composer,.tutor-edu-tool,.code-composer-shell,.code-composer-tool,.code-send-button{
+    transition:none!important;
+    animation:none!important;
+  }
+}
