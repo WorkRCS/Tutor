@@ -16,6 +16,7 @@ import TutorCanvas from "@/components/tutor-canvas";
 
 const REMARK_PLUGINS=[remarkGfm,remarkMath];
 const REHYPE_PLUGINS=[rehypeKatex];
+const EMPTY_SOURCES:ChatSource[]=[];
 
 function normalizeImportantHighlights(markdown:string){
   // Support a lightweight ==highlight== marker while leaving inline/fenced code untouched.
@@ -73,7 +74,7 @@ const CodeBlock=memo(function CodeBlock({language,code,isStreaming=false}:{langu
   </div>;
 });
 
-function TutorMarkdownView({content,isStreaming=false,sources=[]}:{content:string;isStreaming?:boolean;sources?:ChatSource[]}){
+function TutorMarkdownView({content,isStreaming=false,sources=EMPTY_SOURCES}:{content:string;isStreaming?:boolean;sources?:ChatSource[]}){
   const components=useMemo<Components>(()=>({
     code({className,children}){
       return <code className={className}>{children}</code>;
