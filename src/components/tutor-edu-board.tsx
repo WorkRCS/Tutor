@@ -65,7 +65,7 @@ export default function TutorEduBoard({actions,drawing=false,onClear,title="Teac
         animationDelay:delay+"ms"
       } as React.CSSProperties}><PenLine size={17}/></span>;
     })}
-    {!actions.length&&<div className="tutor-edu-board-empty"><PenLine size={25}/><span>Your teacher's board</span><small>Equations, diagrams and ideas will appear here.</small></div>}
+    {!actions.length&&<div className="tutor-edu-board-empty"><PenLine size={25}/><span>Your teacher&apos;s board</span><small>Equations, diagrams and ideas will appear here.</small></div>}
    </div>
    <div className="tutor-edu-board-foot"><span>{actions.length?actions.length+" pen strokes":"Ready for a lesson"}</span><span>AI teaching board</span></div>
   </section>

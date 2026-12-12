@@ -93,31 +93,41 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
  const refreshHistory=useCallback(async()=>{
   try{const response=await fetch("/api/edu/conversations",{cache:"no-store"});if(response.ok)setHistory(await response.json());}catch{}
  },[]);
- useEffect(()=>{void refreshHistory();},[refreshHistory]);
  useEffect(()=>{
+  let active=true;
+  queueMicrotask(()=>{if(active)void refreshHistory();});
+  return()=>{active=false;};
+ },[refreshHistory]);
+ useEffect(()=>{
+  let active=true;
   const id=initialConversationId??"";
-  setLessonId(id);
-  if(!id){
-   setMessages([]);setInput("");setFiles([]);setNotice("");initialLoadRef.current="";
-   return;
-  }
-  if(initialLoadRef.current===id)return;
-  initialLoadRef.current=id;
-  const controller=new AbortController();
-  void (async()=>{
-   try{
-    const response=await fetch("/api/edu/conversations/"+encodeURIComponent(id),{cache:"no-store",signal:controller.signal});
-    const data=await response.json().catch(()=>({}));
-    if(!response.ok)throw new Error(data.error||"Lesson could not be loaded.");
-    if(!controller.signal.aborted){
-     setMessages(Array.isArray(data.messages)?data.messages:[]);
-     setNotice("");
+  if(initialLoadRef.current!==id){
+   initialLoadRef.current=id;
+   const controller=new AbortController();
+   queueMicrotask(()=>{
+    if(!active)return;
+    setLessonId(id);
+    if(!id){
+     setMessages([]);setInput("");setFiles([]);setNotice("");
+     return;
     }
-   }catch(error){
-    if(!controller.signal.aborted)setNotice(error instanceof Error?error.message:"Lesson could not be loaded.");
-   }
-  })();
-  return()=>controller.abort();
+    void (async()=>{
+     try{
+      const response=await fetch("/api/edu/conversations/"+encodeURIComponent(id),{cache:"no-store",signal:controller.signal});
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(data.error||"Lesson could not be loaded.");
+      if(active&&!controller.signal.aborted){
+       setMessages(Array.isArray(data.messages)?data.messages:[]);
+       setNotice("");
+      }
+     }catch(error){
+      if(active&&!controller.signal.aborted)setNotice(error instanceof Error?error.message:"Lesson could not be loaded.");
+     }
+    })();
+   });
+   return()=>{active=false;controller.abort();};
+  }
+  return()=>{active=false;};
  },[initialConversationId]);
  useEffect(()=>()=>{abortRef.current?.abort();recognitionRef.current?.stop();recorderRef.current?.stop();streamRef.current?.getTracks().forEach(track=>track.stop());currentAudioRef.current?.pause();},[]);
  useEffect(()=>{
