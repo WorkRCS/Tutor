@@ -2,7 +2,7 @@
 
 import {useCallback,useEffect,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import {useRouter} from "next/navigation";
-import {ArrowUp,AudioLines,FilePlus2,GraduationCap,LoaderCircle,Menu,Mic,MicOff,Pause,Play,Plus,Square,Volume2,VolumeX,X,Atom,Calculator,Globe2} from "lucide-react";
+import {ArrowUp,AudioLines,FilePlus2,GraduationCap,LoaderCircle,Menu,Mic,MicOff,Pause,Play,Plus,Square,VolumeX,X,Atom,Calculator,Globe2} from "lucide-react";
 import TutorWorkspaceSidebar,{type TutorSidebarItem} from "@/components/tutor-workspace-sidebar";
 import TutorEduBoard from "@/components/tutor-edu-board";
 import TutorMarkdown from "@/components/tutor-markdown";
@@ -178,22 +178,7 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
  const enqueueAudio=useCallback((item:SpeechItem)=>{
   audioQueueRef.current.push(item);playNextAudio();
  },[playNextAudio]);
- const replayVoice=useCallback(async(text:string)=>{
-  stopAudio();setNotice("Preparing the teacher's voice…");
-  const parts=splitNarration(text);let completed=0;
-  try{
-   for(;completed<parts.length;completed++){
-    const part=parts[completed];
-    const response=await fetch("/api/edu/speech",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:part})});
-    const data=await response.json();if(!response.ok)throw new Error(data.error||"Voice generation failed.");
-    audioQueueRef.current.push({...data,text:part});
-   }
-   setNotice("");
-  }catch(error){
-   setNotice(error instanceof Error?error.message+" Gemini voice could not generate the remaining narration.":"Gemini voice generation failed. No device voice was substituted.");
-  }
-  playNextAudio();
- },[playNextAudio,stopAudio]);
+
  const newLesson=()=>{
   if(busy)return;
   stopAudio();abortRef.current?.abort();setLessonId("");setMessages([]);setInput("");setFiles([]);setNotice("");
