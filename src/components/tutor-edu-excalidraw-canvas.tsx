@@ -229,7 +229,7 @@ export default function TutorEduExcalidrawBoard({steps=[],actions,drawing=false,
     <div className="tutor-edu-board-heading"><span className={"tutor-edu-board-live-dot"+(isLive?" is-live":"")}/><span>{title}</span></div>
     <div className="tutor-edu-board-actions">
      <span className={"tutor-edu-board-status"+(isLive?" is-writing":"")}>{isLive?"Writing and explaining":renderedCount?"Lesson board ready":"Waiting for the lesson"}</span>
-     <button type="button" onClick={()=>void handleDownload()} disabled={!onDownload||downloading||isLive||!renderedCount} aria-label="Download lesson canvas PDF" title="Download canvas PDF">{downloading?<span className="tutor-edu-board-spinner"/>:<FileDown size={14}/>}</button>
+     <button type="button" onClick={()=>void handleDownload()} disabled={!onDownload||downloading||isLive||!renderedCount} aria-label="Download full lesson PDF" title="Export lesson PDF">{downloading?<span className="tutor-edu-board-spinner"/>:<FileDown size={14}/>}</button>
      <button type="button" onClick={()=>setExpanded(value=>!value)} aria-label={expanded?"Exit full screen":"Expand canvas"} title={expanded?"Exit full screen":"Expand canvas"}>{expanded?<Minimize2 size={14}/>:<Maximize2 size={14}/>}</button>
     </div>
    </div>
