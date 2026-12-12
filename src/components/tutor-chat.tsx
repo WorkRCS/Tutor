@@ -277,7 +277,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   useEffect(()=>{
     const field=textareaRef.current;if(!field)return;
     field.style.height="auto";
-    field.style.height=Math.min(field.scrollHeight,220)+"px";
+    field.style.height=Math.min(field.scrollHeight,112)+"px";
   },[input]);
   useEffect(()=>{
     const displayMode=window.matchMedia("(display-mode: standalone)");
