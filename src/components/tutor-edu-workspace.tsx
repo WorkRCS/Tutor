@@ -334,7 +334,7 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
   <section className="tutor-edu-main relative flex min-w-0 flex-1 flex-col">
    <button type="button" onClick={()=>setSidebarOpen(true)} className="tutor-edu-sidebar-trigger lg:hidden" aria-label="Open lesson history" title="Open lesson history"><Menu size={18}/></button>
    <div className="tutor-edu-scroll min-h-0 flex-1 overflow-y-auto" ref={scrollRef}>
-    <div className="tutor-edu-content mx-auto w-full max-w-5xl px-3 pb-12 pt-16 sm:px-6 sm:pt-8">
+    <div className="tutor-edu-content mx-auto w-full max-w-5xl px-3 pb-12 pt-16 sm:px-6 lg:pt-8">
      {!messages.length?<section className="tutor-edu-welcome mx-auto max-w-3xl">
        <div className="tutor-edu-welcome-icon"><GraduationCap size={28}/></div>
        <h1>What would you like to learn today?</h1>
