@@ -276,7 +276,7 @@ export default function CodeWorkspace({onNavigate,theme,onChangeTheme}:Props){
  useEffect(()=>{
   const field=taskInputRef.current;if(!field)return;
   field.style.height="auto";
-  field.style.height=Math.min(field.scrollHeight,220)+"px";
+  field.style.height=Math.min(field.scrollHeight,112)+"px";
  },[task]);
   useEffect(()=>{
    const feed=agentFeedRef.current;
@@ -481,7 +481,7 @@ export default function CodeWorkspace({onNavigate,theme,onChangeTheme}:Props){
   window.addEventListener("popstate",handlePopState);
   return()=>window.removeEventListener("popstate",handlePopState);
  },[activeTaskId]);
- useEffect(()=>{const input=taskInputRef.current;if(!input)return;input.style.height="auto";const maxHeight=176;input.style.height=Math.min(input.scrollHeight,maxHeight)+"px";input.style.overflowY=input.scrollHeight>maxHeight?"auto":"hidden";},[task]);
+ useEffect(()=>{const input=taskInputRef.current;if(!input)return;input.style.height="auto";const maxHeight=112;input.style.height=Math.min(input.scrollHeight,maxHeight)+"px";input.style.overflowY=input.scrollHeight>maxHeight?"auto":"hidden";},[task]);
  const changedPaths=useMemo(()=>new Set(ops.map(op=>op.path)),[ops]);
   const completedStepCount=steps.filter(step=>step.status==="complete").length;
   const progressPercent=steps.length?Math.round(completedStepCount/steps.length*100):0;
