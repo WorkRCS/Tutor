@@ -275,6 +275,11 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const dictationBaseRef=useRef("");
   useEffect(()=>()=>{abortControllerRef.current?.abort();speechRecognitionRef.current?.abort();mediaRecorderRef.current?.stop();recordingStreamRef.current?.getTracks().forEach(track=>track.stop());},[]);
   useEffect(()=>{
+    const field=textareaRef.current;if(!field)return;
+    field.style.height="auto";
+    field.style.height=Math.min(field.scrollHeight,220)+"px";
+  },[input]);
+  useEffect(()=>{
     const displayMode=window.matchMedia("(display-mode: standalone)");
     const updateStandalone=()=>{
       const iosStandalone=(navigator as Navigator&{standalone?:boolean}).standalone===true;
@@ -1004,7 +1009,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
               <span className="min-w-0 flex-1 truncate">Editing message · sending will replace this message and later replies</span>
               <button type="button" onClick={cancelMessageEdit} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition hover:bg-black/10" aria-label="Cancel message edit" title="Cancel edit"><X size={14}/></button>
             </div>}
-            <textarea ref={textareaRef} value={input} onChange={event=>setInput(event.target.value)} onKeyDown={handleKeyDown} aria-label="Message Tutor" placeholder={imageMode?"Describe the image you want Tutor to create…":"Message Tutor"} enterKeyHint="send" autoComplete="off" autoCorrect="on" spellCheck rows={1} className="tutor-input max-h-36 min-h-9 w-full resize-none bg-transparent px-2.5 py-2 text-sm leading-6 text-neutral-100 outline-none placeholder:text-neutral-500"/>
+            <textarea ref={textareaRef} value={input} onChange={event=>setInput(event.target.value)} onKeyDown={handleKeyDown} aria-label="Message Tutor" aria-describedby="tutor-composer-input-hint" placeholder={imageMode?"Describe the image you want Tutor to create…":"Message Tutor"} enterKeyHint="send" autoComplete="off" autoCorrect="on" spellCheck rows={1} className="tutor-input w-full resize-none bg-transparent px-2.5 py-2 text-sm leading-6 outline-none"/>
             <div className="tutor-composer-toolbar flex items-center justify-between gap-2">
               <div className="tutor-composer-tools-row flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
                 <ComposerActionMenus
@@ -1027,7 +1032,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
               </div>
             </div>
           </div>
-          <p className="mt-2 text-center text-[10px] text-neutral-600">Tutor can make mistakes. Check important information.</p>
+          <div className="tutor-composer-meta"><span id="tutor-composer-input-hint">Enter to send <span aria-hidden="true">·</span> Shift + Enter for a new line</span><span>Tutor can make mistakes. Check important information.</span></div>
         </div>
       </div>
     </section>
