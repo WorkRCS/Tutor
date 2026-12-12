@@ -1,16 +1,19 @@
 "use client";
 
 import {useCallback,useEffect,useMemo,useRef,useState,type ComponentProps} from "react";
-import {Excalidraw,CaptureUpdateAction,convertToExcalidrawElements,sceneCoordsToViewportCoords} from "@excalidraw/excalidraw";
+import {Excalidraw,CaptureUpdateAction,convertToExcalidrawElements,exportToCanvas,sceneCoordsToViewportCoords} from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import {FileDown,Maximize2,Minimize2,PenLine} from "lucide-react";
-import type {EduBoardAction,EduBoardElement,EduBoardStep} from "@/lib/types";
+import type {EduBoardAction,EduBoardElement,EduBoardLineElement,EduBoardStep} from "@/lib/types";
 
 type ExcalidrawApi=Parameters<NonNullable<ComponentProps<typeof Excalidraw>["excalidrawAPI"]>>[0];
 type Layout={width:number;height:number;marginX:number;contentWidth:number;contentTop:number;contentHeight:number};
 type Point={x:number;y:number};
-type NativeResult={skeleton:Record<string,unknown>;route:Point[]};
-export type TutorEduExcalidrawBoardProps={steps?:EduBoardStep[];actions:EduBoardAction[];drawing?:boolean;activeStepId?:string|null;completedStepIds?:string[];downloading?:boolean;onDownload?:()=>void;title?:string};
+type NativeResult={skeleton:Record<string,unknown>;route:Point[];duration:number};
+export type TutorEduExcalidrawBoardProps={
+ steps?:EduBoardStep[];actions:EduBoardAction[];drawing?:boolean;activeStepId?:string|null;completedStepIds?:string[];
+ downloading?:boolean;onDownload?:(canvasDataUrl:string)=>void;onExportError?:(message:string)=>void;onRenderError?:(message:string)=>void;title?:string
+};
 
 const DESKTOP_LAYOUT:Layout={width:1500,height:900,marginX:64,contentWidth:1372,contentTop:140,contentHeight:700};
 const MOBILE_LAYOUT:Layout={width:720,height:960,marginX:34,contentWidth:652,contentTop:170,contentHeight:720};
@@ -23,15 +26,17 @@ function legacyFormula(value:string){
 }
 function legacyElements(actions:EduBoardAction[]):EduBoardElement[]{
  return actions.map(action=>{
-  if(action.type==="text"||action.type==="formula")return {type:"text",x:action.x,y:action.y,text:action.type==="formula"?legacyFormula(action.text):action.text,fontSize:action.size??22,color:action.color??"chalk"};
+  if(action.type==="text")return {type:"text",x:action.x,y:action.y,text:action.text,fontSize:action.size??22,color:action.color??"chalk"};
+  if(action.type==="formula")return {type:"text",x:action.x,y:action.y,text:legacyFormula(action.text),fontSize:action.size??22,color:action.color??"chalk"};
   if(action.type==="rect")return {type:"rectangle",x:action.x,y:action.y,width:action.width,height:action.height,color:action.color??"chalk",fill:!!action.fill,strokeWidth:action.strokeWidth??2};
   if(action.type==="circle")return {type:"ellipse",x:action.x-action.r,y:action.y-action.r,width:action.r*2,height:action.r*2,color:action.color??"chalk",fill:!!action.fill,strokeWidth:action.width??2};
-  if(action.type==="line"||action.type==="arrow")return {type:action.type,points:[{x:action.x,y:action.y},{x:action.x2,y:action.y2}],color:action.color??"chalk",strokeWidth:action.width??2};
+  if(action.type==="line")return {type:"line",points:[{x:action.x,y:action.y},{x:action.x2,y:action.y2}],color:action.color??"chalk",strokeWidth:action.width??2};
+  if(action.type==="arrow")return {type:"arrow",points:[{x:action.x,y:action.y},{x:action.x2,y:action.y2}],color:action.color??"chalk",strokeWidth:action.width??2};
   if(action.type==="path")return {type:"line",points:action.points.map(point=>({x:point.x,y:point.y})),color:action.color??"chalk",strokeWidth:action.width??3};
   return {type:"ellipse",x:action.x-8,y:action.y-8,width:16,height:16,label:action.label,color:action.color??"cyan",fill:true};
  });
 }
-function pageElements(step:EduBoardStep):EduBoardElement[]{if(step.elements&&step.elements.length)return step.elements;return legacyElements(step.actions??[]);}
+function pageElements(step:EduBoardStep):EduBoardElement[]{return step.elements?.length?step.elements:legacyElements(step.actions??[]);}
 function mappedPoint(x:number,y:number,pageTop:number,layout:Layout):Point{
  return {x:layout.marginX+Math.max(0,Math.min(1000,x))/1000*layout.contentWidth,y:pageTop+layout.contentTop+Math.max(0,Math.min(1000,y))/1000*layout.contentHeight};
 }
@@ -43,86 +48,125 @@ function pageSkeletons(step:EduBoardStep,index:number,layout:Layout){
   {type:"line",x:42,y:y+96,width:layout.width-84,height:1,points:[[0,0],[layout.width-84,0]],strokeColor:"#3c5879",strokeWidth:1,roughness:0,locked:true}
  ];
 }
-function lineSegment(item:EduBoardElement,a:Point,b:Point,last:boolean):NativeResult{
- const left=Math.min(a.x,b.x),top=Math.min(a.y,b.y),width=Math.max(1,Math.abs(b.x-a.x)),height=Math.max(1,Math.abs(b.y-a.y));
- const skeleton:Record<string,unknown>={type:item.type==="arrow"&&last?"arrow":"line",x:left,y:top,width,height,points:[[a.x-left,a.y-top],[b.x-left,b.y-top]],strokeColor:palette[item.color??"chalk"]??palette.chalk,strokeWidth:item.strokeWidth??2,roughness:.5};
- if(item.type==="arrow"&&last)skeleton.endArrowhead="arrow";
- if(item.label&&last)skeleton.label={text:item.label,fontSize:15,fontFamily:1};
- return {skeleton,route:[a,b]};
+function durationFor(route:Point[]){
+ let distance=0;for(let index=1;index<route.length;index++)distance+=Math.hypot(route[index].x-route[index-1].x,route[index].y-route[index-1].y);
+ return Math.max(24,Math.min(110,25+distance/5.5));
+}
+function strokePart(a:Point,b:Point,color:string,width:number,arrow=false,label?:string):NativeResult{
+ const left=Math.min(a.x,b.x),top=Math.min(a.y,b.y);
+ const skeleton:Record<string,unknown>={
+  type:arrow?"arrow":"line",x:left,y:top,width:Math.max(1,Math.abs(b.x-a.x)),height:Math.max(1,Math.abs(b.y-a.y)),
+  points:[[a.x-left,a.y-top],[b.x-left,b.y-top]],strokeColor:color,strokeWidth:width,roughness:.65
+ };
+ if(arrow)skeleton.endArrowhead="arrow";
+ if(label)skeleton.label={text:label,fontSize:15,fontFamily:1};
+ const route=[a,b];return {skeleton,route,duration:durationFor(route)};
+}
+function lineParts(item:EduBoardLineElement|Extract<EduBoardElement,{type:"arrow"}>,pageTop:number,layout:Layout):NativeResult[]{
+ const points=item.points.map(point=>mappedPoint(point.x,point.y,pageTop,layout));
+ return points.slice(1).map((point,index)=>strokePart(points[index],point,palette[item.color??"chalk"]??palette.chalk,item.strokeWidth??2,item.type==="arrow"&&index===points.length-2,index===points.length-2?item.label:undefined));
+}
+function textParts(text:string,origin:Point,fontSize:number,color:string,maxWidth:number):NativeResult[]{
+ const maxChars=Math.max(10,Math.min(110,Math.floor(maxWidth/(fontSize*.56))));
+ const lines:string[]=[];
+ for(const paragraph of text.split(/\r?\n/)){
+  const words=paragraph.split(/\s+/).filter(Boolean);let current="";
+  for(const word of words){
+   if(current&&current.length+word.length+1>maxChars){lines.push(current);current="";}
+   if(word.length>maxChars){
+    if(current){lines.push(current);current="";}
+    for(let offset=0;offset<word.length;offset+=maxChars)lines.push(word.slice(offset,offset+maxChars));
+   }else current=[current,word].filter(Boolean).join(" ");
+  }
+  if(current)lines.push(current);
+ }
+ const result:NativeResult[]=[];
+ lines.forEach((line,lineIndex)=>{
+  const lineY=origin.y+lineIndex*fontSize*1.45;
+  for(let offset=0;offset<line.length;offset+=4){
+   const chunk=line.slice(offset,offset+4),start={x:origin.x+offset*fontSize*.55,y:lineY};
+   const end={x:start.x+Math.max(12,chunk.length*fontSize*.55),y:start.y};
+   result.push({skeleton:{type:"text",x:start.x,y:start.y,text:chunk,fontSize,fontFamily:1,strokeColor:color,roughness:1},route:[start,end],duration:durationFor([start,end])});
+  }
+ });
+ return result;
+}
+function shapeParts(item:Extract<EduBoardElement,{type:"rectangle"|"ellipse"|"diamond"}>,pageTop:number,layout:Layout):NativeResult[]{
+ const origin=mappedPoint(item.x,item.y,pageTop,layout);
+ const width=item.width/1000*layout.contentWidth,height=item.height/1000*layout.contentHeight;
+ const color=palette[item.color??"chalk"]??palette.chalk;
+ const result:NativeResult[]=[];
+ if(item.fill){
+  const fillColor=paletteFill[item.fillColor??item.color??"blue"]??paletteFill.blue;
+  result.push({skeleton:{type:item.type,x:origin.x,y:origin.y,width,height,strokeColor:fillColor,backgroundColor:fillColor,fillStyle:"solid",strokeWidth:1,roughness:0,opacity:35},route:[],duration:0});
+ }
+ let points:Point[];
+ if(item.type==="ellipse"){
+  const centerX=origin.x+width/2,centerY=origin.y+height/2;
+  points=Array.from({length:33},(_,index)=>({x:centerX+Math.cos(index/32*Math.PI*2)*width/2,y:centerY+Math.sin(index/32*Math.PI*2)*height/2}));
+ }else if(item.type==="diamond"){
+  points=[{x:origin.x+width/2,y:origin.y},{x:origin.x+width,y:origin.y+height/2},{x:origin.x+width/2,y:origin.y+height},{x:origin.x,y:origin.y+height/2},{x:origin.x+width/2,y:origin.y}];
+ }else{
+  points=[origin,{x:origin.x+width,y:origin.y},{x:origin.x+width,y:origin.y+height},{x:origin.x,y:origin.y+height},origin];
+ }
+ for(let index=1;index<points.length;index++)result.push(strokePart(points[index-1],points[index],color,item.strokeWidth??2));
+ if(item.label){
+  const labelWidth=item.label.length*9;
+  const labelOrigin={x:origin.x+width/2-labelWidth/2,y:origin.y+height/2-9};
+  result.push(...textParts(item.label,labelOrigin,18,color,Math.max(24,width-20)));
+ }
+ return result;
 }
 function nativeParts(item:EduBoardElement,pageTop:number,layout:Layout):NativeResult[]{
- if(item.type==="line"||item.type==="arrow"){
-  const points=item.points.map(point=>mappedPoint(point.x,point.y,pageTop,layout));
-  return points.slice(1).map((point,index)=>lineSegment(item,points[index],point,index===points.length-2));
- }
- const color=palette[item.color??"chalk"]??palette.chalk;
+ if(item.type==="line"||item.type==="arrow")return lineParts(item,pageTop,layout);
  if(item.type==="text"){
-  const size=item.fontSize??22;
-  const lines=item.text.split(/\r?\n/);
-  const result:NativeResult[]=[];
-  lines.forEach((line,lineIndex)=>{
-   const words=line.split(/\s+/).filter(Boolean);let chunks:string[]=[],current="";
-   for(const word of words){
-    if(current&&current.length+word.length+1>18){chunks.push(current);current="";}
-    if(word.length>22){
-     if(current){chunks.push(current);current="";}
-     for(let offset=0;offset<word.length;offset+=18)chunks.push(word.slice(offset,offset+18));
-    }else current=[current,word].filter(Boolean).join(" ");
-   }
-   if(current)chunks.push(current);
-   if(!chunks.length)chunks=[" "];
-   let offset=0;
-   chunks.forEach(chunk=>{
-    const point=mappedPoint(item.x,item.y+lineIndex*size*1.55,pageTop,layout);
-    const start={x:point.x+offset,y:point.y};
-    result.push({skeleton:{type:"text",x:start.x,y:start.y,text:chunk,fontSize:size,fontFamily:1,strokeColor:color,roughness:1},route:[start,{x:start.x+Math.max(25,Math.min(450,chunk.length*size*.53)),y:start.y}]});
-    offset+=chunk.length*size*.55;
-   });
-  });
-  return result;
+  const origin=mappedPoint(item.x,item.y,pageTop,layout),size=item.fontSize??24,color=palette[item.color??"chalk"]??palette.chalk;
+  return textParts(item.text,origin,size,color,layout.marginX+layout.contentWidth-origin.x-16);
  }
- const origin=mappedPoint(item.x,item.y,pageTop,layout),width=Math.max(8,item.width/1000*layout.contentWidth),height=Math.max(8,item.height/1000*layout.contentHeight);
- const skeleton:Record<string,unknown>={type:item.type,x:origin.x,y:origin.y,width,height,strokeColor:color,backgroundColor:item.fill?(paletteFill[item.fillColor??item.color??"blue"]??paletteFill.blue):"transparent",fillStyle:"solid",strokeWidth:item.strokeWidth??2,roughness:1};
- if(item.label)skeleton.label={text:item.label,fontSize:18,fontFamily:1};
- return [{skeleton,route:[origin,{x:origin.x+width,y:origin.y},{x:origin.x+width,y:origin.y+height},{x:origin.x,y:origin.y+height},origin]}];
+ return shapeParts(item,pageTop,layout);
 }
-function convertNative(elements:Record<string,unknown>[]){
- return convertToExcalidrawElements(elements as never,{regenerateIds:true});
-}
+function convertNative<T extends object>(elements:T[]){return convertToExcalidrawElements(elements as never,{regenerateIds:true});}
 function appendNative(api:ExcalidrawApi,elements:ReturnType<typeof convertNative>){
  if(elements.length)api.updateScene({elements:[...api.getSceneElements(),...elements],captureUpdate:CaptureUpdateAction.EVENTUALLY});
 }
 
-export default function TutorEduExcalidrawBoard({steps=[],actions,drawing=false,activeStepId=null,downloading=false,onDownload,title="Teaching board"}:TutorEduExcalidrawBoardProps){
+export default function TutorEduExcalidrawBoard({steps=[],actions,drawing=false,activeStepId=null,completedStepIds=[],downloading=false,onDownload,onExportError,onRenderError,title="Teaching board"}:TutorEduExcalidrawBoardProps){
  const [apiReady,setApiReady]=useState(false),[mobile,setMobile]=useState(false),[layoutReady,setLayoutReady]=useState(false),[expanded,setExpanded]=useState(false),[renderedCount,setRenderedCount]=useState(0);
- const boardRef=useRef<HTMLElement|null>(null),stageRef=useRef<HTMLDivElement|null>(null),penRef=useRef<HTMLDivElement|null>(null);
- const apiRef=useRef<ExcalidrawApi|null>(null),renderedRef=useRef(new Set<string>()),queueRef=useRef<Promise<void>>(Promise.resolve()),lastPenRef=useRef<Point|null>(null);
+ const boardRef=useRef<HTMLElement|null>(null),penRef=useRef<HTMLDivElement|null>(null),apiRef=useRef<ExcalidrawApi|null>(null);
+ const renderedRef=useRef(new Set<string>()),queueRef=useRef<Promise<void>>(Promise.resolve()),lastPenRef=useRef<Point|null>(null);
  const visibleSteps=useMemo(()=>steps.length?steps:(actions.length?[{id:"legacy",caption:"Saved lesson",narration:"",actions}]:[]),[steps,actions]);
  const layout=mobile?MOBILE_LAYOUT:DESKTOP_LAYOUT;
  const attachApi=useCallback((api:ExcalidrawApi)=>{apiRef.current=api;setApiReady(true);},[]);
  useEffect(()=>{
   const element=boardRef.current;if(!element)return;
-  const observer=new ResizeObserver(entries=>{const width=entries[0]?.contentRect.width??element.getBoundingClientRect().width;if(renderedRef.current.size===0)setMobile(width<680);setLayoutReady(true);});
+  const observer=new ResizeObserver(observations=>{
+   const width=observations[0]?.contentRect.width??element.getBoundingClientRect().width;
+   if(renderedRef.current.size===0)setMobile(width<680);
+   setLayoutReady(true);
+  });
   observer.observe(element);return()=>observer.disconnect();
  },[]);
  const animatePen=useCallback((route:Point[],api:ExcalidrawApi,duration:number)=>{
   const pen=penRef.current;if(!pen||!route.length)return Promise.resolve();
-  const points=[...(lastPenRef.current?[lastPenRef.current]:[]),...route],lengths:number[]=[];
-  let total=0;
-  for(let i=1;i<points.length;i++){const len=Math.hypot(points[i].x-points[i-1].x,points[i].y-points[i-1].y);lengths.push(len);total+=len;}
+  const points=[...(lastPenRef.current?[lastPenRef.current]:[]),...route],lengths:number[]=[];let total=0;
+  for(let index=1;index<points.length;index++){const length=Math.hypot(points[index].x-points[index-1].x,points[index].y-points[index-1].y);lengths.push(length);total+=length;}
   total=Math.max(1,total);pen.style.opacity="1";
   return new Promise<void>(resolve=>{
    let start=0;
    const frame=(time:number)=>{
+    if(!penRef.current){resolve();return;}
     if(!start)start=time;
     const progress=Math.min(1,(time-start)/duration),travel=total*(1-Math.pow(1-progress,3));
     let left=travel,pos=points[points.length-1];
-    for(let i=0;i<lengths.length;i++){
-     if(left<=lengths[i]||i===lengths.length-1){const part=lengths[i]===0?1:Math.min(1,left/lengths[i]);pos={x:points[i].x+(points[i+1].x-points[i].x)*part,y:points[i].y+(points[i+1].y-points[i].y)*part};break;}
-     left-=lengths[i];
+    for(let index=0;index<lengths.length;index++){
+     if(left<=lengths[index]||index===lengths.length-1){
+      const part=lengths[index]===0?1:Math.min(1,left/lengths[index]);
+      pos={x:points[index].x+(points[index+1].x-points[index].x)*part,y:points[index].y+(points[index+1].y-points[index].y)*part};break;
+     }
+     left-=lengths[index];
     }
     const state=api.getAppState(),view=sceneCoordsToViewportCoords({sceneX:pos.x,sceneY:pos.y},state);
-    pen.style.left=(view.x-state.offsetLeft)+"px";pen.style.top=(view.y-state.offsetTop)+"px";
+    penRef.current.style.left=(view.x-state.offsetLeft)+"px";penRef.current.style.top=(view.y-state.offsetTop)+"px";
     if(progress<1)window.requestAnimationFrame(frame);else{lastPenRef.current=route[route.length-1];resolve();}
    };
    window.requestAnimationFrame(frame);
@@ -136,7 +180,8 @@ export default function TutorEduExcalidrawBoard({steps=[],actions,drawing=false,
   if(frame[0])api.scrollToContent(frame[0],{fitToContent:true,animate:true,duration:520});
   lastPenRef.current={x:layout.marginX+24,y:pageTop+layout.contentTop-18};
   for(const item of pageElements(step))for(const part of nativeParts(item,pageTop,layout)){
-   if(animate)await animatePen(part.route,api,item.type==="line"||item.type==="arrow"?155:220);
+   if(part.route.length&&animate)await animatePen(part.route,api,part.duration);
+   if(penRef.current&&part.route.length&&!animate)penRef.current.style.opacity="0";
    appendNative(api,convertNative([part.skeleton]));
   }
   if(penRef.current)penRef.current.style.opacity="0";
@@ -147,8 +192,8 @@ export default function TutorEduExcalidrawBoard({steps=[],actions,drawing=false,
   const index=visibleSteps.findIndex(step=>step.id===activeStepId);
   if(index<0||renderedRef.current.has(activeStepId))return;
   const step=visibleSteps[index];
-  queueRef.current=queueRef.current.then(()=>renderStep(step,index,true)).catch(()=>{renderedRef.current.delete(step.id);if(penRef.current)penRef.current.style.opacity="0";});
- },[apiReady,layoutReady,activeStepId,visibleSteps,renderStep]);
+  queueRef.current=queueRef.current.then(()=>renderStep(step,index,true)).catch(error=>{renderedRef.current.delete(step.id);if(penRef.current)penRef.current.style.opacity="0";onRenderError?.(error instanceof Error?error.message:"The Excalidraw page could not be drawn.");});
+ },[apiReady,layoutReady,activeStepId,visibleSteps,renderStep,onRenderError]);
  useEffect(()=>{
   if(!apiReady||!layoutReady||drawing||activeStepId||!visibleSteps.length)return;
   const pending=visibleSteps.map((step,index)=>({step,index})).filter(item=>!renderedRef.current.has(item.step.id));
@@ -157,20 +202,31 @@ export default function TutorEduExcalidrawBoard({steps=[],actions,drawing=false,
    for(const item of pending)await renderStep(item.step,item.index,false);
    const api=apiRef.current,elements=api?.getSceneElements()??[];
    if(api&&elements.length)api.scrollToContent(elements,{fitToContent:true,animate:true,duration:520});
-  }).catch(()=>undefined);
- },[apiReady,layoutReady,drawing,activeStepId,visibleSteps,renderStep]);
+  }).catch(error=>onRenderError?.(error instanceof Error?error.message:"The saved Excalidraw scene could not be restored."));
+ },[apiReady,layoutReady,drawing,activeStepId,visibleSteps,renderStep,onRenderError]);
+ const handleDownload=useCallback(async()=>{
+  const api=apiRef.current;
+  if(!api||!onDownload){onExportError?.("The Excalidraw scene is not ready to export yet.");return;}
+  try{
+   const elements=api.getSceneElements();
+   if(!elements.length){onExportError?.("There is no lesson drawing to export yet.");return;}
+   const appState=api.getAppState();
+   const canvas=await exportToCanvas({elements,appState:{...appState,exportBackground:true,exportWithDarkMode:true},files:api.getFiles(),exportPadding:42});
+   onDownload(canvas.toDataURL("image/png"));
+  }catch(error){onExportError?.(error instanceof Error?error.message:"The full teaching canvas could not be exported.");}
+ },[onDownload,onExportError]);
  const isLive=!!drawing||!!activeStepId,actionCount=visibleSteps.reduce((sum,step)=>sum+pageElements(step).length,0);
  return (
-  <section ref={boardRef} className={"tutor-edu-board tutor-edu-excalidraw-board"+(expanded?" is-expanded":"")} aria-label={title} data-animation-duration={drawing?Math.min(actionCount*220,9000):0}>
+  <section ref={boardRef} className={"tutor-edu-board tutor-edu-excalidraw-board"+(expanded?" is-expanded":"")} aria-label={title} data-animation-duration={drawing?Math.min(actionCount*120,9000):0}>
    <div className="tutor-edu-board-topbar tutor-edu-excalidraw-topbar">
     <div className="tutor-edu-board-heading"><span className={"tutor-edu-board-live-dot"+(isLive?" is-live":"")}/><span>{title}</span></div>
     <div className="tutor-edu-board-actions">
      <span className={"tutor-edu-board-status"+(isLive?" is-writing":"")}>{isLive?"Writing and explaining":renderedCount?"Lesson board ready":"Waiting for the lesson"}</span>
-     <button type="button" onClick={onDownload} disabled={!onDownload||downloading||isLive||!renderedCount} aria-label="Download lesson canvas PDF" title="Download canvas PDF">{downloading?<span className="tutor-edu-board-spinner"/>:<FileDown size={14}/>}</button>
+     <button type="button" onClick={()=>void handleDownload()} disabled={!onDownload||downloading||isLive||!renderedCount} aria-label="Download lesson canvas PDF" title="Download canvas PDF">{downloading?<span className="tutor-edu-board-spinner"/>:<FileDown size={14}/>}</button>
      <button type="button" onClick={()=>setExpanded(value=>!value)} aria-label={expanded?"Exit full screen":"Expand canvas"} title={expanded?"Exit full screen":"Expand canvas"}>{expanded?<Minimize2 size={14}/>:<Maximize2 size={14}/>}</button>
     </div>
    </div>
-   <div ref={stageRef} className="tutor-edu-excalidraw-stage">
+   <div className="tutor-edu-excalidraw-stage">
     <Excalidraw excalidrawAPI={attachApi} initialData={emptyInitialData} theme="dark" gridModeEnabled={false} viewModeEnabled={!!drawing} autoFocus={false} UIOptions={{canvasActions:{changeViewBackgroundColor:false,clearCanvas:false,export:false,loadScene:false,saveAsImage:false,saveToActiveFile:false,toggleTheme:false}}}/>
     <div ref={penRef} className="tutor-edu-excalidraw-pen" aria-hidden="true"><PenLine size={20}/></div>
     {!apiReady&&<div className="tutor-edu-excalidraw-loading">Starting the interactive teaching canvas…</div>}

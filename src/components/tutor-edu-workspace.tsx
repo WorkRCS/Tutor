@@ -206,19 +206,6 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
   }
   playNextAudio();
  },[playNextAudio,stopAudio]);
- const replayVoice=useCallback(async(text:string)=>{
-  stopAudio();setNotice("Preparing the teacher's voice…");
-  const parts=splitNarration(text);
-  try{
-   for(const part of parts){
-    const response=await fetch("/api/edu/speech",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:part})});
-    const data=await response.json();if(!response.ok)throw new Error(data.error||"Voice generation failed.");
-    audioQueueRef.current.push({...data,text:part});
-   }
-   setNotice("");playNextAudio();
-  }catch(error){setNotice(error instanceof Error?error.message:"Teacher voice could not be generated.");}
- },[playNextAudio,stopAudio]);
-
  const newLesson=()=>{
   if(busy)return;
   stopAudio();abortRef.current?.abort();setLessonId("");setMessages([]);setInput("");setFiles([]);setNotice("");
@@ -417,10 +404,10 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
           :<div className="tutor-edu-answer-wrap">
             <div className="tutor-edu-answer-body" id={"edu-answer-"+item.id} ref={element=>{currentQuestionRefs.current[item.id]=element;}}>
              {!item.pending&&item.content?<div className="tutor-edu-markdown"><TutorMarkdown content={item.content}/></div>:item.pending&&!item.edu?.boardSteps?.length?<div className="tutor-edu-writing"><LoaderCircle size={15} className="animate-spin"/> Preparing the first board step…</div>:null}
-             {(item.edu?.boardSteps?.length||item.edu?.boardActions?.length||item.pending)&&<TutorEduBoard steps={item.edu?.boardSteps??[]} actions={item.edu?.boardActions??[]} activeStepId={activeBoardStepId} completedStepIds={completedBoardStepIds} drawing={!!item.pending&&busy||speaking||paused||needsPlayGesture||audioQueueRef.current.length>0} downloading={exportingId===item.id} onDownload={()=>void (async()=>{
+             {(item.edu?.boardSteps?.length||item.edu?.boardActions?.length||item.pending)&&<TutorEduBoard steps={item.edu?.boardSteps??[]} actions={item.edu?.boardActions??[]} activeStepId={activeBoardStepId} completedStepIds={completedBoardStepIds} drawing={!!item.pending&&busy||speaking||paused||needsPlayGesture||audioQueueRef.current.length>0} downloading={exportingId===item.id} onExportError={message=>setNotice(message)} onRenderError={message=>setNotice(message)} onDownload={canvasDataUrl=>void (async()=>{
               const element=currentQuestionRefs.current[item.id]?.querySelector<HTMLElement>(".tutor-edu-board");if(!element)return;
               setExportingId(item.id);setNotice("");
-              try{await downloadEduLessonPdf({question:previousQuestion||"Please explain the uploaded material.",answerElement:element,title:history.find(entry=>entry.id===lessonId)?.title||"Tutor Edu Lesson",canvasOnly:true});setNotice("Teaching canvas PDF downloaded.");}
+              try{await downloadEduLessonPdf({question:previousQuestion||"Please explain the uploaded material.",answerElement:element,title:history.find(entry=>entry.id===lessonId)?.title||"Tutor Edu Lesson",canvasOnly:true,canvasDataUrl});setNotice("Teaching canvas PDF downloaded.");}
               catch(error){setNotice(error instanceof Error?error.message:"Canvas PDF could not be generated.");}
               finally{setExportingId("");}
              })()} title="Lesson canvas"/>}

@@ -2,7 +2,7 @@
 
 import {toJpeg} from "html-to-image";
 
-type ExportInput={question:string;answerElement:HTMLElement;title?:string;canvasOnly?:boolean};
+type ExportInput={question:string;answerElement:HTMLElement;title?:string;canvasOnly?:boolean;canvasDataUrl?:string};
 
 const A4_WIDTH=595.28,A4_HEIGHT=841.89,PIXEL_WIDTH=1240,PIXEL_HEIGHT=Math.round(PIXEL_WIDTH*A4_HEIGHT/A4_WIDTH);
 const encoder=new TextEncoder();
@@ -48,7 +48,7 @@ function buildPdf(pages:Uint8Array[]){
   return new Blob([concatBytes(parts)],{type:"application/pdf"});
 }
 
-export async function downloadEduLessonPdf({question,answerElement,title="Tutor Edu Lesson",canvasOnly=false}:ExportInput){
+export async function downloadEduLessonPdf({question,answerElement,title="Tutor Edu Lesson",canvasOnly=false,canvasDataUrl}:ExportInput){
   await document.fonts.ready;
   const now=new Date();
   const timeZone=Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -96,14 +96,16 @@ export async function downloadEduLessonPdf({question,answerElement,title="Tutor 
   });
   const style=document.createElement("style");
   style.textContent=".tutor-edu-pdf-export *{box-sizing:border-box}.tutor-edu-pdf-export p,.tutor-edu-pdf-export li{color:#17243a!important}.tutor-edu-pdf-export pre{white-space:pre-wrap!important;word-break:break-word!important;background:#f2f5f9!important;color:#17243a!important}.tutor-edu-pdf-export table{border-collapse:collapse!important;width:100%!important}.tutor-edu-pdf-export th,.tutor-edu-pdf-export td{border:1px solid #d7e0ea!important;padding:7px!important;color:#17243a!important}.tutor-edu-pdf-export .tutor-edu-excalidraw-stage{background:#111b2b!important}.tutor-edu-pdf-export .tutor-edu-excalidraw-stage text{fill:#edf3ff!important}.tutor-edu-pdf-export .tutor-edu-board-formula{color:#edf3ff!important}.tutor-edu-pdf-export .tutor-edu-board-svg{max-width:100%!important}";
-  wrapper.append(style,header,questionHeading,questionNode,answerHeading,clone);
+  wrapper.append(style,header);
+  if(!canvasOnly)wrapper.append(questionHeading,questionNode);
+  wrapper.append(answerHeading,clone);
   stage.appendChild(wrapper);document.body.appendChild(stage);
   try{
     const board=answerElement.matches(".tutor-edu-board")?answerElement:answerElement.querySelector<HTMLElement>(".tutor-edu-board");
     const animationDuration=Number(board?.dataset.animationDuration??0);
     if(animationDuration>0)await new Promise(resolve=>window.setTimeout(resolve,Math.min(animationDuration,8500)+100));
     await Promise.all(Array.from(wrapper.querySelectorAll("img")).map(image=>(image as HTMLImageElement).decode().catch(()=>undefined)));
-    const dataUrl=await toJpeg(wrapper,{quality:.94,pixelRatio:1.8,backgroundColor:"#fff",cacheBust:true,width:800});
+    const dataUrl=canvasDataUrl??await toJpeg(wrapper,{quality:.94,pixelRatio:1.8,backgroundColor:"#fff",cacheBust:true,width:800});
     const image=await imageFromDataUrl(dataUrl);
     const scale=PIXEL_WIDTH/image.naturalWidth;
     const scaledHeight=Math.ceil(image.naturalHeight*scale);

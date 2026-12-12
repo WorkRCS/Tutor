@@ -21,10 +21,14 @@ export type EduBoardAction =
   | {type:"rect";x:number;y:number;width:number;height:number;color?:string;strokeWidth?:number;fill?:boolean}
   | {type:"path";points:Array<{x:number;y:number}>;color?:string;width?:number}
   | {type:"dot";x:number;y:number;label?:string;color?:string};
-export type EduBoardElement =
-  | {type:"text";x:number;y:number;text:string;fontSize?:number;color?:string}
-  | {type:"rectangle"|"ellipse"|"diamond";x:number;y:number;width:number;height:number;label?:string;color?:string;fill?:boolean;fillColor?:string;strokeWidth?:number}
-  | {type:"line"|"arrow";points:Array<{x:number;y:number}>;label?:string;color?:string;strokeWidth?:number};
+export type EduBoardTextElement={type:"text";x:number;y:number;text:string;fontSize?:number;color?:string};
+export type EduBoardShapeElement=
+  | {type:"rectangle";x:number;y:number;width:number;height:number;label?:string;color?:string;fill?:boolean;fillColor?:string;strokeWidth?:number}
+  | {type:"ellipse";x:number;y:number;width:number;height:number;label?:string;color?:string;fill?:boolean;fillColor?:string;strokeWidth?:number}
+  | {type:"diamond";x:number;y:number;width:number;height:number;label?:string;color?:string;fill?:boolean;fillColor?:string;strokeWidth?:number};
+export type EduBoardLineElement={type:"line";points:Array<{x:number;y:number}>;label?:string;color?:string;strokeWidth?:number};
+export type EduBoardArrowElement={type:"arrow";points:Array<{x:number;y:number}>;label?:string;color?:string;strokeWidth?:number};
+export type EduBoardElement=EduBoardTextElement|EduBoardShapeElement|EduBoardLineElement|EduBoardArrowElement;
 export type EduBoardStep={id:string;caption:string;narration:string;elements?:EduBoardElement[];actions?:EduBoardAction[]};
 export type EduLessonData={
   boardActions?:EduBoardAction[];
