@@ -2,7 +2,7 @@ import "server-only";
 import {recordTutorUsageEvent} from "@/lib/db/mongodb";
 import type {ModelTokenUsage} from "@/lib/core/token-usage";
 
-export type UsageSource="chat"|"code"|"live";
+export type UsageSource="chat"|"edu"|"code"|"live";
 export type UsageProvider="Groq"|"Gemini";
 
 export async function recordModelUsageEvent(input:{

@@ -6,9 +6,14 @@ import type {ChatMessage,GeneratedImage} from "@/lib/types";
 interface ConversationDocument extends Document {
   id:string;
   title:string;
+  workspace?:"chat"|"edu";
   messages:ChatMessage[];
   createdAt:Date;
   updatedAt?:Date;
+}
+export type ConversationWorkspace="chat"|"edu";
+function workspaceFilter(workspace:ConversationWorkspace){
+  return workspace==="edu"?{workspace:"edu"}:{$or:[{workspace:"chat"},{workspace:{$exists:false}}]};
 }
 interface GeneratedImageDocument extends Document,GeneratedImage {
   fileId:ObjectId;
@@ -23,7 +28,7 @@ let tutorUsageIndexPromise:Promise<void>|undefined;
 export interface TutorUsageRecord extends Document {
   id:string;
   ownerId:string;
-  source:"chat"|"code"|"live"|"image"|"transcription";
+  source:"chat"|"edu"|"code"|"live"|"image"|"transcription";
   provider:"Groq"|"Gemini"|"Cloudflare Workers AI";
   model:string;
   status:"reported"|"partial"|"unreported";
@@ -97,12 +102,13 @@ async function generatedImagesCollection():Promise<Collection<GeneratedImageDocu
 function generatedImagesBucket(db:Db){
   return new GridFSBucket(db,{bucketName:"tutor_generated_images"});
 }
-export async function loadConversation(id:string){
-  return (await conversationsCollection()).findOne<ConversationDocument>({id});
+export async function loadConversation(id:string,workspace:ConversationWorkspace="chat"){
+  return (await conversationsCollection()).findOne<ConversationDocument>({id,...workspaceFilter(workspace)});
 }
-export async function truncateConversationFromMessage(id:string,messageId:string){
+export async function truncateConversationFromMessage(id:string,messageId:string,workspace:ConversationWorkspace="chat"){
   const collection=await conversationsCollection();
-  const conversation=await collection.findOne({id},{projection:{messages:1}});
+  const filter={id,...workspaceFilter(workspace)};
+  const conversation=await collection.findOne(filter,{projection:{messages:1}});
   if(!conversation)return false;
   const index=(conversation.messages??[]).findIndex(message=>message.id===messageId);
   if(index<0)return false;
@@ -110,20 +116,21 @@ export async function truncateConversationFromMessage(id:string,messageId:string
   const firstUser=retained.find(message=>message.role==="user");
   const title=firstUser?.content?.trim().slice(0,72)??"";
   const result=await collection.updateOne(
-    {id,"messages.id":messageId},
+    {...filter,"messages.id":messageId},
     {$set:{messages:retained,title,updatedAt:new Date()}}
   );
   return result.modifiedCount===1;
 }
 
-export async function appendConversationMessage(id:string,title:string,message:ChatMessage){
+export async function appendConversationMessage(id:string,title:string,message:ChatMessage,workspace:ConversationWorkspace="chat"){
   const collection=await conversationsCollection();
   const now=new Date();
   await collection.updateOne(
-    {id},
+    {id,...workspaceFilter(workspace)},
     [{
       $set:{
         id:{$ifNull:["$id",{$literal:id}]},
+        workspace:{$literal:workspace},
         title:{$literal:title},
         createdAt:{$ifNull:["$createdAt",now]},
         updatedAt:now,
@@ -171,13 +178,14 @@ export async function deleteGeneratedImagesForConversation(conversationId:string
   await Promise.all(records.map(async record=>{try{await bucket.delete(record.fileId);}catch{}}));
   if(records.length)await collection.deleteMany({conversationId});
 }
-export async function deleteConversation(id:string){
-  await deleteGeneratedImagesForConversation(id);
-  return (await conversationsCollection()).deleteOne({id});
+export async function deleteConversation(id:string,workspace:ConversationWorkspace="chat"){
+  const result=await (await conversationsCollection()).deleteOne({id,...workspaceFilter(workspace)});
+  if(result.deletedCount)await deleteGeneratedImagesForConversation(id);
+  return result;
 }
-export async function listConversations(limit=40){
-  return (await conversationsCollection()).find({},{
-    projection:{id:1,title:1,createdAt:1,updatedAt:1}
+export async function listConversations(limit=40,workspace:ConversationWorkspace="chat"){
+  return (await conversationsCollection()).find(workspaceFilter(workspace),{
+    projection:{id:1,title:1,workspace:1,createdAt:1,updatedAt:1}
   }).sort({updatedAt:-1}).limit(limit).toArray();
 }
 

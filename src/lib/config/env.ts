@@ -6,6 +6,7 @@ export const env={
   groqVisionModel:process.env.GROQ_VISION_MODEL??"",
   tavilyApiKey:process.env.TAVILY_API_KEY??"",
   geminiApiKey:process.env.GEMINI_API_KEY??"",
+  geminiTtsModel:process.env.GEMINI_TTS_MODEL||"gemini-3.8-flash-lite-tts",
   geminiLiveModel:process.env.GEMINI_LIVE_MODEL||"",
   geminiDocumentModel:process.env.GEMINI_DOCUMENT_MODEL||"",
   mongodbUri:process.env.MONGODB_URI??"",

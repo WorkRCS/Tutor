@@ -1,7 +1,7 @@
 import "server-only";
 
 export type TokenUsageStatus="reported"|"partial"|"unreported";
-export type TutorUsageSource="chat"|"code"|"live";
+export type TutorUsageSource="chat"|"edu"|"code"|"live";
 export type ModelTokenUsage={
  status:TokenUsageStatus;
  inputTokens:number|null;

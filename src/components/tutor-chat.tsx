@@ -18,7 +18,7 @@ type HistoryItem={id:string;title:string;updatedAt?:string};
 type UiMessage=ChatMessage&{pending?:boolean;stopped?:boolean;imageProgress?:{percent:number;stage:string;width?:number;height?:number;aspectRatio?:string}};
 type Activity={label:string;status:string;kind?:string;detail?:string;id?:string};
 type ThemePreference="light"|"dark";
-type WorkspaceMode="chat"|"code";
+type WorkspaceMode="chat"|"code"|"edu";
 const WORKSPACE_MODE_KEY="tutor:workspace-mode";
 const WORKSPACE_MODE_EVENT="tutor:workspace-mode-change";
 function getWorkspaceModeSnapshot():WorkspaceMode{
@@ -209,6 +209,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const [,startHistoryTransition]=useTransition();
   const appMode=useSyncExternalStore(subscribeWorkspaceMode,getWorkspaceModeSnapshot,()=> "chat");
   const setAppMode=useCallback((mode:WorkspaceMode)=>{
+    if(mode==="edu"){window.location.assign("/edu");return;}
     try{localStorage.removeItem(WORKSPACE_MODE_KEY);}catch{}
     const url=new URL(window.location.href);
     if(mode==="code"){

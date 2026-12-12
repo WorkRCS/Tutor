@@ -14,6 +14,18 @@ export type GeneratedImage={
   url:string;
   dataUrl?:string;
 };
+export type EduBoardAction =
+  | {type:"text"|"formula";x:number;y:number;text:string;color?:string;size?:number}
+  | {type:"line"|"arrow";x:number;y:number;x2:number;y2:number;color?:string;width?:number}
+  | {type:"circle";x:number;y:number;r:number;color?:string;width?:number;fill?:boolean}
+  | {type:"rect";x:number;y:number;width:number;height:number;color?:string;strokeWidth?:number;fill?:boolean}
+  | {type:"path";points:Array<{x:number;y:number}>;color?:string;width?:number}
+  | {type:"dot";x:number;y:number;label?:string;color?:string};
+export type EduLessonData={
+  boardActions?:EduBoardAction[];
+  subject?:string;
+  topic?:string;
+};
 export type ChatMessage={
   id:string;
   role:ChatRole;
@@ -22,4 +34,5 @@ export type ChatMessage={
   sources?:ChatSource[];
   attachments?:ChatAttachment[];
   images?:GeneratedImage[];
+  edu?:EduLessonData;
 };
