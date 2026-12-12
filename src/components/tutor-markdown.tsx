@@ -19,8 +19,8 @@ const REHYPE_PLUGINS=[rehypeKatex];
 
 function normalizeImportantHighlights(markdown:string){
   // Support a lightweight ==highlight== marker while leaving inline/fenced code untouched.
-  return markdown.split(/(```[\\s\\S]*?```|`[^`\\n]*`)/g)
-    .map((part,index)=>index%2===0?part.replace(/==([^=\\n]+)==/g,"**$1**"):part)
+  return markdown.split(/(```[\s\S]*?```|`[^`\n]*`)/g)
+    .map((part,index)=>index%2===0?part.replace(/==([^=\n]+)==/g,"**$1**"):part)
     .join("");
 }
 
