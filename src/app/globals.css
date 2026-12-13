@@ -6253,6 +6253,118 @@ html[data-theme="light"] .tutor-edu-app .tutor-edu-composer{
 .code-workspace .code-composer-controls{gap:4px!important}
 .code-workspace .code-composer-tool{width:34px;height:34px;flex-basis:34px;border-radius:10px}
 .code-workspace .code-composer-effort{min-height:34px;height:34px;padding-inline:7px;border-radius:10px}
+
+/* A quiet, content-first chat surface across desktop, tablet and mobile. */
+.tutor-app:not(.tutor-edu-app){
+  --chat-accent:#a8c8bd;
+  background:var(--ui-bg)!important;
+}
+.tutor-app:not(.tutor-edu-app)::before{display:none}
+.tutor-app:not(.tutor-edu-app) .workspace-sidebar{
+  background:var(--ui-panel)!important;
+  box-shadow:none;
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+}
+.tutor-app:not(.tutor-edu-app) .tutor-topbar{
+  background:var(--ui-bg);
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+}
+.tutor-app:not(.tutor-edu-app) .tutor-chat-content{
+  max-width:min(100%,58rem);
+  padding-inline:clamp(16px,4vw,36px);
+}
+.tutor-app:not(.tutor-edu-app) .tutor-home-orb{
+  width:52px;
+  height:52px;
+  margin-bottom:22px;
+  border:0!important;
+  background:transparent!important;
+  box-shadow:none!important;
+  color:var(--chat-accent);
+}
+.tutor-app:not(.tutor-edu-app) .tutor-home-title{
+  background:none;
+  color:var(--ui-text);
+  letter-spacing:-.04em;
+}
+.tutor-app:not(.tutor-edu-app) .tutor-suggestion{
+  min-height:116px;
+  border-color:var(--ui-border)!important;
+  background:transparent!important;
+  box-shadow:none!important;
+}
+.tutor-app:not(.tutor-edu-app) .tutor-suggestion:hover{
+  transform:translateY(-1px);
+  border-color:var(--ui-border-strong)!important;
+  background:var(--ui-panel-soft)!important;
+  box-shadow:none!important;
+}
+.tutor-app:not(.tutor-edu-app) .tutor-suggestion>svg{color:var(--chat-accent)}
+.tutor-app:not(.tutor-edu-app) .tutor-message-stack{gap:clamp(28px,4vw,42px)}
+.tutor-app:not(.tutor-edu-app) .tutor-message-user>.min-w-0{
+  max-width:min(82%,740px);
+}
+.tutor-app:not(.tutor-edu-app) .tutor-user-bubble{
+  border:0!important;
+  border-radius:22px 22px 7px 22px!important;
+  background:var(--ui-panel-hover)!important;
+  box-shadow:none!important;
+}
+.tutor-app:not(.tutor-edu-app) .tutor-message-assistant .tutor-assistant-card{
+  padding:0!important;
+  border:0!important;
+  border-radius:0!important;
+  background:transparent!important;
+  box-shadow:none!important;
+}
+.tutor-app:not(.tutor-edu-app) .tutor-message-assistant .message-content{
+  max-width:100%;
+  font-size:15px;
+  line-height:1.8;
+}
+.tutor-app:not(.tutor-edu-app) .tutor-message-assistant .message-content h1,
+.tutor-app:not(.tutor-edu-app) .tutor-message-assistant .message-content h2,
+.tutor-app:not(.tutor-edu-app) .tutor-message-assistant .message-content h3{
+  letter-spacing:-.025em;
+  line-height:1.35;
+}
+.tutor-app:not(.tutor-edu-app) .tutor-message-assistant .message-content th{
+  background:var(--ui-panel-hover);
+}
+.tutor-app:not(.tutor-edu-app) .tutor-composer-dock{
+  background:linear-gradient(180deg,transparent,var(--ui-bg) 34%);
+}
+.tutor-app:not(.tutor-edu-app) .tutor-composer{
+  border-color:var(--ui-border-strong)!important;
+  background:var(--ui-panel)!important;
+  box-shadow:0 10px 32px rgba(0,0,0,.12)!important;
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+}
+.tutor-app:not(.tutor-edu-app) .tutor-composer:focus-within{
+  border-color:color-mix(in srgb,var(--chat-accent) 48%,var(--ui-border-strong))!important;
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--chat-accent) 12%,transparent),0 10px 32px rgba(0,0,0,.12)!important;
+}
+.tutor-app:not(.tutor-edu-app) .tutor-composer-meta{color:var(--ui-subtle)}
+.tutor-app:not(.tutor-edu-app) .tutor-icon-button:hover{
+  color:var(--ui-text);
+}
+@media(max-width:767px){
+  .tutor-app:not(.tutor-edu-app) .tutor-chat-content{padding-inline:16px}
+  .tutor-app:not(.tutor-edu-app) .tutor-message-stack{gap:28px}
+  .tutor-app:not(.tutor-edu-app) .tutor-message-user>.min-w-0{max-width:92%}
+  .tutor-app:not(.tutor-edu-app) .tutor-message-assistant .message-content{font-size:14px;line-height:1.78}
+  .tutor-app:not(.tutor-edu-app) .tutor-suggestion{min-height:0}
+  .tutor-app:not(.tutor-edu-app) .tutor-composer-dock{
+    background:linear-gradient(180deg,transparent,var(--ui-bg) 20%);
+  }
+}
+@media(min-width:768px) and (max-width:1023px){
+  .tutor-app:not(.tutor-edu-app) .tutor-chat-content{max-width:54rem}
+  .tutor-app:not(.tutor-edu-app) .tutor-suggestion-grid{gap:10px}
+}
 .code-workspace .code-view-toggle,.code-workspace .code-send-button{width:36px;height:36px;min-width:36px;border-radius:11px}
 
 /* Keep the thinking state legible without making it a second row of controls. */
