@@ -5,7 +5,7 @@ import TutorWorkspaceSidebar from "@/components/tutor-workspace-sidebar";
 import TutorSettingsDialog from "@/components/tutor-settings-dialog";
 import hljs from "highlight.js/lib/common";
 import Image from "next/image";
-import {ArrowUp,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,CircleAlert,Code2,Copy,Eye,ExternalLink,FlaskConical,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,MessageSquare,Mic,MicOff,Paperclip,PenLine,PanelLeftOpen,Play,RefreshCw,Save,Search,ShieldCheck,SlidersHorizontal,Sparkles,TerminalSquare,Trash2,X} from "lucide-react";
+import {ArrowUp,BrainCircuit,Check,CheckCircle2,ChevronDown,ChevronRight,CircleAlert,Code2,Copy,Eye,ExternalLink,FlaskConical,FolderOpen,FolderPlus,Globe2,History,LoaderCircle,Menu,MessageSquare,Mic,MicOff,Paperclip,PenLine,PanelLeftOpen,Play,RefreshCw,Save,Search,ShieldCheck,SlidersHorizontal,Sparkles,TerminalSquare,Trash2,X} from "lucide-react";
 import type {ChatSource} from "@/lib/types";
 type SpeechRecognitionAlternativeLike={transcript:string};
 type SpeechRecognitionResultLike=ArrayLike<SpeechRecognitionAlternativeLike>&{isFinal:boolean};
@@ -268,7 +268,7 @@ export default function CodeWorkspace({onNavigate,theme,onChangeTheme}:Props){
  const [busy,setBusy]=useState(false),[scanning,setScanning]=useState(false),[applying,setApplying]=useState(false),[recording,setRecording]=useState(false),[transcribing,setTranscribing]=useState(false),[notice,setNotice]=useState("");
  const [expanded,setExpanded]=useState(true),[reviewOpen,setReviewOpen]=useState(true),[sideTab,setSideTab]=useState<"files"|"changes"|"history">("files"),[mobileTab,setMobileTab]=useState<"files"|"editor"|"agent">("agent");
  const [workspaceView,setWorkspaceView]=useState<"code"|"terminal"|"preview">("code"),[runnerConnected,setRunnerConnected]=useState(false),[runnerSession,setRunnerSession]=useState(""),[runnerProjectRoot,setRunnerProjectRoot]=useState(""),[runnerBusy,setRunnerBusy]=useState(false),[previewUrl,setPreviewUrl]=useState(""),[runnerLogs,setRunnerLogs]=useState<string[]>([]),[testResults,setTestResults]=useState<LocalTestResult[]>([]),[runnerNotice,setRunnerNotice]=useState("");
- const [activeTaskId,setActiveTaskId]=useState(""),[activeTaskTitle,setActiveTaskTitle]=useState(""),[historyItems,setHistoryItems]=useState<TaskHistoryItem[]>([]),[historyLoading,setHistoryLoading]=useState(false),[deletingTaskId,setDeletingTaskId]=useState("");
+ const [activeTaskId,setActiveTaskId]=useState(""),[activeTaskTitle,setActiveTaskTitle]=useState(""),[historyItems,setHistoryItems]=useState<TaskHistoryItem[]>([]),[historyLoading,setHistoryLoading]=useState(false),[historyError,setHistoryError]=useState(""),[deletingTaskId,setDeletingTaskId]=useState("");
  const [sidebarOpen,setSidebarOpen]=useState(false),[settingsOpen,setSettingsOpen]=useState(false),[previewPaneOpen,setPreviewPaneOpen]=useState(false);
  const [,startHistoryTransition]=useTransition();
  const historyRequestIdRef=useRef(0),historyAbortRef=useRef<AbortController|null>(null);
@@ -299,7 +299,21 @@ export default function CodeWorkspace({onNavigate,theme,onChangeTheme}:Props){
 
  const [collapsedFolders,setCollapsedFolders]=useState<Set<string>>(()=>new Set()),[confirmDeleteTaskId,setConfirmDeleteTaskId]=useState("");
 
- const refreshTaskHistory=async()=>{setHistoryLoading(true);try{const response=await fetch("/api/code-tasks",{cache:"no-store"});if(response.ok)setHistoryItems(await response.json() as TaskHistoryItem[]);}catch{}finally{setHistoryLoading(false);}};
+ const refreshTaskHistory=async()=>{
+  setHistoryLoading(true);setHistoryError("");
+  try{
+   const response=await fetch("/api/code-tasks",{cache:"no-store"});
+   const data:unknown=await response.json().catch(()=>({}));
+   if(!response.ok){
+    const message=data&&typeof data==="object"&&"error" in data?String(data.error):"Task history could not be loaded.";
+    throw new Error(message);
+   }
+   if(!Array.isArray(data))throw new Error("Task history returned an invalid response.");
+   setHistoryItems(data as TaskHistoryItem[]);
+  }catch(error){
+   setHistoryError(error instanceof Error?error.message:"Task history could not be loaded.");
+  }finally{setHistoryLoading(false);}
+ };
  const persistTask=async(input:{id:string;title:string;status:"running"|"complete"|"error"|"applied";messages:AgentMessage[];steps:AgentStep[];snapshot:WorkspaceFile[];operations:Operation[];testResults:LocalTestResult[]},refresh=true)=>{
   if(root.current)await saveProjectHandle(input.id,root.current);
   const body={...input,projectRoot:folder};
@@ -967,6 +981,9 @@ export default function CodeWorkspace({onNavigate,theme,onChangeTheme}:Props){
    mode="code"
    expanded={sidebarOpen}
    items={historyItems.map(item=>({id:item.id,title:item.title,meta:[item.projectRoot,item.status].filter(Boolean).join(" · ")}))}
+   historyLoading={historyLoading}
+   historyError={historyError}
+   onRetryHistory={()=>void refreshTaskHistory()}
    selectedId={activeTaskId}
    onToggle={toggleSidebar}
    onModeChange={mode=>{
@@ -980,6 +997,10 @@ export default function CodeWorkspace({onNavigate,theme,onChangeTheme}:Props){
    onSettings={()=>setSettingsOpen(true)}
   />
   <div className="code-workspace-content flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+  <header className="code-mobile-topbar">
+   <button type="button" onClick={()=>setSidebarOpen(true)} className="code-mobile-sidebar-trigger" aria-label="Open Tutor X navigation" title="Open Tutor X navigation"><Menu size={17}/></button>
+   <div className="min-w-0"><strong>Tutor X</strong><span>{activeTaskTitle||"Coding workspace"}</span></div>
+  </header>
   <div ref={layoutRef} data-preview-open={previewPaneOpen} data-workspace-view={workspaceView} data-mobile-tab={mobileTab} className="code-layout min-h-0 flex-1">
   {previewPaneOpen&&<div className="code-workspace-modebar" role="toolbar" aria-label="Workspace view">
    <div className="code-workspace-mode-tabs" role="tablist" aria-label="Workspace views">
@@ -1005,7 +1026,7 @@ export default function CodeWorkspace({onNavigate,theme,onChangeTheme}:Props){
       {folder&&<div className="code-project-tree-root" title={"Selected project root: "+folder}><FolderGlyph open/><span className="min-w-0 flex-1 truncate">{folder}</span><span className="code-project-tree-root-tag">ROOT</span></div>}
       {!folder?<div className="code-empty-state"><FolderOpen size={24}/><p>Open a project folder</p><span>Choose the folder Tutor X is allowed to change.</span><button onClick={openFolder} className="code-primary-button mt-3">Select folder</button></div>:fileTree.length?<FileTreeRows entries={fileTree} collapsed={collapsedFolders} activePath={activePath} changedPaths={changedPaths} onToggle={toggleFolder} onOpenFile={openTreeFile}/>:<p className="px-2 py-5 text-xs text-[var(--code-muted)]">{filter?"No matching files or folders.":"No supported text files found."}</p>}
      </div>
-    </>:sideTab==="changes"?<div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3">{!ops.length?<p className="px-3 py-5 text-xs text-[var(--code-muted)]">No staged changes.</p>:ops.map(op=><button key={op.type+op.path} onClick={()=>{if(op.type==="write"){setOpenTabs(current=>current.includes(op.path)?current:[...current,op.path]);setActivePath(op.path);setEditor(op.content);setEditingFile(false);setMobileTab("editor");}}} className="code-change-row w-full text-left">{op.type==="delete"?<Trash2 size={14} className="text-rose-300"/>:op.type==="mkdir"?<FolderPlus size={14}/>:<FileGlyph path={op.path}/>}<span className="min-w-0 flex-1 truncate">{op.path}</span><span className="code-change-kind">{(op.type==="write"||op.type==="mkdir")&&op.saved?"saved":op.type}</span></button>)}</div>:<div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3">{historyLoading?<p className="px-3 py-5 text-xs text-[var(--code-muted)]">Loading task history…</p>:!historyItems.length?<div className="code-empty-state"><History size={22}/><p>No saved coding tasks yet</p><span>Completed Tutor X tasks and file changes will appear here.</span></div>:historyItems.map(item=><div key={item.id} className="code-history-row flex items-center gap-1"><button type="button" onClick={()=>void loadTaskHistory(item.id)} className="min-w-0 flex-1 text-left"><span className="flex items-center gap-2"><History size={13}/><span className="min-w-0 flex-1 truncate">{item.title}</span></span><span className="mt-1 block truncate text-[10px] text-[var(--code-muted)]">{item.projectRoot} · {item.changeCount} change(s)</span><span className="mt-1 flex items-center justify-between text-[10px] text-[var(--code-muted)]"><span>{item.status}</span><span>{item.updatedAt?new Date(item.updatedAt).toLocaleString():"Saved"}</span></span></button><button type="button" onClick={()=>setConfirmDeleteTaskId(item.id)} disabled={deletingTaskId===item.id||busy} aria-label={"Delete "+item.title} title="Delete saved task" className="code-small-icon shrink-0 text-rose-300 disabled:opacity-40">{deletingTaskId===item.id?<LoaderCircle size={13} className="animate-spin"/>:<Trash2 size={13}/>}</button></div>)}</div>}
+    </>:sideTab==="changes"?<div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3">{!ops.length?<p className="px-3 py-5 text-xs text-[var(--code-muted)]">No staged changes.</p>:ops.map(op=><button key={op.type+op.path} onClick={()=>{if(op.type==="write"){setOpenTabs(current=>current.includes(op.path)?current:[...current,op.path]);setActivePath(op.path);setEditor(op.content);setEditingFile(false);setMobileTab("editor");}}} className="code-change-row w-full text-left">{op.type==="delete"?<Trash2 size={14} className="text-rose-300"/>:op.type==="mkdir"?<FolderPlus size={14}/>:<FileGlyph path={op.path}/>}<span className="min-w-0 flex-1 truncate">{op.path}</span><span className="code-change-kind">{(op.type==="write"||op.type==="mkdir")&&op.saved?"saved":op.type}</span></button>)}</div>:<div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3">{historyLoading?<p className="px-3 py-5 text-xs text-[var(--code-muted)]" role="status">Loading task history…</p>:historyError?<div className="code-empty-state" role="alert"><CircleAlert size={22}/><p>Task history is unavailable</p><span>{historyError}</span><button type="button" onClick={()=>void refreshTaskHistory()} className="code-primary-button mt-3">Retry</button></div>:!historyItems.length?<div className="code-empty-state"><History size={22}/><p>No saved coding tasks yet</p><span>Completed Tutor X tasks and file changes will appear here.</span></div>:historyItems.map(item=><div key={item.id} className="code-history-row flex items-center gap-1"><button type="button" onClick={()=>void loadTaskHistory(item.id)} className="min-w-0 flex-1 text-left"><span className="flex items-center gap-2"><History size={13}/><span className="min-w-0 flex-1 truncate">{item.title}</span></span><span className="mt-1 block truncate text-[10px] text-[var(--code-muted)]">{item.projectRoot} · {item.changeCount} change(s)</span><span className="mt-1 flex items-center justify-between text-[10px] text-[var(--code-muted)]"><span>{item.status}</span><span>{item.updatedAt?new Date(item.updatedAt).toLocaleString():"Saved"}</span></span></button><button type="button" onClick={()=>setConfirmDeleteTaskId(item.id)} disabled={deletingTaskId===item.id||busy} aria-label={"Delete "+item.title} title="Delete saved task" className="code-small-icon shrink-0 text-rose-300 disabled:opacity-40">{deletingTaskId===item.id?<LoaderCircle size={13} className="animate-spin"/>:<Trash2 size={13}/>}</button></div>)}</div>}
     <div className="border-t border-[var(--code-border)] p-3"><div className="flex items-center gap-2 text-[10px] text-[var(--code-muted)]"><ShieldCheck size={13}/>Folder-scoped access</div><p className="mt-1 text-[10px] leading-4 text-[var(--code-muted)]">Secrets, Git data, dependencies and generated files are excluded.</p></div>
    </aside>
    <div className="code-pane-resizer" data-pane="explorer" role="separator" aria-label="Resize file explorer" aria-orientation="vertical" aria-valuenow={explorerWidth} tabIndex={0} onPointerDown={event=>beginPaneResize("explorer",event)} onPointerMove={movePaneResize} onPointerUp={endPaneResize} onPointerCancel={endPaneResize} onKeyDown={event=>onPaneResizeKey("explorer",event)}><span/></div>

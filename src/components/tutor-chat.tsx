@@ -198,6 +198,8 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const router=useRouter();
   const [messages,setMessages]=useState<UiMessage[]>([]);
   const [history,setHistory]=useState<HistoryItem[]>([]);
+  const [historyLoading,setHistoryLoading]=useState(true);
+  const [historyError,setHistoryError]=useState("");
   const [conversationId,setConversationId]=useState(initialConversationId??"");
   const [input,setInput]=useState("");
   const [editingMessageId,setEditingMessageId]=useState<string|null>(null);
@@ -266,6 +268,7 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   const shouldStickToBottom=useRef(true);
   const textareaRef=useRef<HTMLTextAreaElement>(null);
   const historyRequestIdRef=useRef(0);
+  const historyListRequestIdRef=useRef(0);
   const historyAbortRef=useRef<AbortController|null>(null);
   const abortControllerRef=useRef<AbortController|null>(null);
   const mediaRecorderRef=useRef<MediaRecorder|null>(null);
@@ -318,7 +321,22 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   useEffect(()=>{void import("@/components/code-workspace");},[]);
   useEffect(()=>()=>historyAbortRef.current?.abort(),[]);
   const refreshHistory=useCallback(async()=>{
-    try{const response=await fetch("/api/conversations");if(response.ok)setHistory(await response.json());}catch{}
+    const requestId=++historyListRequestIdRef.current;
+    setHistoryLoading(true);setHistoryError("");
+    try{
+      const response=await fetch("/api/conversations",{cache:"no-store"});
+      const data:unknown=await response.json().catch(()=>({}));
+      if(!response.ok){
+        const message=data&&typeof data==="object"&&"error" in data?String(data.error):"Conversation history could not be loaded.";
+        throw new Error(message);
+      }
+      if(!Array.isArray(data))throw new Error("Conversation history returned an invalid response.");
+      if(requestId===historyListRequestIdRef.current)setHistory(data as HistoryItem[]);
+    }catch(error){
+      if(requestId===historyListRequestIdRef.current)setHistoryError(error instanceof Error?error.message:"Conversation history could not be loaded.");
+    }finally{
+      if(requestId===historyListRequestIdRef.current)setHistoryLoading(false);
+    }
   },[]);
   const syncConversationUrl=(id:string|null,replace=false)=>{
     if(typeof window==="undefined")return;
@@ -380,17 +398,9 @@ export default function TutorChat({initialConversationId}:{initialConversationId
   },[initialConversationId]);
   useEffect(()=>{
     let active=true;
-    void (async()=>{
-      try{
-        const response=await fetch("/api/conversations");
-        if(response.ok){
-          const items=await response.json();
-          if(active)setHistory(items);
-        }
-      }catch{}
-    })();
-    return ()=>{active=false;};
-  },[]);
+    queueMicrotask(()=>{if(active)void refreshHistory();});
+    return()=>{active=false;};
+  },[refreshHistory]);
   useEffect(()=>{
     const content=messageContentRef.current;
     const scroll=scrollRef.current;
@@ -932,6 +942,9 @@ export default function TutorChat({initialConversationId}:{initialConversationId
       mode="chat"
       expanded={sidebarOpen}
       items={history.map(item=>({id:item.id,title:item.title||"New chat"}))}
+      historyLoading={historyLoading}
+      historyError={historyError}
+      onRetryHistory={()=>void refreshHistory()}
       selectedId={conversationId}
       onToggle={toggleSidebar}
       onModeChange={changeAppMode}

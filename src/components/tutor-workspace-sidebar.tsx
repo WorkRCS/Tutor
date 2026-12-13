@@ -8,6 +8,9 @@ type Props={
  mode:"chat"|"code"|"edu";
  expanded:boolean;
  items:TutorSidebarItem[];
+ historyLoading?:boolean;
+ historyError?:string;
+ onRetryHistory?:()=>void;
  selectedId?:string;
  onToggle:()=>void;
  onModeChange:(mode:"chat"|"code"|"edu")=>void;
@@ -17,7 +20,7 @@ type Props={
  onSettings:()=>void;
 };
 
-export default function TutorWorkspaceSidebar({mode,expanded,items,selectedId,onToggle,onModeChange,onNew,onSelect,onDelete,onSettings}:Props){
+export default function TutorWorkspaceSidebar({mode,expanded,items,historyLoading=false,historyError="",onRetryHistory,selectedId,onToggle,onModeChange,onNew,onSelect,onDelete,onSettings}:Props){
  const [modeMenuOpen,setModeMenuOpen]=useState(false);
  const modeTriggerRef=useRef<HTMLButtonElement|null>(null);
  const modeMenuRef=useRef<HTMLDivElement|null>(null);
@@ -82,7 +85,9 @@ export default function TutorWorkspaceSidebar({mode,expanded,items,selectedId,on
       </button>
       {expanded&&onDelete&&<button type="button" className="workspace-sidebar-delete" onClick={()=>onDelete(item.id)} aria-label={"Delete "+item.title} title="Delete item"><Trash2 size={13}/></button>}
      </div>)}
-     {expanded&&!items.length&&<p className="workspace-sidebar-empty">{mode==="chat"?"Your conversations will appear here.":mode==="edu"?"Your lessons will appear here.":"Your coding tasks will appear here."}</p>}
+      {expanded&&historyLoading&&!items.length&&<p className="workspace-sidebar-empty" role="status">Loading {mode==="chat"?"conversations":mode==="edu"?"lessons":"coding tasks"}…</p>}
+      {expanded&&historyError&&<div className="workspace-sidebar-history-error" role="alert"><p>{historyError}</p>{onRetryHistory&&<button type="button" onClick={onRetryHistory} disabled={historyLoading}>Retry</button>}</div>}
+      {expanded&&!historyLoading&&!historyError&&!items.length&&<p className="workspace-sidebar-empty">{mode==="chat"?"Your conversations will appear here.":mode==="edu"?"Your lessons will appear here.":"Your coding tasks will appear here."}</p>}
     </div>
    </div>
    <div className="workspace-sidebar-footer">

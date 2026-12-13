@@ -47,6 +47,8 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
  const [sidebarOpen,setSidebarOpen]=useState(false);
  const [settingsOpen,setSettingsOpen]=useState(false);
  const [history,setHistory]=useState<LessonHistory[]>([]);
+ const [historyLoading,setHistoryLoading]=useState(true);
+ const [historyError,setHistoryError]=useState("");
  const [lessonId,setLessonId]=useState(initialConversationId??"");
  const [messages,setMessages]=useState<EduMessage[]>([]);
  const [input,setInput]=useState("");
@@ -75,6 +77,7 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
  const currentAudioRef=useRef<HTMLAudioElement|null>(null);
  const currentQuestionRefs=useRef<Record<string,HTMLDivElement|null>>({});
  const initialLoadRef=useRef("");
+ const historyRequestIdRef=useRef(0);
 
  useEffect(()=>{
   let active=true;
@@ -93,7 +96,22 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
  const changeTheme=(value:ThemePreference)=>setTheme(value);
 
  const refreshHistory=useCallback(async()=>{
-  try{const response=await fetch("/api/edu/conversations",{cache:"no-store"});if(response.ok)setHistory(await response.json());}catch{}
+  const requestId=++historyRequestIdRef.current;
+  setHistoryLoading(true);setHistoryError("");
+  try{
+   const response=await fetch("/api/edu/conversations",{cache:"no-store"});
+   const data:unknown=await response.json().catch(()=>({}));
+   if(!response.ok){
+    const message=data&&typeof data==="object"&&"error" in data?String(data.error):"Lesson history could not be loaded.";
+    throw new Error(message);
+   }
+   if(!Array.isArray(data))throw new Error("Lesson history returned an invalid response.");
+   if(requestId===historyRequestIdRef.current)setHistory(data as LessonHistory[]);
+  }catch(error){
+   if(requestId===historyRequestIdRef.current)setHistoryError(error instanceof Error?error.message:"Lesson history could not be loaded.");
+  }finally{
+   if(requestId===historyRequestIdRef.current)setHistoryLoading(false);
+  }
  },[]);
  useEffect(()=>{
   let active=true;
@@ -338,7 +356,7 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
  const stopLesson=()=>{abortRef.current?.abort();stopAudio();setBusy(false);};
 
  return <main className="tutor-app tutor-edu-app flex h-[100svh] min-w-0 overflow-hidden" data-theme={theme}>
-  <TutorWorkspaceSidebar mode="edu" expanded={sidebarOpen} items={history.map(item=>({id:item.id,title:item.title||"New lesson",meta:item.updatedAt?new Date(item.updatedAt).toLocaleDateString():""} as TutorSidebarItem))} selectedId={lessonId} onToggle={()=>setSidebarOpen(value=>!value)} onModeChange={onWorkspaceChange} onNew={newLesson} onSelect={selectLesson} onDelete={id=>void deleteLesson(id)} onSettings={()=>setSettingsOpen(true)}/>
+  <TutorWorkspaceSidebar mode="edu" expanded={sidebarOpen} items={history.map(item=>({id:item.id,title:item.title||"New lesson",meta:item.updatedAt?new Date(item.updatedAt).toLocaleDateString():""} as TutorSidebarItem))} historyLoading={historyLoading} historyError={historyError} onRetryHistory={()=>void refreshHistory()} selectedId={lessonId} onToggle={()=>setSidebarOpen(value=>!value)} onModeChange={onWorkspaceChange} onNew={newLesson} onSelect={selectLesson} onDelete={id=>void deleteLesson(id)} onSettings={()=>setSettingsOpen(true)}/>
   <section className="tutor-edu-main relative flex min-w-0 flex-1 flex-col">
    <button type="button" onClick={()=>setSidebarOpen(true)} className="tutor-edu-sidebar-trigger lg:hidden" aria-label="Open lesson history" title="Open lesson history"><Menu size={18}/></button>
    <div className="tutor-edu-scroll min-h-0 flex-1 overflow-y-auto" ref={scrollRef}>

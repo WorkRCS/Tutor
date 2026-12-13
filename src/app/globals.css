@@ -2705,6 +2705,37 @@ html[data-theme="light"] .live-mode-toggle[data-enabled="true"] .live-mode-state
 .workspace-sidebar-item:hover .workspace-sidebar-delete{opacity:1}
 .workspace-sidebar-delete:hover{background:rgba(251,113,133,.12);color:#fda4af}
 .workspace-sidebar-empty{padding:12px 10px;color:#687383;font-size:11px;line-height:1.6}
+.workspace-sidebar-history-error{
+  display:flex;
+  align-items:flex-start;
+  flex-wrap:wrap;
+  gap:8px;
+  margin:8px 5px;
+  border:1px solid color-mix(in srgb,#e58b93 24%,var(--ui-border));
+  border-radius:11px;
+  background:color-mix(in srgb,#e58b93 6%,var(--ui-panel));
+  padding:10px;
+}
+.workspace-sidebar-history-error p{
+  min-width:0;
+  flex:1 1 130px;
+  margin:0;
+  color:var(--ui-muted);
+  font-size:10px;
+  line-height:1.5;
+  overflow-wrap:anywhere;
+}
+.workspace-sidebar-history-error button{
+  min-height:30px;
+  border:1px solid var(--ui-border);
+  border-radius:8px;
+  padding:0 9px;
+  color:var(--ui-text);
+  font-size:10px;
+  font-weight:600;
+}
+.workspace-sidebar-history-error button:hover:not(:disabled){background:var(--ui-panel-hover)}
+.workspace-sidebar-history-error button:disabled{cursor:wait;opacity:.55}
 .workspace-sidebar-footer{flex:0 0 auto;border-top:1px solid rgba(255,255,255,.07);padding:10px 9px}
 .workspace-sidebar-footer>button{display:flex;width:100%;min-height:42px;align-items:center;gap:11px;border-radius:10px;padding:0 10px;color:#aeb8c7;font-size:12px;text-align:left}
 .workspace-sidebar-footer>button:hover{background:rgba(255,255,255,.06);color:#fff}
@@ -3019,11 +3050,20 @@ html[data-theme="light"] .live-voice-surface[data-live-activity="assistant-speak
  border:1px solid var(--code-border);border-radius:10px;background:var(--code-panel);color:var(--code-text);
 }
 .code-mobile-sidebar-trigger:focus-visible{outline:2px solid var(--code-focus-ring);outline-offset:2px}
+.code-mobile-topbar{
+ display:none;min-height:56px;flex:0 0 56px;align-items:center;gap:10px;
+ border-bottom:1px solid var(--code-border);background:var(--code-panel);padding:0 12px;color:var(--code-text);
+}
+.code-mobile-topbar>div{display:flex;min-width:0;flex:1;flex-direction:column;gap:2px}
+.code-mobile-topbar strong{font-size:12px;font-weight:650;letter-spacing:-.01em}
+.code-mobile-topbar span{overflow:hidden;color:var(--code-muted);font-size:10px;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:1023px){
  .code-topbar-actions{flex:1 1 auto;width:auto;min-width:0}
+ .code-mobile-topbar{display:flex}
 }
 @media(min-width:1024px){
  .code-mobile-sidebar-trigger{display:none!important}
+ .code-mobile-topbar{display:none}
 }
 
 /* Shared Tutor design system across the Tutor X Agent workspace. */
