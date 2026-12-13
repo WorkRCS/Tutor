@@ -5936,6 +5936,31 @@ html[data-theme="light"] .tutor-edu-app .tutor-edu-composer{
   .code-composer-effort{padding-inline:5px}
   .code-composer-effort select{max-width:58px}
 }
+.tutor-composer-toolbar .tutor-composer-image-create{
+  width:auto!important;
+  height:40px!important;
+  min-width:40px!important;
+  min-height:40px!important;
+  padding-inline:10px!important;
+  font-size:11px!important;
+  line-height:1!important;
+  white-space:nowrap;
+}
+@media(min-width:768px){
+  .tutor-composer-image-create{display:none!important}
+}
+@media(max-width:767px){
+  .tutor-composer-toolbar>div:first-child{flex:1 1 100%;width:100%;overflow:visible}
+  .tutor-composer-primary-tools{flex-wrap:nowrap!important;gap:4px!important}
+  .tutor-composer-primary-tools>div.relative>button:first-of-type{width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important}
+  .tutor-composer-primary-tools .tutor-thinking-trigger{height:40px!important;min-height:40px!important;padding-inline:10px!important}
+  .tutor-composer-toolbar>div:last-child{flex:1 0 100%;width:100%;min-width:0;justify-content:flex-end;margin-left:0}
+  .tutor-composer-menu-image{display:none!important}
+}
+@media(max-width:360px){
+  .tutor-composer-toolbar .tutor-composer-image-create{padding-inline:7px!important}
+  .tutor-composer-image-create>span{display:none}
+}
 @media(prefers-reduced-motion:reduce){
   .tutor-composer,.tutor-composer-toolbar button,.tutor-edu-composer,.tutor-edu-tool,.code-composer-shell,.code-composer-tool,.code-send-button{
     transition:none!important;
