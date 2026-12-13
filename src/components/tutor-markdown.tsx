@@ -52,6 +52,67 @@ function remarkTutorMarkers(){
 const REMARK_PLUGINS=[remarkGfm,remarkMath,remarkTutorMarkers];
 const REHYPE_PLUGINS=[rehypeKatex];
 
+function normalizeLatexDelimiters(content:string){
+  let output="",index=0;
+  while(index<content.length){
+    const lineStart=index===0||content[index-1]==="\n";
+    if(lineStart){
+      const lineEnd=content.indexOf("\n",index);
+      const end=lineEnd===-1?content.length:lineEnd+1;
+      const line=content.slice(index,lineEnd===-1?content.length:lineEnd);
+      const opening=/^ {0,3}(`{3,}|~{3,})/.exec(line);
+      if(opening){
+        const fence=opening[1],marker=fence[0],minimum=fence.length;
+        output+=content.slice(index,end);
+        index=end;
+        while(index<content.length){
+          const closingEnd=content.indexOf("\n",index);
+          const next=closingEnd===-1?content.length:closingEnd+1;
+          const closingLine=content.slice(index,closingEnd===-1?content.length:closingEnd);
+          output+=content.slice(index,next);
+          index=next;
+          if(new RegExp("^ {0,3}"+marker+"{"+minimum+",}[ \\t]*$").test(closingLine))break;
+        }
+        continue;
+      }
+    }
+
+    if(content[index]==="`"){
+      const run=content.slice(index).match(/^`+/)?.[0]??"`";
+      let closing=-1;
+      for(let cursor=index+run.length;cursor<content.length;cursor++){
+        if(content[cursor]!=="`")continue;
+        const candidate=content.slice(cursor).match(/^`+/)?.[0]??"`";
+        if(candidate.length===run.length){closing=cursor;break;}
+        cursor+=candidate.length-1;
+      }
+      const end=closing===-1?content.length:closing+run.length;
+      output+=content.slice(index,end);
+      index=end;
+      continue;
+    }
+
+    const display=content.startsWith("\\[",index);
+    const inline=content.startsWith("\\(",index);
+    if(display||inline){
+      let precedingSlashes=0;
+      for(let cursor=index-1;cursor>=0&&content[cursor]==="\\";cursor--)precedingSlashes++;
+      const closing=display?"\\]":"\\)";
+      const end=precedingSlashes%2===0?content.indexOf(closing,index+2):-1;
+      if(end!==-1){
+        const expression=content.slice(index+2,end).trim();
+        output+=display?"\n$$\n"+expression+"\n$$\n":"$"+expression+"$";
+        index=end+2;
+        continue;
+      }
+    }
+
+    output+=content[index];
+    index++;
+  }
+  return output;
+}
+
 function VisualizationPending({label}:{label:string}){
   return <div className="tutor-visualization-pending my-4 flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.025] px-4 py-4 text-xs text-neutral-400" role="status">
     <LoaderCircle size={15} className="animate-spin text-sky-300"/>{label}
@@ -177,7 +238,7 @@ function TutorMarkdownView({content,isStreaming=false,sources=EMPTY_SOURCES}:{co
     }
   }),[isStreaming,sources]);
 
-  const renderedContent=content;
+  const renderedContent=normalizeLatexDelimiters(content);
   return <ReactMarkdown
     remarkPlugins={REMARK_PLUGINS}
     rehypePlugins={REHYPE_PLUGINS}
