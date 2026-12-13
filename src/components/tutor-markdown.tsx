@@ -13,6 +13,7 @@ import type {ChatSource} from "@/lib/types";
 import TutorChart from "@/components/tutor-chart";
 import TutorDiagram from "@/components/tutor-diagram";
 import TutorCanvas from "@/components/tutor-canvas";
+import TutorTikzGraph,{supportsTikzGraph} from "@/components/tutor-tikz-graph";
 
 type MarkerNode={type:string;value?:string;children?:MarkerNode[];data?:{hName?:string;hProperties?:Record<string,string>}};
 const EMPTY_SOURCES:ChatSource[]=[];
@@ -229,6 +230,10 @@ function TutorMarkdownView({content,isStreaming=false,sources=EMPTY_SOURCES}:{co
           if(isStreaming)return <VisualizationPending label="Building visual canvas…"/>;
           try{return <TutorCanvas value={JSON.parse(source)}/>;}
           catch{return <pre className="message-code-error">This visual canvas could not be parsed as valid JSON.</pre>;}
+        }
+        if(/\\begin\s*\{\s*tikzpicture\s*\}/.test(source)){
+          if(isStreaming)return <VisualizationPending label="Rendering TikZ graph…"/>;
+          if(supportsTikzGraph(source))return <TutorTikzGraph source={source}/>;
         }
         if(props.className?.includes("language-")||typeof props.children==="string"){
           return <CodeBlock language={language} code={source} isStreaming={isStreaming}/>;
