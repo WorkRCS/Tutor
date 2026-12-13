@@ -6240,12 +6240,17 @@ html[data-theme="light"] .tutor-edu-app .tutor-edu-composer{
 .tutor-app:not(.tutor-edu-app) .tutor-composer-toolbar>div:last-child>button[aria-label="Stop response"]{
   width:37px!important;height:37px!important;min-width:37px!important;min-height:37px!important;
 }
+.tutor-composer-toolbar .tutor-thinking-trigger{
+  width:max-content!important;
+  min-width:max-content!important;
+  flex:0 0 auto;
+}
 .tutor-thinking-trigger{
   height:31px!important;
   min-height:31px!important;
   padding-inline:9px!important;
   gap:5px!important;
-  border-radius:999px!important;
+  border-radius:9px!important;
   font-size:10px!important;
   line-height:1!important;
 }

@@ -38,7 +38,7 @@ export default function ComposerActionMenus({
             <Plus size={18}/>
           </button>
         </div>
-        <button type="button" onClick={onToggleThinking} disabled={disabled} aria-pressed={thinkingEnabled} title={thinkingEnabled?"Turn off Thinking":"Use deeper reasoning for this message"} className={"tutor-thinking-trigger inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition disabled:opacity-45 "+(thinkingEnabled?"is-active border-violet-400/35 bg-violet-400/12 text-violet-200":"border-[var(--ui-border)] bg-transparent text-[var(--ui-muted)] hover:border-[var(--ui-border-strong)] hover:bg-[var(--ui-panel-soft)] hover:text-[var(--ui-text)]")}>
+        <button type="button" onClick={onToggleThinking} disabled={disabled} aria-pressed={thinkingEnabled} title={thinkingEnabled?"Turn off Thinking":"Use deeper reasoning for this message"} className={"tutor-thinking-trigger inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium transition disabled:opacity-45 "+(thinkingEnabled?"is-active border-violet-400/35 bg-violet-400/12 text-violet-200":"border-[var(--ui-border)] bg-transparent text-[var(--ui-muted)] hover:border-[var(--ui-border-strong)] hover:bg-[var(--ui-panel-soft)] hover:text-[var(--ui-text)]")}>
           <BrainCircuit size={13}/><span>{thinkingEnabled?"Thinking on":"Thinking"}</span>
         </button>
       </div>
