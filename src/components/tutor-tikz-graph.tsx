@@ -110,7 +110,7 @@ export default function TutorTikzGraph({source}:{source:string}){
   const yTicks=Array.from({length:5},(_,index)=>graph.yMin+(graph.yMax-graph.yMin)*index/4);
   const title=labelText(graph.title);
   return <figure className="tutor-chart tutor-tikz-graph my-5 min-w-0 overflow-hidden rounded-2xl p-3.5 sm:p-5" aria-label={title||"TikZ function graph"}>
-    {title&&<figcaption className="mb-3 text-sm font-semibold text-neutral-100">{title}</figcaption>}
+    {title&&<figcaption className="mb-3 text-sm font-semibold"><mark className="tutor-mark-highlight is-yellow">{title}</mark></figcaption>}
     <div className="w-full overflow-x-auto">
       <svg viewBox={`0 0 ${width} ${height}`} className="block h-auto w-full" role="img" aria-label={title||"Function graph"}>
         {yTicks.map((tick,index)=><g key={"y"+index}><line x1={pad.left} y1={y(tick)} x2={width-pad.right} y2={y(tick)} stroke="var(--chart-grid)" strokeDasharray="4 5"/><text x={pad.left-10} y={y(tick)+4} textAnchor="end" fill="var(--chart-axis)" fontSize="11">{Number(tick.toPrecision(4))}</text></g>)}
@@ -118,10 +118,14 @@ export default function TutorTikzGraph({source}:{source:string}){
         {graph.xMin<=0&&graph.xMax>=0&&<line x1={x(0)} y1={pad.top} x2={x(0)} y2={height-pad.bottom} stroke="var(--chart-axis)" strokeWidth="1.5"/>}
         {graph.yMin<=0&&graph.yMax>=0&&<line x1={pad.left} y1={y(0)} x2={width-pad.right} y2={y(0)} stroke="var(--chart-axis)" strokeWidth="1.5"/>}
         <path d={path} fill="none" stroke={colors[graph.plot.color]} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
-        {graph.markers.filter(marker=>marker.point.x>=graph.xMin&&marker.point.x<=graph.xMax&&marker.point.y>=graph.yMin&&marker.point.y<=graph.yMax).map((marker,index)=><g key={index}>
-          <circle cx={x(marker.point.x)} cy={y(marker.point.y)} r="5" fill={colors[marker.color]} stroke="var(--chart-surface)" strokeWidth="2"/>
-          <text x={x(marker.point.x)+8} y={y(marker.point.y)-9} fill="var(--chart-label)" fontSize="11">{labelText(marker.label)}</text>
-        </g>)}
+        {graph.markers.filter(marker=>marker.point.x>=graph.xMin&&marker.point.x<=graph.xMax&&marker.point.y>=graph.yMin&&marker.point.y<=graph.yMax).map((marker,index)=>{
+          const label=labelText(marker.label),labelX=x(marker.point.x)+8,labelY=y(marker.point.y)-9,labelWidth=Math.max(20,label.length*6.2+10);
+          return <g key={index}>
+            <circle cx={x(marker.point.x)} cy={y(marker.point.y)} r="5" fill={colors[marker.color]} stroke="var(--chart-surface)" strokeWidth="2"/>
+            <rect x={labelX-4} y={labelY-13} width={labelWidth} height="18" rx="5" fill="#facc15" fillOpacity=".15" stroke="#facc15" strokeOpacity=".35"/>
+            <text x={labelX+1} y={labelY} fill="#fde68a" fontSize="11">{label}</text>
+          </g>;
+        })}
         <text x={width-pad.right} y={height-pad.bottom+20} textAnchor="end" fill="var(--chart-label)" fontSize="12">x</text>
         <text x={pad.left-8} y={pad.top+5} textAnchor="end" fill="var(--chart-label)" fontSize="12">y</text>
       </svg>
