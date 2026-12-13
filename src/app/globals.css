@@ -330,11 +330,11 @@ button{cursor:pointer}
   max-width: 100%;
   overflow-x: auto;
 }
-.tutor-diagram svg {
+.tutor-diagram>div>svg {
   display: block;
-  width: auto;
-  max-width: 100%;
-  height: auto;
+  width: 100%!important;
+  max-width: 100%!important;
+  height: auto!important;
   margin-inline: auto;
 }
 
