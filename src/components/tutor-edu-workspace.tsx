@@ -49,6 +49,7 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
  const [history,setHistory]=useState<LessonHistory[]>([]);
  const [historyLoading,setHistoryLoading]=useState(true);
  const [historyError,setHistoryError]=useState("");
+ const [lessonLoading,setLessonLoading]=useState(!!initialConversationId);
  const [lessonId,setLessonId]=useState(initialConversationId??"");
  const [messages,setMessages]=useState<EduMessage[]>([]);
  const [input,setInput]=useState("");
@@ -84,6 +85,10 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
   queueMicrotask(()=>{
    if(!active)return;
    try{const stored=localStorage.getItem("tutor:theme");if(stored==="light"||stored==="dark")setTheme(stored);}catch{}
+   const desktop=window.matchMedia("(min-width: 1024px)").matches;
+   let open=desktop;
+   if(desktop){try{const saved=localStorage.getItem("tutor:desktop-sidebar");if(saved==="closed")open=false;else if(saved==="open")open=true;}catch{}}
+   setSidebarOpen(open);
   });
   return()=>{active=false;};
  },[]);
@@ -128,9 +133,10 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
     if(!active)return;
     setLessonId(id);
     if(!id){
-     setMessages([]);setInput("");setFiles([]);setNotice("");
+     setLessonLoading(false);setMessages([]);setInput("");setFiles([]);setNotice("");
      return;
     }
+    setLessonLoading(true);setMessages([]);setNotice("");
     void (async()=>{
      try{
       const response=await fetch("/api/edu/conversations/"+encodeURIComponent(id),{cache:"no-store",signal:controller.signal});
@@ -138,10 +144,11 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
       if(!response.ok)throw new Error(data.error||"Lesson could not be loaded.");
       if(active&&!controller.signal.aborted){
        setMessages(Array.isArray(data.messages)?data.messages:[]);
-       setNotice("");
       }
      }catch(error){
       if(active&&!controller.signal.aborted)setNotice(error instanceof Error?error.message:"Lesson could not be loaded.");
+     }finally{
+      if(active&&!controller.signal.aborted)setLessonLoading(false);
      }
     })();
    });
@@ -221,6 +228,13 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
   if(mode==="edu")return;
   stopAudio();
   router.push(mode==="code"?"/?mode=code":"/",{scroll:false});
+ };
+ const toggleSidebar=()=>{
+  setSidebarOpen(value=>{
+   const next=!value;
+   if(window.matchMedia("(min-width: 1024px)").matches){try{localStorage.setItem("tutor:desktop-sidebar",next?"open":"closed");}catch{}}
+   return next;
+  });
  };
 
  const addFiles=(incoming:FileList|null)=>{
@@ -356,12 +370,12 @@ export default function TutorEduWorkspace({initialConversationId}:{initialConver
  const stopLesson=()=>{abortRef.current?.abort();stopAudio();setBusy(false);};
 
  return <main className="tutor-app tutor-edu-app flex h-[100svh] min-w-0 overflow-hidden" data-theme={theme}>
-  <TutorWorkspaceSidebar mode="edu" expanded={sidebarOpen} items={history.map(item=>({id:item.id,title:item.title||"New lesson",meta:item.updatedAt?new Date(item.updatedAt).toLocaleDateString():""} as TutorSidebarItem))} historyLoading={historyLoading} historyError={historyError} onRetryHistory={()=>void refreshHistory()} selectedId={lessonId} onToggle={()=>setSidebarOpen(value=>!value)} onModeChange={onWorkspaceChange} onNew={newLesson} onSelect={selectLesson} onDelete={id=>void deleteLesson(id)} onSettings={()=>setSettingsOpen(true)}/>
+  <TutorWorkspaceSidebar mode="edu" expanded={sidebarOpen} items={history.map(item=>({id:item.id,title:item.title||"New lesson",meta:item.updatedAt?new Date(item.updatedAt).toLocaleDateString():""} as TutorSidebarItem))} historyLoading={historyLoading} historyError={historyError} onRetryHistory={()=>void refreshHistory()} selectedId={lessonId} onToggle={toggleSidebar} onModeChange={onWorkspaceChange} onNew={newLesson} onSelect={selectLesson} onDelete={id=>void deleteLesson(id)} onSettings={()=>setSettingsOpen(true)}/>
   <section className="tutor-edu-main relative flex min-w-0 flex-1 flex-col">
    <button type="button" onClick={()=>setSidebarOpen(true)} className="tutor-edu-sidebar-trigger lg:hidden" aria-label="Open lesson history" title="Open lesson history"><Menu size={18}/></button>
    <div className="tutor-edu-scroll min-h-0 flex-1 overflow-y-auto" ref={scrollRef}>
     <div className="tutor-edu-content mx-auto w-full max-w-none px-3 pb-12 pt-16 sm:px-6 lg:px-8 lg:pt-8 xl:px-10">
-     {!messages.length?<section className="tutor-edu-welcome mx-auto max-w-3xl">
+     {lessonLoading?<div className="tutor-edu-welcome mx-auto max-w-3xl" role="status"><div className="tutor-edu-writing"><LoaderCircle size={16} className="animate-spin"/> Loading your saved lesson…</div></div>:!messages.length?<section className="tutor-edu-welcome mx-auto max-w-3xl">
        <div className="tutor-edu-welcome-icon"><GraduationCap size={28}/></div>
        <h1>What would you like to learn today?</h1>
        <p className="tutor-edu-welcome-copy">Ask a question, use your microphone, or upload a page from a book. You’ll get a step-by-step explanation with diagrams when useful.</p>
